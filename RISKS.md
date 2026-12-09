@@ -64,7 +64,7 @@ amfi_get_out_of_my_way=0x1  amfi=0x80
 
 `include/FwBinary.cpp` 把 MediaTek 的固件二进制编成了 C 字节数组。
 **GPL 只覆盖代码，不覆盖固件**。MediaTek 固件的再分发条款由其自身许可决定
-（见 [THIRD_PARTY.md](THIRD_PARTY.md) 与 [LICENSES/](LICENSES/)）。
+（见 [src093/THIRD_PARTY.md](src093/THIRD_PARTY.md) 与 [src093/LICENSES/](src093/LICENSES/)）。
 
 如果你要商业分发或打包进镜像，请先确认固件的授权。
 
@@ -76,7 +76,7 @@ amfi_get_out_of_my_way=0x1  amfi=0x80
 - 必须保留原有的版权与许可声明
 - 不能附加额外限制
 
-上游来源见 [UPSTREAM.md](UPSTREAM.md) / [CREDITS.md](CREDITS.md)。
+上游来源见 [src093/UPSTREAM.md](src093/UPSTREAM.md) / [src093/CREDITS.md](src093/CREDITS.md)。
 
 ## 7. 隐私：诊断属性会泄露你的环境
 

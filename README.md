@@ -32,8 +32,8 @@ MediaTek MT7922 没有 Apple 原生驱动。本项目的做法是：
   包括命令槽表、`BeaconMetadata` 线格式、`ScanResult`/`ScanDone` 事件、
   虚表槽位。这个目录是本移植的核心工作量。
 
-血统与许可证见 [UPSTREAM.md](UPSTREAM.md)、[CREDITS.md](CREDITS.md)、
-[THIRD_PARTY.md](THIRD_PARTY.md)、[MODIFICATIONS.md](MODIFICATIONS.md)。
+血统与许可证见 [src093/UPSTREAM.md](src093/UPSTREAM.md)、[src093/CREDITS.md](src093/CREDITS.md)、
+[src093/THIRD_PARTY.md](src093/THIRD_PARTY.md)、[src093/MODIFICATIONS.md](src093/MODIFICATIONS.md)。
 
 ## 当前状态（2026-12-09，macOS 27.2 / 26B123 / x86_64）
 
@@ -180,7 +180,7 @@ build is wrong and will not load.
 ## 许可证
 
 驱动代码遵循 **GPL-2.0**（见 [LICENSE](LICENSE)）。MediaTek 固件与其它第三方
-组件保留各自条款，见 [THIRD_PARTY.md](THIRD_PARTY.md) 与 [LICENSES/](LICENSES/)。
+组件保留各自条款，见 [src093/THIRD_PARTY.md](src093/THIRD_PARTY.md) 与 [src093/LICENSES/](src093/LICENSES/)。
 
 本项目**不代表**上游作者（mnnobre、laobamac、OpenIntelWireless、OpenBSD 等）
 的官方发行，也未获其审查或背书。
