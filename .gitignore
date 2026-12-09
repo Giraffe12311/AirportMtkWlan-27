@@ -1,0 +1,36 @@
+# 构建产物（可重新生成，不进仓库）
+build/
+*.kext/
+*.dSYM/
+*.o
+*.bin
+
+# MacKernelSDK 由 build.sh 按固定 commit 拉取
+src093/MacKernelSDK/
+
+# 镜像 / 备份（体积大且可能含个人数据）
+*.img
+*.img.gz
+*.tar.gz
+*.zip
+efi-*.img
+
+# 系统与编辑器
+.DS_Store
+xcuserdata/
+DerivedData/
+*.xcuserstate
+.vscode/
+.idea/
+
+# 本地安装与诊断产物（可能含 SSID / MAC / 内网地址，绝不入库）
+EFI*/
+config*.plist
+*symbol-check*.txt
+RESULT.txt
+*.log
+.env
+.env.*
+
+# 测试编译出来的可执行文件（源码是 .py，这些是 build 出来的）
+src093/tests/lifecycle/test-resume-sp4

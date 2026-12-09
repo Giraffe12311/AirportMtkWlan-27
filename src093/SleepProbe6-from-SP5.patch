@@ -1,0 +1,1096 @@
+--- a/AirportMtkWlan/WCL/Sequoia-Info.plist
++++ b/AirportMtkWlan/WCL/Sequoia-Info.plist
+@@ -1,5 +1,4 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+-<!-- Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md. -->
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
+@@ -16,9 +15,9 @@
+ 	<key>CFBundlePackageType</key>
+ 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+ 	<key>CFBundleShortVersionString</key>
+-	<string>$(MODULE_VERSION)</string>
++	<string>0.1.6</string>
+ 	<key>CFBundleVersion</key>
+-	<string>$(MODULE_VERSION)</string>
++	<string>0.1.6</string>
+ 	<key>IOKitPersonalities</key>
+ 	<dict>
+ 		<key>AirportMtkWlan</key>
+--- a/AirportMtkWlan/WCL/WCL.cpp
++++ b/AirportMtkWlan/WCL/WCL.cpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-25: SP6 bounded native scan scope and stale completion handling.
+ // Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ // Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.
+ //
+@@ -12,6 +13,7 @@
+ #include "../AirportItlwmV2.hpp"
+ #include "../AirportItlwmSkywalkInterface.hpp"
+ #include <kern/thread_call.h>
++#include <MtkScanPlan.hpp>
+ #include <kern/clock.h>
+ #include <net80211/ieee80211_node.h>
+ #include <net80211/ieee80211_ioctl.h>
+@@ -105,6 +107,7 @@
+     if (fHalService) {
+         ieee80211com *ic = fHalService->get80211Controller();
+         ic->ic_wcl_join_requested = false;
++        ic->ic_wcl_join_channel = 0;
+         ic->ic_wcl_scan_requested = false;
+         explicit_bzero(ic->ic_psk, sizeof(ic->ic_psk));
+     }
+@@ -129,6 +132,7 @@
+     ic->ic_wcl_mac_reconfig = false;
+     ic->ic_wcl_scan_requested = ic->ic_wcl_scan_active = false;
+     ic->ic_wcl_join_requested = false;
++    ic->ic_wcl_join_channel = 0;
+     if (wclLinkIndicated) {
+         AirportWCL::LinkStatusEvent link = {};
+         memcpy(link.bssid, joinBSSID, sizeof(link.bssid));
+@@ -572,6 +576,15 @@
+     memcpy(ic->ic_des_bssid, join.bssid, 6);
+     memcpy(joinBSSID, join.bssid, 6);
+     ic->ic_flags |= IEEE80211_F_DESBSSID;
++    // Use the channel provided by THIS native request, never a previous SSID.
++    unsigned target = MtkScanPlan::joinChannel(join.channelSpec);
++    if (target && (!ic->ic_channels[target].ic_flags || isclr(ic->ic_chan_active, target) ||
++        (!!IEEE80211_IS_CHAN_5GHZ(&ic->ic_channels[target]) != (target > 14))))
++        target = 0;
++    ic->ic_wcl_join_channel = target;
++    setProperty("SP6JoinTargetChannel", (UInt64)target, 32);
++    XYLog("[SP6] native join channel spec=0x%x target=%u state=%d\n",
++          join.channelSpec, target, ic->ic_state);
+     ic->ic_wcl_join_requested = true;
+     ic->ic_wcl_scan_requested = false;
+     current_authtype_lower = join.lowerAuth;
+@@ -587,10 +600,11 @@
+     XYLog("WCL join start: state=%d flags=0x%08x esslen=%d personal=%d enterprise=%d bssid=%s\n",
+           ic->ic_state, ic->ic_flags, ic->ic_des_esslen, personal, enterprise,
+           ether_sprintf(joinBSSID));
+-    if (ic->ic_state != IEEE80211_S_SCAN && ic->ic_newstate(ic, IEEE80211_S_SCAN, -1)) {
++    if (ic->ic_newstate(ic, IEEE80211_S_SCAN, -1)) {
+         joinPending = false;
+         joinTimer->cancelTimeout();
+         ic->ic_wcl_join_requested = false;
++        ic->ic_wcl_join_channel = 0;
+         clearWCLPMKSA();
+         ic->ic_wcl_enterprise = false;
+         explicit_bzero(ic->ic_psk, sizeof(ic->ic_psk));
+@@ -643,6 +657,7 @@
+         updateWCLLinkQuality(true);
+         ieee80211com *ic = fHalService->get80211Controller();
+         ic->ic_wcl_join_requested = false;
++        ic->ic_wcl_join_channel = 0;
+         clearWCLPMKSA();
+         ic->ic_wcl_enterprise = false;
+         explicit_bzero(ic->ic_psk, sizeof(ic->ic_psk));
+@@ -665,6 +680,11 @@
+ IOReturn AirportItlwmSkywalkInterface::leaveWCLNetwork()
+ {
+     ieee80211com *ic = fHalService->get80211Controller();
++    XYLog("[SP6] native leave state=%d pending=%d deferred=%d assoc=%d beacon=%d port=%d\n",
++          ic->ic_state, joinPending, joinDeferred, assocNotified, firstBeaconNotified, portAuthorized);
++    setProperty("SP6LeaveAssoc", assocNotified);
++    setProperty("SP6LeaveBeacon", firstBeaconNotified);
++    setProperty("SP6LeavePort", portAuthorized);
+     portAuthorized = false;
+     updateWCLLinkQuality(true);
+     joinPending = false;
+@@ -672,6 +692,7 @@
+     explicit_bzero(&deferredJoin, sizeof(deferredJoin));
+     joinTimer->cancelTimeout();
+     ic->ic_wcl_join_requested = false;
++    ic->ic_wcl_join_channel = 0;
+     wclAssociatedBeacons = 0;
+     wclBssValid = false;
+     disassocIsVoluntary = true;
+@@ -760,6 +781,7 @@
+                 portAuthorized = false;
+                 updateWCLLinkQuality(true);
+                 ic->ic_wcl_join_requested = false;
++                ic->ic_wcl_join_channel = 0;
+                 clearWCLPMKSA();
+                 ic->ic_wcl_enterprise = false;
+                 explicit_bzero(ic->ic_psk, sizeof(ic->ic_psk));
+@@ -837,6 +859,8 @@
+                 memcpy(event.peer.bssid, joinBSSID, 6);
+                 if (!wclBssValid)
+                     break;
++                XYLog("[SP6] first associated beacon state=%d port=%d frames=%u\n",
++                      ic->ic_state, portAuthorized, wclAssociatedBeacons);
+                 firstBeaconNotified = true;
+                 AirportWCL::LinkStatusEvent link = {};
+                 memcpy(link.bssid, joinBSSID, sizeof(link.bssid));
+--- a/AirportMtkWlan/build.json
++++ b/AirportMtkWlan/build.json
+@@ -2,7 +2,7 @@
+  "_modification_notice": "Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.",
+  "product": "AirportMtkWlan",
+  "module": "com.nullmoth.AirportMtkWlan",
+- "version": "0.1.5",
++ "version": "0.1.6",
+  "deployment_target": "26.0",
+  "prefix_header": "AirportMtkWlan/PrivateSPI.pch",
+  "info_plist": "AirportMtkWlan/WCL/Sequoia-Info.plist",
+@@ -25,9 +25,9 @@
+   "__PRIVATE_SPI__",
+   "IO80211FAMILY_V2",
+   "IEEE80211_STA_ONLY",
+-  "ITLWM_VERSION=\"0.1.5\"",
+-  "GIT_COMMIT=\"SleepProbe5-4a66c7e\"",
+-  "SMTW_VERSION=\"0.1.5\""
++  "ITLWM_VERSION=\"0.1.6\"",
++  "GIT_COMMIT=\"SleepProbe6-4a66c7e\"",
++  "SMTW_VERSION=\"0.1.6\""
+  ],
+  "sources": [
+   "AirportMtkWlan/AirportItlwmV2.cpp",
+@@ -88,5 +88,5 @@
+   "mtk80211/openbsd/net80211/timeout.c",
+   "mtk80211/zutil.c"
+  ],
+- "_sleep_probe_notice": "SleepProbe5 0.1.5: complete WCL requests on sleep, invalidate stale lifecycle state, defer native association until HAL/scan ready; preserve SP4 hardware recovery."
++ "_sleep_probe_notice": "SleepProbe6 0.1.6: complete WCL requests on sleep, invalidate stale lifecycle state, defer native association until HAL/scan ready; preserve SP4 hardware recovery."
+ }
+--- a/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
++++ b/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-25: SP6 bounded native scan scope and stale completion handling.
+ // Modified 2026-10-25: SP5 bounded bootstrap MCU reply polling.
+ // Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ // Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.
+@@ -32,6 +33,7 @@
+  */
+ 
+ #include "MtkMwx.hpp"
++#include <MtkScanPlan.hpp>
+ 
+ #include <linux/kernel.h>
+ #include <linux/types.h>
+@@ -471,6 +473,8 @@
+ 		uint32_t	 mcu_int;
+ 	}			sc_mcu_wait[16];
+ 	uint8_t			sc_scan_seq_num;
++	uint8_t sc_scan_completed_seq;
++	bool sc_scan_completion_pending;
+ 
+ 	/* phy / hw */
+ 	struct mwx_hw_capa	sc_capa;
+@@ -1968,8 +1972,15 @@
+ 	case IEEE80211_S_SCAN:
+ 		if (nstate == ostate) {
+ 			if (sc->sc_flags & MWX_FLAG_SCANNING) {
+-				splx(s);
+-				return;
++#ifdef AIRPORT_WCL
++				// A newly accepted native join supersedes the idle full scan.
++				// Reject delayed completions by sequence before restarting it.
++				if (ic->ic_wcl_join_requested && ic->ic_wcl_join_channel) {
++					rv = mt7921_mcu_hw_scan_cancel(sc);
++					if (rv) { splx(s); return; }
++				} else
++#endif
++				{ splx(s); return; }
+ 			}
+ 		}
+ 		break;
+@@ -5523,6 +5534,10 @@
+ 	int n_ssids = 0;
+ 	int rv;
+ 	uint8_t nchan, n_2g = 0, n_5g = 0;
++#ifdef AIRPORT_WCL
++	const bool nativeRestricted = ic->ic_wcl_scan_requested && ic->ic_wcl_scan_restricted;
++	const unsigned joinChannel = ic->ic_wcl_join_requested ? ic->ic_wcl_join_channel : 0;
++#endif
+ 
+ 	m = mwx_mcu_alloc_msg(sizeof(*req));
+ 	if (m == NULL)
+@@ -5533,6 +5548,7 @@
+ 
+ 	sc->sc_flags |= MWX_FLAG_SCANNING;
+ 	sc->sc_scan_seq_num = (sc->sc_scan_seq_num + 1) & 0x7f;
++	sc->sc_scan_completion_pending = false;
+ 
+ 	req->seq_num = sc->sc_scan_seq_num /* | sc->sc_band_idx << 7 */;
+ 	req->bss_idx = /* mvif->idx */ 0;
+@@ -5563,6 +5579,12 @@
+ 
+ 		if (c->ic_flags == 0)
+ 			continue;
++#ifdef AIRPORT_WCL
++		channel_num = ieee80211_mhz2ieee(c->ic_freq, 0);
++		if (!MtkScanPlan::selected(ic->ic_wcl_scan_channels, nativeRestricted,
++		    channel_num, joinChannel))
++			continue;
++#endif
+ 
+ 		if (nchan < 32)
+ 			chan = &req->channels[nchan];
+@@ -5582,6 +5604,16 @@
+ 		nchan++;
+ 	}
+ 
++	/* A restricted empty set must not silently request every channel. */
++	if (nchan == 0) {
++		sc->sc_flags &= ~MWX_FLAG_SCANNING;
++		m_freem(m);
++		return EINVAL;
++	}
++#ifdef AIRPORT_WCL
++	MWX_DEV_LOG(sc, "[SP6] scan scope native=%d target=%u selected=%u bg=%d\n",
++	    nativeRestricted, joinChannel, nchan, bgscan);
++#endif
+ 	if (nchan <= 32) {
+ 		req->channels_num = nchan;
+ 	} else {
+@@ -5656,6 +5688,15 @@
+ 	int s;
+ 
+ 	s = splnet();
++	// task_add is asynchronous: a new scan can start after its old event.
++	if (!sc->sc_scan_completion_pending ||
++	    sc->sc_scan_completed_seq != sc->sc_scan_seq_num ||
++	    (sc->sc_flags & MWX_FLAG_SCANNING) ||
++	    (ic->ic_state != IEEE80211_S_SCAN && ic->ic_state != IEEE80211_S_RUN)) {
++		splx(s);
++		return;
++	}
++	sc->sc_scan_completion_pending = false;
+ 	ieee80211_end_scan(&ic->ic_if);
+ 	splx(s);
+ }
+@@ -5668,6 +5709,20 @@
+ 	uint32_t probe_sum = 0, mdrdy_sum = 0;
+ 	int i, nodes_before;
+ 
++	// A completion from a cancelled pre-sleep / previous scan must never
++	// cancel the current scan or start another association after RUN.
++	if (mbuf_len(m) < 8) {
++		MWX_DEV_LOG(sc, "[SP6] ignored short scan completion len=%zu\n", mbuf_len(m));
++		return;
++	}
++	event = mtod(m, struct mt76_connac_hw_scan_done *);
++	if (!(sc->sc_flags & MWX_FLAG_SCANNING) || event->seq_num != sc->sc_scan_seq_num ||
++	    (ic->ic_state != IEEE80211_S_SCAN &&
++	    !(ic->ic_state == IEEE80211_S_RUN && (sc->sc_flags & MWX_FLAG_BGSCAN)))) {
++		MWX_DEV_LOG(sc, "[SP6] ignored stale scan completion seq=%u current=%u flags=0x%x state=%d\n",
++		    event->seq_num, sc->sc_scan_seq_num, sc->sc_flags, ic->ic_state);
++		return;
++	}
+ 	sc->sc_scan_done_count++;
+ 	nodes_before = mwx_count_nodes(ic);
+ 	sc->sc_scan_last_ieee80211_nodes = nodes_before;
+@@ -5695,6 +5750,8 @@
+ 
+ 	if (mt7921_mcu_hw_scan_cancel(sc) != 0)
+ 		return;
++	sc->sc_scan_completed_seq = event->seq_num;
++	sc->sc_scan_completion_pending = true;
+ 	task_add(systq, &sc->sc_scan_task);
+ }
+ 
+--- a/VALIDATION.md
++++ b/VALIDATION.md
+@@ -1,17 +1,16 @@
+-# SleepProbe5 validation
++# SP6 validation
+ 
+-- All 57 kernel translation units compile to x86_64 Mach-O MH_OBJECT. Exact source/object hashes and pinned source/SDK commits are recorded in CROSS-BUILD-INFO.json.
+-- test-wcl-wake-sp5.py extracts actual sleep-pause, scan/join completion, deferred-join dispatch and lifecycle READY/STOPPED code, plus the actual join-entry deferral/rejection prefix. The remaining authentication setup is mocked. Tests pass: finish native pending requests before clearing, clear stale scan/MAC/link state, wait for running/READY/scan completion, preserve a request through private-MAC STOPPED, dispatch once, duplicate rejection, stop/sleep cancellation, temporary-key clearing and no association without a new native request.
+-- Actual SP4 hardware recovery regression passes retained/cold, repeated cycles, all-ring checks, invalid state and failure isolation. Actual join-state diagnostics, MCU wait, MCU TX retry and RX dequeue regressions pass.
+-- Task queue implementation is unchanged; prior lifecycle tests passed 30 cycles / 3000 callbacks.
+-- Host tests use Windows mocked hardware with no ASan/UBSan in this configuration. Native test defaults enable sanitizers.
+-- Four shell scripts pass Bash syntax checks. Diagnostic collect packaging smoke test passes on Git Bash with macOS tools unavailable, checking failure handling rather than native tool behavior.
+-- Python parse, clean cumulative patch apply, git diff --check, ZIP integrity and compiled-source hash checks pass.
++- 57 kernel translation units compiled to x86_64 Mach-O MH_OBJECT with pinned MacKernelSDK and Zig/Clang. These are not a linked/signed loadable kext.
++- Actual firmware scan request builder and completion handler executed in host tests: native two-channel subset, one native target, 41-channel full fallback, empty restriction rejection, invalid/band-mismatched chanspecs, 32-channel extension split, unchanged passive scanning/dwell policy; old sequence, short and duplicate events, late foreground events in RUN rejected, valid foreground/background accepted.
++- Actual SCAN-to-SCAN branch tested: ordinary active scan retained, new native target cancels obsolete scan, cancel failure retains old scan.
++- SP5 WCL native handoff/deferred joins, SP3 auth/association full-power handling, and SP4 retained/cold hardware recovery regressions pass.
++- Installer host tests: actual active bundle alias identification; disabled legacy bundle retained; exact config/ACPI bytes retained; install/restore; config alias disagreement; injected second rename failure rolls back; later driver edits block restore. Signature verification mocked in host tests; real codesign required on Mac.
++- Capture driver-ring XML decode and malformed output handling pass. Bash syntax, Python syntax, archive integrity and source hashes checked.
++- Host hardware and private macOS interfaces are mocked; host C++ tests here run without ASan/UBSan. Native tests default to sanitizers. Final Apple linking/signing, boot, actual scan timing, first-beacon reception, autojoin, sleep and portal access require user hardware.
++- Original source/SDK pins remain 4a66c7e5b3a65bd7315ac26e401ad718b0c29735 and 3f750085caa17ec3a7880f11c11bf4f48cd6a164. SleepProbe5.patch is the cumulative base; SleepProbe6-from-SP5.patch records this increment.
+ 
+-## Evidence and limits
++## Evidence limits
+ 
+-SP4 live logs show two successful cold firmware/ring recoveries and pm:resumed. READY callbacks initially have no deferred join; new native requests appear later. The user confirms auto-join is enabled and manual selection was needed. The driver log alone cannot label each request as manual or automatic.
++The current input contains airportd logs but lacks the internal driver ring. Successful scan visibility and native association-stage timestamps do not prove that the failed joins received a fresh beacon or authorized port. The scan-scope bug is confirmed in code, and redundant scanning consumes native timeout budget; its causal contribution to every observed failure is not proven. No fake first beacon, ignored native cancellation or forced cached reconnection has been introduced. Platform automatic wakes remain unresolved and are not claimed fixed by SP6.
+ 
+-Code review found that sleep discarded pending scan/join flags without completing accepted native requests, and join deferral only handled private-MAC reconfiguration. SP5 repairs these handoff paths and invalidates stale sleep state. It relies on native macOS auto-join policy and does not replay cached previous-network requests.
+-
+-No finished kext is included. Final Apple link/sign, private ABI, native auto-join timing, original cold-start behavior, wake recovery, portal login and XHC2 automatic-wake cause require user hardware. This is an experimental candidate, not a confirmed auto-join fix. SP4 hardware recovery is preserved.
++Linux mt76's request builder also fills the requested channel list: https://github.com/torvalds/linux/blob/master/drivers/net/wireless/mediatek/mt76/mt76_connac_mcu.c . The existing passive scan behavior is deliberately retained; the change concerns requested channel scope.
+--- /dev/null
++++ b/include/MtkScanPlan.hpp
+@@ -0,0 +1,18 @@
++// SP6: honor native scan scope without changing firmware dwell/power policy.
++#pragma once
++#include <stdint.h>
++namespace MtkScanPlan {
++inline bool selected(const uint8_t *bitmap, bool restricted, unsigned channel,
++                     unsigned joinChannel) {
++    if (!channel || channel > 196) return false;
++    if (joinChannel) return channel == joinChannel;
++    return !restricted || ((bitmap[channel / 8] & (1U << (channel % 8))) != 0);
++}
++inline unsigned joinChannel(uint16_t spec) {
++    unsigned channel = spec & 0xff;
++    unsigned band = spec & 0xf000;
++    if (band == 0x1000 && channel >= 1 && channel <= 14) return channel;
++    if (band == 0xd000 && channel > 14 && channel <= 196) return channel;
++    return 0;
++}
++}
+--- a/mtk80211/openbsd/net80211/ieee80211_node.c
++++ b/mtk80211/openbsd/net80211/ieee80211_node.c
+@@ -1,3 +1,4 @@
++// Modified 2026-10-25: SP6 bounded native scan scope and stale completion handling.
+ //
+ //  ieee80211_node.c
+ //  SimpleMtkWlan
+@@ -1469,7 +1470,9 @@
+     if (ni == NULL) {
+         DPRINTF(("no scan candidate\n"));
+     notfound:
+-        
++#ifdef AIRPORT_WCL
++        ic->ic_wcl_join_channel = 0;
++#endif
+ #ifndef IEEE80211_STA_ONLY
+         if (ic->ic_opmode == IEEE80211_M_IBSS &&
+             (ic->ic_flags & IEEE80211_F_IBSSON) &&
+@@ -1590,9 +1593,17 @@
+         ic->ic_bss->ni_unref_cb = ieee80211_node_switch_bss;
+         /* F_BGSCAN flag gets cleared in ieee80211_node_join_bss(). */
+         return;
+-    } else if (selbs == NULL)
++    } else if (selbs == NULL) {
++#ifdef AIRPORT_WCL
++        if (ic->ic_wcl_join_channel)
++            XYLog("[SP6] native target %u unavailable; next scan uses all channels\n",
++                  ic->ic_wcl_join_channel);
++#endif
+         goto notfound;
+-    
++    }
++#ifdef AIRPORT_WCL
++    ic->ic_wcl_join_channel = 0;
++#endif
+     ieee80211_node_join_bss(ic, selbs);
+ }
+ 
+--- a/mtk80211/openbsd/net80211/ieee80211_var.h
++++ b/mtk80211/openbsd/net80211/ieee80211_var.h
+@@ -1,3 +1,4 @@
++// Modified 2026-10-25: SP6 bounded native scan scope and stale completion handling.
+ //
+ //  ieee80211_var.h
+ //  SimpleMtkWlan
+@@ -453,6 +454,7 @@
+     bool ic_wcl_mac_reconfig;
+     bool ic_wcl_enterprise;
+     bool ic_wcl_join_requested;
++    uint16_t ic_wcl_join_channel; /* SP6: one bounded native-target scan, then all channels. */
+     bool ic_wcl_scan_requested;
+     bool ic_wcl_scan_active;
+     uint8_t ic_wcl_scan_ssid_length;
+--- /dev/null
++++ b/tests/association/test-scan-sp6.py
+@@ -0,0 +1,105 @@
++"""Exercise the actual firmware request builder and completion handler with mock MCU."""
++from pathlib import Path
++import os, re, shlex, subprocess
++r = Path(__file__).resolve().parents[2]
++s = (r/'SimpleMtkWlan/hal_mwx/MtkMwx.cpp').read_text(encoding='utf-8')
++h = (r/'SimpleMtkWlan/hal_mwx/if_mwxreg.h').read_text(encoding='utf-8')
++def structure(name):
++    return re.search(r'struct '+name+r' \{.*?\} __packed;', h, re.S).group(0)
++def section(a,b):
++    i=s.index(a); return s[i:s.index(b,i)]
++pre=r'''
++#include <cassert>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <cerrno>
++#include "../../include/MtkScanPlan.hpp"
++#define AIRPORT_WCL
++#define __packed __attribute__((packed))
++#define IEEE80211_NWID_LEN 32
++#define IEEE80211_ADDR_LEN 6
++#define IEEE80211_CHAN_MAX 255
++#define MT76_HW_SCAN_IE_LEN 600
++#define MT76_HW_SCAN_DONE_MAX_CHANNEL_NUM 64
++#define MWX_FLAG_SCANNING 1
++#define MWX_FLAG_BGSCAN 2
++#define SCAN_FUNC_SPLIT_SCAN 0x20
++#define MCU_CE_CMD_START_HW_SCAN 1
++#define ETHER_ADDR_LEN 6
++#define IEEE80211_S_SCAN 1
++#define IEEE80211_S_RUN 4
++#define htole16(x) (x)
++#define le16toh(x) (x)
++#define le32toh(x) (x)
++#define MWX_DEV_LOG(...) ((void)0)
++#define mtod(m,t) reinterpret_cast<t>((m)->bytes)
++#define IEEE80211_IS_CHAN_2GHZ(c) ((c)->ic_freq<=14)
++struct ieee80211_channel {unsigned ic_flags=0,ic_freq=0;};
++struct ieee80211com {
++ ieee80211_channel ic_channels[256];
++ bool ic_wcl_scan_requested=false,ic_wcl_scan_restricted=false,ic_wcl_join_requested=false;
++ uint8_t ic_wcl_scan_channels[32]={};unsigned ic_wcl_join_channel=0;int ic_state=IEEE80211_S_SCAN;int ic_if=0;
++};
++struct mwx_softc {ieee80211com sc_ic;int sc_flags=0;uint8_t sc_scan_seq_num=0;
++ unsigned sc_scan_done_count=0,sc_scan_last_ieee80211_nodes=0,sc_rx_pkt_normal=0,sc_rx_fill_fail=0;int sc_scan_task;uint8_t sc_scan_completed_seq=0;bool sc_scan_completion_pending=false;};
++struct mbuf {alignas(8) uint8_t bytes[4096];size_t length;};
++int sends=0,frees=0,cancels=0,tasks=0,cancel_rc=0;void*systq=nullptr;
++mbuf *mwx_mcu_alloc_msg(size_t n){auto m=new mbuf;m->length=n;memset(m->bytes,0xaa,sizeof(m->bytes));return m;}
++void m_freem(mbuf*m){++frees;delete m;}
++unsigned ieee80211_mhz2ieee(unsigned f,int){return f;}
++size_t mbuf_len(mbuf*m){return m->length;}
++int mwx_count_nodes(ieee80211com*){return 3;}
++int mt7921_mcu_hw_scan_cancel(mwx_softc*sc){++cancels;if(!cancel_rc)sc->sc_flags=0;return cancel_rc;}
++void task_add(void*,int*){++tasks;}
++'''
++structs='\n'.join(structure(n) for n in ['mt76_connac_mcu_scan_ssid','mt76_connac_mcu_scan_channel','mt76_connac_hw_scan_req','mt76_connac_hw_scan_done'])
++mock=r'''
++mt76_connac_hw_scan_req sent={};
++int mwx_mcu_send_mbuf(mwx_softc*,int,mbuf*m,void*){++sends;memcpy(&sent,m->bytes,sizeof(sent));m_freem(m);return 0;}
++'''
++restart=section('\tcase IEEE80211_S_SCAN:\n\t\tif (nstate == ostate)', '\tdefault:\n\t\tbreak;')
++restart='int ended=0;void ieee80211_end_scan(int*){++ended;}int splnet(){return 0;}void splx(int){}\nvoid restart(mwx_softc*sc){auto ic=&sc->sc_ic;int ostate=IEEE80211_S_SCAN,nstate=IEEE80211_S_SCAN,rv=0,s=0;switch(ostate){'+restart+'}}\n'
++post=r'''
++int main(){
++ mwx_softc sc;for(unsigned ch=1;ch<=41;ch++) sc.sc_ic.ic_channels[ch]={1,ch};
++ sc.sc_ic.ic_wcl_scan_requested=true;sc.sc_ic.ic_wcl_scan_restricted=true;
++ sc.sc_ic.ic_wcl_scan_channels[1/8]|=1<<(1%8);sc.sc_ic.ic_wcl_scan_channels[36/8]|=1<<(36%8);
++ assert(mt7921_mcu_hw_scan(&sc,0)==0&&sent.channels_num==2&&sent.ext_channels_num==0);
++ assert(sent.channels[0].channel_num==1&&sent.channels[1].channel_num==36&&sent.timeout_value==240);
++ assert(sent.scan_type==0&&sent.probe_req_num==0); // No active/DFS probing change.
++ sc.sc_ic.ic_wcl_join_requested=true;sc.sc_ic.ic_wcl_join_channel=36;
++ assert(mt7921_mcu_hw_scan(&sc,0)==0&&sent.channels_num==1&&sent.channels[0].channel_num==36&&sent.timeout_value==120);
++ sc.sc_ic.ic_wcl_join_channel=0;sc.sc_ic.ic_wcl_scan_requested=false;
++ assert(mt7921_mcu_hw_scan(&sc,0)==0&&sent.channels_num==32&&sent.ext_channels_num==9&&sent.timeout_value==4920);
++ sc.sc_ic.ic_wcl_scan_requested=true;memset(sc.sc_ic.ic_wcl_scan_channels,0,32);
++ int n=sends;assert(mt7921_mcu_hw_scan(&sc,0)==EINVAL&&sends==n&&!(sc.sc_flags&MWX_FLAG_SCANNING));
++ assert(MtkScanPlan::joinChannel(0xd024)==36&&MtkScanPlan::joinChannel(0x1001)==1);
++ assert(!MtkScanPlan::joinChannel(0xd001)&&!MtkScanPlan::joinChannel(0x1024)&&!MtkScanPlan::joinChannel(0x6024));
++ assert(!MtkScanPlan::selected(sc.sc_ic.ic_wcl_scan_channels,false,256,0));
++ mbuf event={};event.length=sizeof(mt76_connac_hw_scan_done);auto e=mtod(&event,mt76_connac_hw_scan_done*);
++ sc.sc_flags=MWX_FLAG_SCANNING;sc.sc_scan_seq_num=40;e->seq_num=39;
++ mt7921_mcu_scan_event(&sc,&event);assert(!cancels&&!tasks&&sc.sc_flags==MWX_FLAG_SCANNING);
++ e->seq_num=40;event.length=0;mt7921_mcu_scan_event(&sc,&event);assert(!cancels&&!tasks);
++ event.length=sizeof(*e);sc.sc_ic.ic_state=IEEE80211_S_RUN;
++ mt7921_mcu_scan_event(&sc,&event);assert(!cancels&&!tasks); // Late foreground event cannot restart RUN.
++ sc.sc_ic.ic_state=IEEE80211_S_SCAN;mt7921_mcu_scan_event(&sc,&event);assert(cancels==1&&tasks==1);
++ mt7921_mcu_scan_event(&sc,&event);assert(cancels==1&&tasks==1); // Duplicate ignored.
++ sc.sc_flags=MWX_FLAG_SCANNING|MWX_FLAG_BGSCAN;sc.sc_ic.ic_state=IEEE80211_S_RUN;
++ mt7921_mcu_scan_event(&sc,&event);assert(cancels==2&&tasks==2); // Real background completion accepted.
++ mwx_end_scan_task(&sc);assert(ended==1);mwx_end_scan_task(&sc);assert(ended==1);
++ sc.sc_scan_completion_pending=true;sc.sc_scan_completed_seq=39;mwx_end_scan_task(&sc);assert(ended==1);
++ sc.sc_scan_completed_seq=40;sc.sc_flags=MWX_FLAG_SCANNING;mwx_end_scan_task(&sc);assert(ended==1);
++ sc.sc_scan_completion_pending=true;sc.sc_ic.ic_wcl_scan_requested=false;mt7921_mcu_hw_scan(&sc,0);assert(!sc.sc_scan_completion_pending);
++ cancels=0;sc.sc_flags=MWX_FLAG_SCANNING;sc.sc_ic.ic_wcl_join_requested=false;
++ restart(&sc);assert(cancels==0&&sc.sc_flags==MWX_FLAG_SCANNING);
++ sc.sc_ic.ic_wcl_join_requested=true;sc.sc_ic.ic_wcl_join_channel=36;
++ restart(&sc);assert(cancels==1&&sc.sc_flags==0);
++ sc.sc_flags=MWX_FLAG_SCANNING;cancel_rc=1;restart(&sc);assert(cancels==2&&sc.sc_flags==MWX_FLAG_SCANNING);
++ puts("PASS actual firmware request: subset, native target, full fallback, empty mask, bounds; completion: stale/short/duplicate/RUN ignored, current foreground/background accepted.");
++}
++'''
++p=Path(__file__).with_suffix('.cpp');p.write_text(pre+structs+mock+section('int\nmt7921_mcu_hw_scan(', '\nint\nmt7921_mcu_hw_scan_cancel(')+section('void\nmt7921_mcu_scan_event(', '\nint\nmt7921_mcu_set_mac_enable(')+restart+section('void\nmwx_end_scan_task(', '\nvoid\nmt7921_mcu_scan_event(')+post,encoding='utf-8')
++exe=p.with_suffix('.exe' if os.name=='nt' else '')
++subprocess.run(shlex.split(os.environ.get('CXX','clang++'))+shlex.split(os.environ.get('TEST_CXXFLAGS','-std=c++17 -fsanitize=address,undefined'))+[str(p),'-o',str(exe)],check=True)
++subprocess.run([str(exe)],check=True,timeout=10)
+--- a/tests/lifecycle/test-wcl-wake-sp5.py
++++ b/tests/lifecycle/test-wcl-wake-sp5.py
+@@ -27,7 +27,7 @@
+ #define bzero(p,n) memset(p,0,n)
+ void explicit_bzero(void*p,size_t n){memset(p,0,n);}
+ struct Timer{int cancels=0,arms=0;void cancelTimeout(){++cancels;}void setTimeoutMS(int t){assert(t==30000);++arms;}};
+-struct ieee80211com{struct{int if_flags=IFF_UP|IFF_RUNNING;}ic_if;bool ic_wcl_mac_reconfig=false,ic_wcl_scan_requested=false,ic_wcl_scan_active=false,ic_wcl_join_requested=false,ic_wcl_enterprise=false;uint8_t ic_psk[32]={};int ic_state=1;};
++struct ieee80211com{struct{int if_flags=IFF_UP|IFF_RUNNING;}ic_if;bool ic_wcl_mac_reconfig=false,ic_wcl_scan_requested=false,ic_wcl_scan_active=false,ic_wcl_join_requested=false,ic_wcl_enterprise=false;uint16_t ic_wcl_join_channel=0;uint8_t ic_psk[32]={};int ic_state=1;};
+ struct Hal{ieee80211com ic;ieee80211com*get80211Controller(){return &ic;}};
+ std::vector<int>events;int dispatched=0;
+ struct Instance{bool systemSleeping=false;void postMessage(void*,AirportWCL::Message msg,const void*p,size_t,bool){
+--- /dev/null
++++ b/tools/capture_sp6.py
+@@ -0,0 +1,107 @@
++"""Bounded live native WiFi, power and persistent driver-ring capture. Read only."""
++from pathlib import Path
++import datetime, json, os, plistlib, re, subprocess, sys, time, zipfile
++ROOT=Path(__file__).resolve().parent.parent
++def desktop():
++    user=os.environ.get('SUDO_USER','')
++    if user and user!='root':
++        line=subprocess.check_output(['/usr/bin/dscl','.','-read','/Users/'+user,'NFSHomeDirectory'],text=True)
++        return Path(line.split(':',1)[1].strip())/'Desktop'
++    return Path.home()/'Desktop'
++def run(args,timeout=10):
++    try:
++        p=subprocess.run(args,capture_output=True,timeout=timeout)
++        return p.stdout+b'\n'+p.stderr,p.returncode
++    except subprocess.TimeoutExpired as e: return (e.stdout or b'')+b'\nTIMEOUT\n',124
++    except OSError as e: return str(e).encode(),127
++def save(out,name,args,timeout=10):
++    data,rc=run(args,timeout);(out/(name+'.txt')).write_bytes(data[:16*1024*1024]);(out/(name+'.exit')).write_text(str(rc));return data,rc
++def walk(x):
++    if isinstance(x,dict):
++        yield x
++        for v in x.get('IORegistryEntryChildren',[]):yield from walk(v)
++    elif isinstance(x,list):
++        for v in x:yield from walk(v)
++def ring():
++    # WL00 is the actual RZ616 PCI node in the previous hardware logs.
++    raw,rc=run(['/usr/sbin/ioreg','-a','-l','-r','-n','WL00'],8)
++    if rc:return {'error':'ioreg exit '+str(rc),'detail':raw[:1000].decode(errors='replace')}
++    try:
++        nodes=list(walk(plistlib.loads(raw)))
++        found=[n for n in nodes if 'SimpleMtkWlanLog' in n]
++        if not found:return {'error':'WL00 未发现驱动环形日志','raw_size':len(raw)}
++        return {'nodes':[{k:v for k,v in n.items() if k=='SimpleMtkWlanLog' or k.startswith(('SP5','SP6'))} for n in found]}
++    except Exception as e:return {'error':str(e),'raw_size':len(raw)}
++def stamp():return datetime.datetime.now().astimezone().isoformat()
++def snapshot(out):
++    out.mkdir(parents=True,exist_ok=True)
++    loaded,rc=save(out,'loaded-kexts',['/usr/bin/kmutil','showloaded','--list-only'],15)
++    save(out,'system',['/usr/bin/sw_vers'])
++    save(out,'interfaces',['/sbin/ifconfig','-a'])
++    save(out,'dmesg',['/sbin/dmesg'])
++    save(out,'trace',['/usr/sbin/ioreg','-a','-l','-r','-c','RZ616WakeTrace'])
++    ring_data=ring()
++    (out/'driver-ring.json').write_text(json.dumps({'observed':stamp(),**ring_data},ensure_ascii=False,default=str),encoding='utf-8')
++    rows=[l for l in loaded.decode(errors='replace').splitlines() if re.search(r'com\.nullmoth\.AirportMtkWlan(?:\s|$)',l)]
++    ok='nodes' in ring_data and rc==0 and len(rows)==1 and bool(re.search(r'\(0\.1\.6\)|\s0\.1\.6(?:\s|$)',rows[0]))
++    (out/'check.txt').write_text('已确认加载 SP6 / 0.1.6。\n' if ok else '未确认 SP6 / 0.1.6 或驱动环形日志，保留诊断但不启动 watch。\n',encoding='utf-8')
++    print((out/'check.txt').read_text(encoding='utf-8').strip(),flush=True)
++    return ok
++def bundle(base):
++    result=base/('RZ616-SP6-Logs-'+time.strftime('%Y%m%d-%H%M%S')+'.zip')
++    with zipfile.ZipFile(result,'w',zipfile.ZIP_DEFLATED) as z:
++        for p in sorted(base.glob('session-*/*')):
++            if p.is_file():z.write(p,p.relative_to(base).as_posix())
++            elif p.is_dir():
++                for f in sorted(p.rglob('*')):
++                    if f.is_file():z.write(f,f.relative_to(base).as_posix())
++    print('请发回：'+str(result),flush=True)
++    return result
++PRED='(process == "kernel" AND (eventMessage CONTAINS[c] "SP6" OR eventMessage CONTAINS[c] "SP5" OR eventMessage CONTAINS[c] "SimpleMtk" OR eventMessage CONTAINS[c] "wake" OR eventMessage CONTAINS[c] "sleep" OR eventMessage CONTAINS[c] "[RZWT]")) OR process == "powerd"'
++WIFI='(process == "airportd" OR process == "wifid" OR process == "WiFiAgent") AND (eventMessage CONTAINS[c] "join" OR eventMessage CONTAINS[c] "assoc" OR eventMessage CONTAINS[c] "disconnect" OR eventMessage CONTAINS[c] "wake")'
++def watch(session):
++    streams=[]
++    try:
++        for name,args in [('kernel-live.log',['/usr/bin/log','stream','--style','compact','--level','debug','--predicate',PRED]),('wifi-live.log',['/usr/bin/log','stream','--style','compact','--level','debug','--predicate',WIFI]),('assertions-live.log',['/usr/bin/pmset','-g','assertionslog'])]:
++            f=(session/name).open('wb')
++            try:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
++            except BaseException:f.close();raise
++            streams.append((p,f,session/name))
++        print('开始记录。先保持联网 30 秒，再用苹果菜单睡眠；约 90 秒后用电源键唤醒。',flush=True)
++        print('亮屏后先等 60 秒。若未自动连接，只点一次网络；失败后等 15 秒再重试。',flush=True)
++        print('连上后再等 30 秒，按 Ctrl-C，自动补快照并打包。最长记录 20 分钟。',flush=True)
++        end=time.monotonic()+1200
++        with (session/'driver-live.jsonl').open('w',encoding='utf-8') as out:
++            while time.monotonic()<end:
++                data={'observed':stamp(),**ring()}
++                if out.tell()<32*1024*1024:out.write(json.dumps(data,ensure_ascii=False,default=str)+'\n');out.flush()
++                for p,f,path in streams:
++                    if path.stat().st_size>16*1024*1024 and p.poll() is None:p.terminate()
++                time.sleep(2)
++    except KeyboardInterrupt:pass
++    finally:
++        for p,f,path in streams:
++            if p.poll() is None:p.terminate()
++        for p,f,path in streams:
++            try:p.wait(timeout=5)
++            except subprocess.TimeoutExpired:p.kill();p.wait(timeout=5)
++            f.close()
++def main():
++    if sys.platform!='darwin' or os.geteuid()!=0:raise ValueError('请在 macOS 用 sudo bash 抓日志.sh。')
++    mode=sys.argv[1] if len(sys.argv)==2 else 'collect'
++    if mode not in ('check','watch','collect'):raise ValueError('用法：sudo bash 抓日志.sh [check|watch|collect]')
++    base=desktop()/'RZ616-SP6-Logs';session=base/('session-'+time.strftime('%Y%m%d-%H%M%S')+'-'+str(time.time_ns()));session.mkdir(parents=True)
++    ok=snapshot(session/'before')
++    save(session,'pmset-settings',['/usr/bin/pmset','-g','custom'])
++    save(session,'pmset-scheduled',['/usr/bin/pmset','-g','sched'])
++    save(session,'boot-time',['/usr/sbin/sysctl','kern.boottime'])
++    if mode=='check':return 0 if ok else 1
++    if mode=='watch' and ok:watch(session)
++    snapshot(session/'after')
++    save(session,'pmset-history',['/usr/bin/pmset','-g','log'],30)
++    save(session,'kernel-history',['/usr/bin/log','show','--last','20m','--style','compact','--info','--debug','--predicate',PRED],35)
++    bundle(base)
++    return 0 if mode!='watch' or ok else 1
++if __name__=='__main__':
++    try:sys.exit(main())
++    except Exception as e:print('停止：'+str(e),file=sys.stderr);sys.exit(1)
+--- /dev/null
++++ b/tools/install_sp6.py
+@@ -0,0 +1,88 @@
++"""Replace the one enabled WiFi bundle, preserving all config bytes and ACPI."""
++from pathlib import Path
++import hashlib, json, os, plistlib, shutil, struct, subprocess, sys, time
++ROOT=Path(__file__).resolve().parent.parent
++ID='com.nullmoth.AirportMtkWlan'
++def tree_hash(path):
++    result={}
++    for p in sorted(path.rglob('*')):
++        if p.is_symlink(): raise ValueError('驱动中存在符号链接，停止：'+str(p))
++        if p.is_file(): result[p.relative_to(path).as_posix()]=hashlib.sha256(p.read_bytes()).hexdigest()
++    return result
++def info(path): return plistlib.loads((path/'Contents/Info.plist').read_bytes())
++def target_path(value):
++    p=Path(value).resolve(strict=True)
++    if p.parts[:2]!=('/','Volumes') or p.name!='EFI': raise ValueError('请明确指定 /Volumes/实际测试卷名/EFI。')
++    for f in ['OC/OpenCore.efi','OC/config.plist','OC/Kexts']:
++        (p/f).resolve(strict=True).relative_to(p)
++    return p
++def configs(target):
++    values={p.name:p.read_bytes() for p in (target/'OC').glob('config*.plist') if p.name in ('config.plist','config-SP5.plist')}
++    if len(set(values.values()))!=1: raise ValueError('两份 config 内容不同，停止自动替换。')
++    return values
++def enabled_bundle(target,data):
++    cfg=plistlib.loads(data)
++    if cfg.get('Misc',{}).get('Security',{}).get('Vault','Optional')!='Optional': raise ValueError('Vault 不是 Optional。')
++    matches=[]
++    for row in cfg['Kernel']['Add']:
++        if not row.get('Enabled'): continue
++        rel=row['BundlePath'];p=(target/'OC/Kexts'/rel).resolve(strict=True);p.relative_to((target/'OC/Kexts').resolve())
++        ident=info(p).get('CFBundleIdentifier')
++        if ident==ID: matches.append((rel,p,row))
++        elif ident in ('com.laobamac.SimpleMtkWlan','com.zxystd.AirportItlwm'): raise ValueError('还有另一项 WiFi 驱动启用。')
++    if len(matches)!=1: raise ValueError('没有唯一启用的 AirportMtkWlan 驱动。')
++    rel,p,row=matches[0]
++    if Path(rel).name!=rel or row.get('ExecutablePath')!='Contents/MacOS/AirportMtkWlan' or row.get('PlistPath')!='Contents/Info.plist':
++        raise ValueError('驱动条目路径不符合已核对格式。')
++    return rel,p
++def replace(dest,new,expected):
++    if tree_hash(dest)!=expected: raise ValueError('替换前驱动发生变化，停止。')
++    suffix=str(time.time_ns());stage=dest.with_name('.sp6-new-'+suffix);old=dest.with_name('.sp6-previous-'+suffix)
++    shutil.copytree(new,stage)
++    if tree_hash(stage)!=tree_hash(new): raise ValueError('暂存驱动校验失败。')
++    os.rename(dest,old)
++    try: os.rename(stage,dest)
++    except BaseException:
++        os.rename(old,dest)
++        raise
++    # Keep the original on the EFI too; never delete it during install/restore.
++    return old
++def install(target):
++    cfgs=configs(target);rel,dest=enabled_bundle(target,cfgs['config.plist'])
++    if info(dest).get('CFBundleVersion')!='0.1.5': raise ValueError('当前启用驱动不是 SP5 / 0.1.5，停止。')
++    new=ROOT/'build/Release/AirportMtkWlan.kext';meta=info(new)
++    if meta.get('CFBundleIdentifier')!=ID or meta.get('CFBundleVersion')!='0.1.6': raise ValueError('请先构建 SP6 / 0.1.6。')
++    binary=new/'Contents/MacOS/AirportMtkWlan'
++    if struct.unpack_from('<4I',binary.read_bytes())[:4:3]!=(0xfeedfacf,11): raise ValueError('输出不是 Mach-O KEXT_BUNDLE。')
++    subprocess.run(['/usr/bin/codesign','--verify','--verbose=2',str(new)],check=True)
++    old_hash,new_hash=tree_hash(dest),tree_hash(new)
++    backup=ROOT/'diagnostics'/('EFI-backup-'+time.strftime('%Y%m%d-%H%M%S')+'-'+str(time.time_ns()))
++    backup.mkdir(parents=True)
++    shutil.copytree(dest,backup/'original.kext')
++    if tree_hash(backup/'original.kext')!=old_hash: raise ValueError('原驱动备份校验失败。')
++    for name,data in cfgs.items(): (backup/name).write_bytes(data)
++    record={'target':str(target),'bundle':rel,'configs':{k:hashlib.sha256(v).hexdigest() for k,v in cfgs.items()},'before':old_hash,'after':new_hash}
++    (backup/'receipt.json').write_text(json.dumps(record,indent=2))
++    if configs(target)!=cfgs: raise ValueError('配置在备份后发生变化，停止。')
++    old=replace(dest,new,old_hash)
++    if configs(target)!=cfgs: raise ValueError('安装期间配置被其他程序修改；驱动已替换，请核对。备份：'+str(backup))
++    print('已替换启用驱动：',dest,'\n原驱动保留：',old,'\n完整备份：',backup)
++    print('回退：sudo bash 安装到测试EFI.sh restore "'+str(target)+'" "'+str(backup)+'"')
++    print('config 和 ACPI 均未修改。请自行重启，从这份测试 EFI 启动。')
++def restore(target,backup):
++    backup=backup.resolve(strict=True);record=json.loads((backup/'receipt.json').read_text())
++    if record['target']!=str(target): raise ValueError('备份与目标不一致。')
++    cfgs=configs(target)
++    if {k:hashlib.sha256(v).hexdigest() for k,v in cfgs.items()}!=record['configs']: raise ValueError('配置已有后续修改，停止自动回退。')
++    rel,dest=enabled_bundle(target,cfgs['config.plist'])
++    if rel!=record['bundle'] or tree_hash(backup/'original.kext')!=record['before']: raise ValueError('备份内容不匹配。')
++    replace(dest,backup/'original.kext',record['after'])
++    print('已恢复安装前的 SP5 驱动；config 和 ACPI 未改动。请自行重启。')
++def main():
++    if sys.platform!='darwin' or os.geteuid()!=0: raise ValueError('请在 macOS 用 sudo bash 安装到测试EFI.sh。')
++    if len(sys.argv)==2: install(target_path(sys.argv[1]))
++    elif len(sys.argv)==4 and sys.argv[1]=='restore': restore(target_path(sys.argv[2]),Path(sys.argv[3]))
++    else: raise ValueError('用法：sudo bash 安装到测试EFI.sh /Volumes/卷名/EFI；或 restore /Volumes/卷名/EFI 备份目录')
++if __name__=='__main__':
++    try: main()
++    except Exception as e: print('停止：'+str(e),file=sys.stderr);sys.exit(1)
+--- a/一键构建.command
++++ b/一键构建.command
+@@ -17,7 +17,7 @@
+ fi
+ export JOBS=${JOBS:-4}
+ export CONFIG=Release
+-echo '开始构建 SleepProbe5 / 0.1.5。不会修改或挂载 EFI。'
++echo '开始构建 SleepProbe6 / 0.1.6。不会修改或挂载 EFI。'
+ bash build.sh native
+ KEXT=build/Release/AirportMtkWlan.kext
+ codesign --force --sign - "$KEXT"
+@@ -30,14 +30,14 @@
+ }
+ {
+     date '+%F %T %z'
+-    echo 'SleepProbe5-0.1.5 / CFBundleVersion 0.1.5'
+-    echo 'Source: lincyppq/AirportMtkWlan-RZ616 @ 4a66c7e5b3a65bd7315ac26e401ad718b0c29735 plus SleepProbe5.patch'
++    echo 'SleepProbe6-0.1.6 / CFBundleVersion 0.1.6'
++    echo 'Source: lincyppq/AirportMtkWlan-RZ616 @ 4a66c7e5b3a65bd7315ac26e401ad718b0c29735 plus SleepProbe5.patch and SleepProbe6-from-SP5.patch'
+     dwarfdump --uuid "$KEXT/Contents/MacOS/AirportMtkWlan"
+     shasum -a 256 "$KEXT/Contents/MacOS/AirportMtkWlan"
+ } | tee BUILD-INFO.txt
+ nm -n "$KEXT/Contents/MacOS/AirportMtkWlan" > diagnostics/AirportMtkWlan-symbols.txt
+ dsymutil "$KEXT/Contents/MacOS/AirportMtkWlan" -o build/Release/AirportMtkWlan.dSYM || true
+-ditto -c -k --sequesterRsrc --keepParent "$KEXT" build/Release/AirportMtkWlan-SleepProbe5.zip
++ditto -c -k --sequesterRsrc --keepParent "$KEXT" build/Release/AirportMtkWlan-SleepProbe6.zip
+ echo
+ echo "构建和签名成功：$PWD/$KEXT"
+ echo '先在可独立启动的 U 盘 EFI 测试，保留原有 v13 启动入口。'
+--- a/先看这里.md
++++ b/先看这里.md
+@@ -1,76 +1,41 @@
+-# RZ616 SleepProbe5（0.1.5）
++# SP6 / 0.1.6：唤醒后反复连接 WiFi 测试版
+ 
+-本轮修正“唤醒后能手动联网，但不会自动加入睡前网络”。保留 SP4 已通过实机验证的硬件冷恢复流程，主要调整 WCL 与系统 Wi-Fi 管理层的请求交接。包内为源码构建包，没有可直接安装的成品 kext。
++本次日志确认：亮屏后仍出现 -3905 连接超时，21:24:58 亮屏后，首条成功加入记录在 21:26:22，约 85 秒。网络在失败时可见、信号约 -44 至 -46 dBm。不能把问题当成校园网页认证失败，也不能把全部失败归因于后台唤醒。
+ 
+-## 从本次日志能确认的结论
++SP6 修正源码中可确认的扫描范围丢失：原生扫描请求的频道位图传到适配层后，底层仍固定扫所有 41 个频道。现在按照原生请求扫描；接受新的连接请求后，若原生提供有效且可用的目标频道，先只扫描这个频道，找不到候选则回退到完整扫描。没有目标频道时维持完整扫描。认证、关联、真实 Beacon 和端口授权要求保留。
+ 
+-SP4 两次恢复都记录了 cold reload complete、rings and firmware verified、resumeHardware=0 和 pm:resumed，说明之前醒后硬件离线的失败分支已在本次测试中恢复成功。之后开始扫描，READY 回调中的 deferred=0；约十多秒后才出现新的 WCL 连接请求。用户确认该校园网“自动加入”已开启，并在发现没网后手动连接。
++取消旧扫描后可能迟到的完成通知，现在必须匹配当前序号和扫描状态，不能误取消新的扫描或在已连接后重新发起关联。睡眠恢复的硬件实现沿用 SP5。没有增加固件主动探测、放宽超时或伪造连接成功。
+ 
+-仅靠这份驱动记录不能证明每条连接请求是用户触发还是系统触发，也不能认定自动加入失败只有一个原因。源码存在两处需要修正的交接：睡前直接清除 pending 标记，可能使已接受请求没有结束通知；连接请求暂存只覆盖私有 MAC 修改，没有覆盖普通驱动重启和扫描占用。
++这是修正已发现缺陷的候选版，尚未在你的电脑上验证，不能保证一次就解决所有连接失败。自动唤醒仍未解决。当前计数探针睡眠后读取/解析失败；旧的零计数不可用于判断 GPE 没执行。本包不调整 ACPI 或电源设置，也不更新该探针。
+ 
+-## SP5 处理
++## 在 macOS 构建与安装
+ 
+-- 睡前结束已接受的扫描、连接请求，然后清除旧扫描缓存、链路/Beacon 状态及私有 MAC 重配置阶段；使用 sleep 标志通知链路下降。
+-- 跟踪 WCL 的真实 READY 状态。系统提交的连接请求若早于驱动 READY，或需要等扫描完成，暂存一次并在就绪后执行。
+-- 私有 MAC 重启的 STOPPED 不再误清除已暂存的系统连接请求；真正的停止、睡眠、取消和超时仍会结束并清除请求。
+-- 自动加入由 macOS 的网络设置决定。驱动不建立旧网络重连计划，只处理系统已提交的请求；临时请求中的密钥在完成、取消或超时后清除。
+-- 增加系统 Wi-Fi 服务的实时日志，便于对照自动加入、手动加入及校园网页认证。
++把整个 AirportMtkWlan-SleepProbe6 文件夹放到桌面。在终端运行：
+ 
+-硬件恢复策略与 SP4 相同；自动唤醒的 XHC2 子设备来源仍需继续观察，本轮不改变 USB 映射或电源设置。
++```bash
++cd ~/Desktop/AirportMtkWlan-SleepProbe6
++bash 一键构建.command
++sudo bash 安装到测试EFI.sh "/Volumes/NO NAME/EFI"
++```
+ 
+-## 构建、安装
++只有实际测试 EFI 仍挂载为 `/Volumes/NO NAME/EFI` 时才使用上面的路径，否则换成实际路径。安装器识别 Kernel/Add 中唯一启用且标识符匹配的驱动，允许当前文件夹名是 AirportMtkWlan-SP5.kext；不依赖文件夹名字判断版本。要求当前启用版本为 0.1.5，新输出为 0.1.6，并验证签名。只替换该驱动目录，config.plist、config-SP5.plist、ACPI、蓝牙状态均保留原字节。两份 config 不一致会停止。
+ 
+-完整解压到 macOS 桌面，保留可用的 SP4 及原 v13，运行：
++安装前完整备份到本包 diagnostics/EFI-backup-*，EFI 同时保留未引用的旧目录。安装器打印精确回退命令。出现问题时从保留的启动入口进入 macOS，按该命令恢复。没有自动挂载、重启或重置 NVRAM。
+ 
+-~~~bash
+-cd ~/Desktop/AirportMtkWlan-SleepProbe5
+-bash 一键构建.command
+-~~~
++Windows 验证只产生对象文件；最终链接、签名必须由上面的 macOS 构建完成。本包不含已完成的可加载 kext。
+ 
+-需要已安装的 Apple Command Line Tools 和 Python 3。固定版本 MacKernelSDK 已包含。成功后输出 build/Release/AirportMtkWlan.kext（0.1.5）；BUILD-INFO.txt 记录 UUID 和校验值。
++## 这次只测一轮 WiFi 恢复
+ 
+-在能独立启动、可回退的测试 EFI 安装，示例：
++重启，从刚修改的测试 EFI 启动，然后运行：
+ 
+-~~~bash
+-sudo bash 安装到测试EFI.sh /Volumes/TESTEFI/EFI
+-~~~
++```bash
++cd ~/Desktop/AirportMtkWlan-SleepProbe6
++sudo bash 抓日志.sh check
++sudo bash 抓日志.sh watch
++```
+ 
+-将示例路径换为实际测试 EFI 路径。脚本备份目标的原配置和驱动，不自动选择磁盘、不重启。
++检查应确认加载 0.1.6 且能读取驱动环形日志。先保持联网 30 秒，用苹果菜单睡眠。约 90 秒后用电源键唤醒；若提前自行亮屏，也继续记录，记下你看到的时间。亮屏后等 60 秒，让系统先自动加入；如果还没连上，只点一次网络，失败后等 15 秒再重试。连接成功后再等 30 秒，终端按 Ctrl-C。
+ 
+-启动后确认版本：
++脚本自动补充快照、睡眠历史并打包。把桌面 RZ616-SP6-Logs 文件夹内最新的 RZ616-SP6-Logs-时间.zip 发回，同时告诉我手动点了几次才连接成功。它每约 2 秒保存实际驱动日志和 SP5/SP6 状态，包含取消连接时 assoc/beacon/port 三阶段，弥补上一轮平台抓日志缺少驱动环形日志的问题。采样时刻不是底层事件的精确发生时间。
+ 
+-~~~bash
+-sudo kmutil showloaded --list-only | grep AirportMtkWlan
+-~~~
+-
+-应显示 0.1.5。先确认冷启动联网正常，系统设置中该校园网的“自动加入”保持开启。
+-
+-## 验证自动加入
+-
+-1. 连接并完成校园网认证，保持蓝牙设置与上轮测试一致。先保存工作。
+-2. 在源码目录运行：
+-
+-~~~bash
+-sudo bash 抓日志.sh watch
+-~~~
+-
+-3. 显示“正在记录”后，手动睡眠一次，按此前方法唤醒。
+-4. **唤醒后先等待 60 秒，不点网络名称、不切 Wi-Fi 开关、不手动连接。** 记录是否自动显示已连接、是否有 IP、是否能访问网页。校园网网页登录状态可能过期，Wi-Fi 已连接但网页不能用与“没有自动加入”是不同结果。
+-5. 若 60 秒后仍未自动连接，再手动连接一次，并记下大致时间。
+-6. 按 Ctrl-C，然后运行：
+-
+-~~~bash
+-sudo bash 抓日志.sh collect
+-~~~
+-
+-等终端显示“请发回这个文件”，发送桌面 RZ616-SP5-SleepLogs 内 RZ616-SP5-Sleep-日期时间.tar.gz。源码目录的“最近一次日志结果.txt”会记录真实结果路径。请反馈：自动加入是否成功、等待多久、是否只是需要重新校园网页认证，以及是否仍会自动唤醒。
+-
+-若无法正常启动，切回 SP4 后用同一脚本收集。若亮屏但网络异常，先抓日志再切换开关或重启。
+-
+-## 已验证范围
+-
+-57 个 C/C++ 源文件交叉编译为 x86_64 Mach-O 对象。实际 WCL 睡眠、READY/STOPPED、完成和连接暂存函数的主机回归覆盖：睡前完成请求、过期 MAC/扫描状态清理、等 READY/扫描结束、执行一次、重复请求拒绝、停止取消、临时密钥清除，以及没有系统请求时不发起连接。SP4 硬件恢复、认证/关联、MCU 等待和 TX/RX 边界回归通过。Windows 主机测试使用模拟硬件，不能验证 macOS 自动加入策略；最终链接、签名、启动和实机自动加入仍需验证。详见 VALIDATION.md。
+-
+-源码仍固定在公开提交 4a66c7e5b3a65bd7315ac26e401ad718b0c29735，加 SleepProbe5.patch 累积补丁。SDK 固定提交 3f750085caa17ec3a7880f11c11bf4f48cd6a164。cross-objects.zip 仅为编译检查产物，不可放入 EFI。
+-
+-日志脚本不修改 EFI、pmset 或 NVRAM，不自动睡眠。它记录设备/网络标识和系统连接事件，不读取钥匙串或网页表单；各命令输出有时间和大小上限。
++若 check 失败，运行 `sudo bash 抓日志.sh collect`，发回生成的 ZIP，不必继续睡眠测试。脚本只读，不会修改网络密码、首选网络、pmset 或 EFI。上网仍可能需要校园门户认证，WiFi 加入成功与网页认证成功分别观察。
+--- a/安装到测试EFI.sh
++++ b/安装到测试EFI.sh
+@@ -1,68 +1,4 @@
+ #!/bin/bash
+-# Explicit destination only; never auto-mount or select a disk.
+ set -euo pipefail
+ cd "$(dirname "$0")"
+-if [ "${1:-}" = restore ]; then
+-    [ "$#" -eq 3 ] || { echo '用法：sudo bash 安装到测试EFI.sh restore /Volumes/测试盘/EFI 备份目录'; exit 2; }
+-    ACTION=restore; TARGET=$2; BACKUP=$3
+-else
+-    [ "$#" -eq 1 ] || { echo '用法：sudo bash 安装到测试EFI.sh /Volumes/测试盘/EFI'; exit 2; }
+-    ACTION=install; TARGET=$1
+-fi
+-[ "$(uname -s)" = Darwin ] || { echo '仅限 macOS。'; exit 1; }
+-[ "$EUID" -eq 0 ] || { echo '请用 sudo bash 运行。'; exit 1; }
+-case "$TARGET" in /Volumes/*/EFI) ;; *) echo '目标必须是 /Volumes/.../EFI，请明确选择可回退的测试 EFI。'; exit 1;; esac
+-TARGET=$(cd "$TARGET" && pwd -P)
+-case "$TARGET" in /Volumes/*/EFI) ;; *) echo '解析后的目标不符合测试 EFI 路径要求。'; exit 1;; esac
+-OC="$TARGET/OC"
+-[ -f "$OC/config.plist" ] && [ -f "$OC/OpenCore.efi" ] || { echo '目标缺少 OpenCore 或 config.plist。'; exit 1; }
+-DEST="$OC/Kexts/AirportMtkWlan.kext"
+-if [ "$ACTION" = restore ]; then
+-    [ -f "$BACKUP/config.plist" ] && [ -d "$BACKUP/AirportMtkWlan.kext" ] || { echo '备份不完整，停止。'; exit 1; }
+-    [ "$(cat "$BACKUP/target.txt")" = "$TARGET" ] || { echo '备份与目标 EFI 不一致，停止。'; exit 1; }
+-    # Preserve the failed test build as well; never delete the old kext.
+-    [ ! -e "$DEST" ] || mv "$DEST" "$BACKUP/failed-test-$(date +%Y%m%d-%H%M%S).kext"
+-    ditto "$BACKUP/AirportMtkWlan.kext" "$DEST"
+-    /bin/cp "$BACKUP/config.plist" "$OC/config.plist"
+-    echo '已恢复原驱动和原配置。请自行选择时间重启。'
+-    exit 0
+-fi
+-NEW=build/Release/AirportMtkWlan.kext
+-[ -d "$NEW" ] || { echo '请先运行：bash 一键构建.command'; exit 1; }
+-NEW_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$NEW/Contents/Info.plist")
+-[ "$NEW_VERSION" = 0.1.5 ] || { echo '输出版本不是 SP5 / 0.1.5，请重新构建。'; exit 1; }
+-codesign --verify --verbose=2 "$NEW"
+-[ -d "$DEST" ] || { echo '目标缺少原版 AirportMtkWlan.kext，无法建立目标原驱动回退备份，停止。'; exit 1; }
+-BACKUP="$PWD/diagnostics/EFI-backup-$(date +%Y%m%d-%H%M%S)-$$"
+-mkdir -p "$BACKUP"
+-ditto "$DEST" "$BACKUP/AirportMtkWlan.kext"
+-/bin/cp "$OC/config.plist" "$BACKUP/config.plist"
+-printf '%s\n' "$TARGET" >"$BACKUP/target.txt"
+-python3 - "$OC/config.plist" "$BACKUP/new-config.plist" <<'PY'
+-import plistlib,sys
+-with open(sys.argv[1],'rb') as f:p=plistlib.load(f)
+-items=p['Kernel']['Add']
+-matches=[k for k in items if k.get('BundlePath')=='AirportMtkWlan.kext']
+-if len(matches)!=1:raise SystemExit('AirportMtkWlan 条目缺失或重复，停止。')
+-matches[0]['Enabled']=True
+-for k in items:
+-    if k.get('BundlePath') in ('SimpleMtkWlan.kext','AirportItlwm.kext'):
+-        k['Enabled']=False
+-for a in p.get('ACPI',{}).get('Add',[]):
+-    if a.get('Enabled') and a.get('Path')=='SSDT-Disable_Network_GPP3.aml':
+-        raise SystemExit('该 EFI 已启用网卡屏蔽补丁，停止。')
+-with open(sys.argv[2],'wb') as f:plistlib.dump(p,f,sort_keys=False)
+-PY
+-plutil -lint "$BACKUP/new-config.plist"
+-ditto "$NEW" "$BACKUP/new-driver.kext"
+-mv "$DEST" "$BACKUP/moved-original.kext"
+-if ! ditto "$NEW" "$DEST" || ! /bin/cp "$BACKUP/new-config.plist" "$OC/config.plist"; then
+-    [ ! -e "$DEST" ] || mv "$DEST" "$BACKUP/incomplete-install.kext"
+-    ditto "$BACKUP/AirportMtkWlan.kext" "$DEST"
+-    /bin/cp "$BACKUP/config.plist" "$OC/config.plist"
+-    echo '安装失败，已尝试恢复原配置和驱动。'; exit 1
+-fi
+-echo "测试驱动已安装到：$TARGET"
+-echo "回退备份：$BACKUP"
+-echo "回退命令：sudo bash 安装到测试EFI.sh restore \"$TARGET\" \"$BACKUP\""
+-echo '没有重启、没有重置 NVRAM、没有安装到系统扩展目录。'
++exec python3 -I tools/install_sp6.py "$@"
+--- a/抓日志.sh
++++ b/抓日志.sh
+@@ -1,166 +1,4 @@
+ #!/bin/bash
+-# SleepProbe5 diagnostics. Does not alter EFI, pmset, NVRAM, or reboot/sleep.
+-set -u
+-export LC_ALL=en_US.UTF-8
+-MODE=${1:-collect}
+-USER_HOME="$HOME"
+-if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && [ -x /usr/bin/dscl ]; then
+-    RESOLVED_HOME=$(/usr/bin/dscl . -read "/Users/$SUDO_USER" NFSHomeDirectory 2>/dev/null | /usr/bin/sed 's/^NFSHomeDirectory: //')
+-    [ -z "$RESOLVED_HOME" ] || USER_HOME="$RESOLVED_HOME"
+-fi
+-BASE=${SP5_SLEEP_LOG_ROOT:-"$USER_HOME/Desktop/RZ616-SP5-SleepLogs"}
+-mkdir -p "$BASE" || exit 1
+-STAMP=$(date +%Y%m%d-%H%M%S)
+-ROOT=$(cd "$(dirname "$0")" && pwd)
+-PRED='process == "kernel" AND (eventMessage CONTAINS[c] "SP5" OR eventMessage CONTAINS[c] "SimpleMtk" OR eventMessage CONTAINS[c] "AirportMtk" OR eventMessage CONTAINS[c] "itlwm" OR eventMessage CONTAINS[c] "mwx" OR eventMessage CONTAINS[c] "sleep" OR eventMessage CONTAINS[c] "wake" OR eventMessage CONTAINS[c] "timeout")'
+-# Capture native auto-join intent live; historical log queries can be noisy.
+-WIFI_PRED='(process == "airportd" OR process == "wifid" OR process == "WiFiAgent") AND (eventMessage CONTAINS[c] "join" OR eventMessage CONTAINS[c] "assoc" OR eventMessage CONTAINS[c] "sleep" OR eventMessage CONTAINS[c] "wake" OR eventMessage CONTAINS[c] "disconnect" OR eventMessage CONTAINS[c] "captive")'
+-
+-limited() (
+-    local seconds=$1
+-    shift
+-    # Alarm survives exec. Avoid an ioreg request blocking this script forever.
+-    # Cap each command's file output; allow more for the complete PCI XML.
+-    ulimit -f "${SP5_CAPTURE_BLOCKS:-16384}" 2>/dev/null || true
+-    exec /usr/bin/perl -e 'alarm shift; exec @ARGV; die "exec: $!";' "$seconds" "$@"
+-)
+-capture() {
+-    local name=$1 seconds=$2
+-    printf "正在收集：%s\n" "$name"
+-    shift 2
+-    local blocks=16384
+-    case "$name" in pci-registry-*) blocks=131072;; esac
+-    SP5_CAPTURE_BLOCKS=$blocks limited "$seconds" "$@" >"$SESSION/$name.txt" 2>&1
+-    local rc=$?
+-    printf '%s exit=%s %s\n' "$(date '+%F %T %z')" "$rc" "$name" >>"$SESSION/capture-status.txt"
+-    return 0
+-}
+-new_session() {
+-    SESSION="$BASE/session-$STAMP-$$"
+-    mkdir -p "$SESSION"
+-    printf '%s\n' "$SESSION" >"$BASE/CURRENT_SESSION.txt"
+-}
+-snapshot() {
+-    {
+-        date '+%F %T %z'
+-        /usr/bin/sw_vers
+-        /usr/bin/uname -a
+-        /usr/sbin/sysctl hw.model hw.ncpu machdep.cpu.brand_string
+-        /usr/bin/uptime
+-        /bin/date -u
+-        /usr/sbin/sysctl kern.boottime
+-    } >"$SESSION/system-$STAMP.txt" 2>&1
+-    capture "loaded-kexts-$STAMP" 15 /usr/bin/kmutil showloaded --list-only
+-    capture "kextstat-$STAMP" 10 /usr/sbin/kextstat -l
+-    capture "pmset-settings-$STAMP" 5 /usr/bin/pmset -g custom
+-    capture "pmset-assertions-$STAMP" 5 /usr/bin/pmset -g assertions
+-    capture "pmset-scheduled-$STAMP" 5 /usr/bin/pmset -g sched
+-    capture "interfaces-$STAMP" 5 /sbin/ifconfig -a
+-    capture "controller-$STAMP" 8 /usr/sbin/ioreg -l -w0 -r -c AirportItlwm
+-    capture "wrapper-$STAMP" 8 /usr/sbin/ioreg -l -w0 -r -c IOPCIEDeviceWrapper
+-    capture "pci-registry-$STAMP" 10 /usr/sbin/ioreg -a -l -r -c IOPCIDevice
+-    if command -v python3 >/dev/null && [ -f "$ROOT/tools/extract-probe-log.py" ]; then
+-        limited 8 python3 -I "$ROOT/tools/extract-probe-log.py" "$SESSION/pci-registry-$STAMP.txt" \
+-            >"$SESSION/driver-buffer-$STAMP.txt" 2>&1 || true
+-    fi
+-    capture "dmesg-$STAMP" 8 /sbin/dmesg
+-    capture "power-root-$STAMP" 8 /usr/sbin/ioreg -l -w0 -r -c IOPMrootDomain
+-    capture "usb-tree-$STAMP" 8 /usr/sbin/ioreg -a -l -p IOUSB
+-    capture "xhc2-$STAMP" 8 /usr/sbin/ioreg -a -l -r -n XHC2
+-}
+-copy_panics() {
+-    mkdir -p "$SESSION/panics"
+-    local d f count=0
+-    shopt -s nullglob
+-    for d in /Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports/Retired; do
+-        for f in "$d"/Kernel*.panic "$d"/*Sleep*Wake*.ips "$d"/*panic*.ips; do
+-            # Keep the recent test window, including early boot failures.
+-            if [ -n "$(find "$f" -mtime -3 -print 2>/dev/null)" ]; then
+-                /bin/cp -p "$f" "$SESSION/panics/" 2>/dev/null || true
+-                count=$((count+1))
+-                [ "$count" -lt 40 ] || return 0
+-            fi
+-        done
+-    done
+-}
+-case "$MODE" in
+-    snapshot)
+-        new_session
+-        snapshot
+-        /bin/sync
+-        printf '快照已保存：%s\n' "$SESSION"
+-        ;;
+-    watch)
+-        new_session
+-        snapshot
+-        limited 1800 /usr/bin/log stream --style compact --level debug --predicate "$PRED" \
+-            >>"$SESSION/kernel-live.log" 2>&1 &
+-        STREAM_PID=$!
+-        limited 1800 /usr/bin/pmset -g assertionslog >>"$SESSION/assertions-live.log" 2>&1 &
+-        ASSERT_PID=$!
+-        limited 1800 /usr/bin/log stream --style compact --level debug --predicate "$WIFI_PRED" \
+-            >>"$SESSION/wifi-services-live.log" 2>&1 &
+-        WIFI_PID=$!
+-        cleanup() {
+-            kill "$STREAM_PID" "$ASSERT_PID" "$WIFI_PID" 2>/dev/null || true
+-            wait "$STREAM_PID" "$ASSERT_PID" "$WIFI_PID" 2>/dev/null || true
+-            /bin/sync
+-        }
+-        trap cleanup EXIT
+-        trap 'exit 0' INT TERM
+-        printf '正在记录：%s\n' "$SESSION"
+-        printf 'SP5 睡眠验证：请保持 Wi-Fi 已连接，通过苹果菜单手动睡眠一次。\n'
+-        printf '若黑屏卡住，强制重启后运行 collect；不要反复开关 Wi-Fi。\n'
+-        printf '唤醒后先等 60 秒观察自动加入，期间不要点连接；然后按 Ctrl-C 并 collect。\n'
+-        /bin/sync
+-        WATCH_STARTED=$SECONDS
+-        while [ "$((SECONDS - WATCH_STARTED))" -lt 1800 ]; do
+-            {
+-                printf '\n--- %s ---\n' "$(date '+%F %T %z')"
+-                /usr/bin/uptime
+-            } >>"$SESSION/heartbeat.log"
+-            # WL00 is the RZ616 PCI entry observed in this machine's SP5 XML.
+-            limited 3 /usr/sbin/ioreg -a -l -r -n "${SP5_PCI_NODE:-WL00}" \
+-                >"$SESSION/pci-live-current.plist" 2>"$SESSION/pci-live-current.err" || true
+-            {
+-                printf '\n--- %s ---\n' "$(date '+%F %T %z')"
+-                limited 3 python3 -I "$ROOT/tools/extract-probe-log.py" "$SESSION/pci-live-current.plist"
+-            } >>"$SESSION/driver-live.log" 2>&1
+-            limited 3 /usr/sbin/ioreg -l -w0 -r -c AirportItlwm \
+-                | /usr/bin/grep -E '"SP5[^"]*"|IOPowerManagement' >>"$SESSION/stages-live.log" || true
+-            /bin/sync
+-            /bin/sleep 3
+-        done
+-        printf '已达到 30 分钟记录时限；请运行同一脚本 collect 打包。\n'
+-        ;;
+-    collect)
+-        # Preserve the prior watch session; collect into a new session.
+-        new_session
+-        snapshot
+-        capture "pmset-history-$STAMP" 20 /usr/bin/pmset -g log
+-        capture "kernel-history-$STAMP" 45 /usr/bin/log show --last 1h --style compact --info --debug --predicate "$PRED"
+-        capture "wifi-services-$STAMP" 30 /usr/bin/log show --last 30m --style compact --info --debug --predicate 'process == "airportd" OR process == "wifid" OR process == "WiFiAgent" OR process == "configd" OR process == "captiveagent"'
+-        copy_panics
+-        /bin/cp "$ROOT/BUILD-INFO.txt" "$SESSION/" 2>/dev/null || true
+-        /bin/cp "$ROOT/diagnostics/AirportMtkWlan-symbols.txt" "$SESSION/" 2>/dev/null || true
+-        for f in "$ROOT"/diagnostics/build-*.log; do
+-            [ ! -f "$f" ] || /bin/cp "$f" "$SESSION/"
+-        done
+-        /bin/sync
+-        BUNDLE="$BASE/RZ616-SP5-Sleep-$STAMP.tar.gz"
+-        # Explicit session folders only: never archive the Desktop or EFI.
+-        folders=()
+-        for d in "$BASE"/session-*; do
+-            [ -d "$d" ] && folders+=("${d##*/}")
+-        done
+-        /usr/bin/tar -czf "$BUNDLE" -C "$BASE" "${folders[@]}" || exit 1
+-        printf '%s\n' "$BUNDLE" >"$ROOT/最近一次日志结果.txt"
+-        printf '\n请发回这个文件：\n%s\n' "$BUNDLE"
+-        printf '请发送上面的 .tar.gz 结果文件，不是当前驱动或脚本文件夹。\n'
+-        printf '日志可能含网络名称、MAC/IP 地址；脚本不读取 Wi-Fi 密码。\n'
+-        ;;
+-    *)
+-        printf '用法：sudo bash 抓日志.sh [snapshot|watch|collect]\n' >&2
+-        exit 2
+-        ;;
+-esac
++set -euo pipefail
++cd "$(dirname "$0")"
++exec python3 -I tools/capture_sp6.py "$@"

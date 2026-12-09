@@ -1,0 +1,2784 @@
+diff --git a/AirportMtkWlan/AirportItlwmSkywalkInterface.cpp b/AirportMtkWlan/AirportItlwmSkywalkInterface.cpp
+index 3151222..ec50b9d 100644
+--- a/AirportMtkWlan/AirportItlwmSkywalkInterface.cpp
++++ b/AirportMtkWlan/AirportItlwmSkywalkInterface.cpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-25: SP5 native-interface failure-stage logging.
+ //
+ //  AirportItlwmSkywalkInterface.cpp
+ //  AirportItlwm-Sonoma
+@@ -279,19 +280,30 @@ init(IOService *provider)
+         return false;
+     }
+     instance = OSDynamicCast(AirportItlwm, provider);
+-    if (!instance)
++    if (!instance) {
++        XYLog("[SP5] native init: invalid controller provider\n");
+         return false;
++    }
+     this->fHalService = instance->fHalService;
+     this->scanSource = instance->scanSource;
+ #ifdef AIRPORT_WCL
+     IOEthernetAddress address;
+-    if (instance->getHardwareAddress(&address) != kIOReturnSuccess)
++    IOReturn macResult = instance->getHardwareAddress(&address);
++    if (macResult != kIOReturnSuccess) {
++        XYLog("[SP5] native init: hardware MAC unavailable result=0x%x\n", macResult);
+         return false;
++    }
++    XYLog("[SP5] native init: hardware MAC ready\n");
+     memcpy(wclPermanentMAC, &address, sizeof(wclPermanentMAC));
+-    if (!IO80211SkywalkInterface::init(provider, reinterpret_cast<ether_addr *>(&address)))
++    if (!IO80211SkywalkInterface::init(provider, reinterpret_cast<ether_addr *>(&address))) {
++        XYLog("[SP5] native init: Skywalk superclass failed\n");
+         return false;
+-    if (!initWCL())
++    }
++    if (!initWCL()) {
++        XYLog("[SP5] native init: WCL timer setup failed\n");
+         return false;
++    }
++    XYLog("[SP5] native init: all steps ready\n");
+ #endif
+     return ret;
+ }
+diff --git a/AirportMtkWlan/AirportItlwmSkywalkInterface.hpp b/AirportMtkWlan/AirportItlwmSkywalkInterface.hpp
+index b12e2cd..f820969 100644
+--- a/AirportMtkWlan/AirportItlwmSkywalkInterface.hpp
++++ b/AirportMtkWlan/AirportItlwmSkywalkInterface.hpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ // Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.
+ //
+ //  AirportItlwmSkywalkInterface.hpp
+@@ -420,6 +421,7 @@ public:
+     bool initWCL();
+     void free() override;
+     void stopWCL();
++    void pauseWCLForSleep();
+     void handleWCLEvent(int, void *);
+     void handleWCLLink(bool);
+     void completeWCLScan();
+@@ -461,6 +463,9 @@ private:
+     int wclReportedLinkQuality = -2;
+     ifnet_t wclLinkQualityInterface = nullptr;
+     bool joinPending;
++    // Modified 2026-10-25: lifecycle readiness belongs to WCL as well as HAL.
++    bool wclDriverReady = false;
++    bool wclSleepPending = false;
+     bool joinDeferred = false;
+     AirportWCL::JoinRequest deferredJoin = {};
+     bool assocNotified;
+diff --git a/AirportMtkWlan/AirportItlwmV2.cpp b/AirportMtkWlan/AirportItlwmV2.cpp
+index dca1fcc..3465b71 100644
+--- a/AirportMtkWlan/AirportItlwmV2.cpp
++++ b/AirportMtkWlan/AirportItlwmV2.cpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ //
+ //  AirportItlwmV2.cpp
+ //  AirportItlwm-Sonoma
+@@ -27,66 +28,100 @@ void smtw_log_publish(IOService *target);
+ void smtw_log_start_publisher(OSObject *owner, IOWorkLoop *wl, IOService *target);
+ void smtw_log_stop_publisher(void);
+ 
++// SleepProbe5: stage markers deliberately contain no credentials.
++void AirportItlwm::traceStage(const char *stage)
++{
++    XYLog("[SP5] %s\n", stage);
++    setProperty("SP5Stage", stage);
++    if (strncmp(stage, "start:", 6) == 0)
++        setProperty("SP5LastStartStage", stage);
++    smtw_log_publish(pciNub);
++}
++
+ void AirportItlwm::releaseAll()
+ {
++    if (cleanupStarted) return;
++    cleanupStarted = true;
++    startupComplete = false;
++    systemSleeping = true;
++    traceStage("cleanup:begin");
+     smtw_log_stop_publisher();
++    // Cancel hardware producers before freeing HAL state or the gate.
++    if (pollTimer) {
++        pollTimer->disable();
++        pollTimer->cancelTimeout();
++        if (pollTimer->getWorkLoop())
++            pollTimer->getWorkLoop()->removeEventSource(pollTimer);
++        OSSafeReleaseNULL(pollTimer);
++    }
++    if (watchdogTimer) {
++        watchdogTimer->disable();
++        watchdogTimer->cancelTimeout();
++        if (watchdogTimer->getWorkLoop())
++            watchdogTimer->getWorkLoop()->removeEventSource(watchdogTimer);
++        OSSafeReleaseNULL(watchdogTimer);
++    }
++    OSSafeReleaseNULL(fWatchdogWorkLoop);
++    // The WCL interface borrows scanSource. Keep it alive through stopWCL().
++    if (scanSource) {
++        scanSource->disable();
++        scanSource->cancelTimeout();
++    }
+ #ifdef AIRPORT_WCL
+-    if (fNetIf)
++    // A failed init() does not have a usable native interface expansion.
++    if (fNetIf && interfaceInitialized)
+         static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->stopWCL();
++#endif
++    if (scanSource) {
++        if (scanSource->getWorkLoop())
++            scanSource->getWorkLoop()->removeEventSource(scanSource);
++        OSSafeReleaseNULL(scanSource);
++    }
++    if (fHalService && halAttached) {
++        fHalService->detach(pciNub);
++        halAttached = false;
++    }
++    if (fNetIf && nativeInterfaceAttached) {
++        detachInterface(fNetIf, true);
++        nativeInterfaceAttached = false;
++    }
++    if (fNetIf && skywalkAttached) {
++        fNetIf->detach(this);
++        skywalkAttached = false;
++    }
++    OSSafeReleaseNULL(fNetIf);
++    interfaceInitialized = false;
++#ifdef AIRPORT_WCL
+     OSSafeReleaseNULL(driverFaultReporter);
+     OSSafeReleaseNULL(driverCoreFaultReporter);
+     OSSafeReleaseNULL(driverFaultStream);
+-    OSSafeReleaseNULL(driverLogger);
+-    // Stop only successfully started pipes, while their owner workloop exists.
+-    if (driverSnapshotsPipeStarted) {
++    if (driverSnapshotsPipe && driverSnapshotsPipeStarted)
+         driverSnapshotsPipe->CCPipe::stopPipe();
+-        driverSnapshotsPipeStarted = false;
+-    }
+-    if (driverDataPathPipeStarted) {
++    if (driverDataPathPipe && driverDataPathPipeStarted)
+         driverDataPathPipe->CCPipe::stopPipe();
+-        driverDataPathPipeStarted = false;
+-    }
+-    if (driverLogPipeStarted) {
++    if (driverLogPipe && driverLogPipeStarted)
+         driverLogPipe->CCPipe::stopPipe();
+-        driverLogPipeStarted = false;
+-    }
++    driverSnapshotsPipeStarted = driverDataPathPipeStarted = driverLogPipeStarted = false;
++    OSSafeReleaseNULL(driverLogger);
++#else
++    OSSafeReleaseNULL(driverFaultReporter);
+ #endif
+     OSSafeReleaseNULL(driverLogPipe);
+     OSSafeReleaseNULL(driverDataPathPipe);
+     OSSafeReleaseNULL(driverSnapshotsPipe);
+-#ifndef AIRPORT_WCL
+-    OSSafeReleaseNULL(driverFaultReporter);
+-#endif
+-    if (fHalService) {
+-        fHalService->release();
+-        fHalService = NULL;
+-    }
+-    if (_fWorkloop) {
+-        if (_fCommandGate) {
+-//            _fCommandGate->disable();
+-            _fWorkloop->removeEventSource(_fCommandGate);
+-            _fCommandGate->release();
+-            _fCommandGate = NULL;
+-        }
+-        if (scanSource) {
+-            scanSource->cancelTimeout();
+-            scanSource->disable();
+-            _fWorkloop->removeEventSource(scanSource);
+-            scanSource->release();
+-            scanSource = NULL;
+-        }
+-        if (fWatchdogWorkLoop && watchdogTimer) {
+-            watchdogTimer->cancelTimeout();
+-            fWatchdogWorkLoop->removeEventSource(watchdogTimer);
+-            watchdogTimer->release();
+-            watchdogTimer = NULL;
+-            fWatchdogWorkLoop->release();
+-            fWatchdogWorkLoop = NULL;
+-        }
++    unregistPM();
++    // probe() retains the wrapper's HAL; this is only our reference.
++    OSSafeReleaseNULL(fHalService);
++    if (_fCommandGate) {
++        if (_fCommandGate->getWorkLoop())
++            _fCommandGate->getWorkLoop()->removeEventSource(_fCommandGate);
++        OSSafeReleaseNULL(_fCommandGate);
++    }
++    if (_fWorkloop && ownsWorkLoopReference) {
+         _fWorkloop->release();
+-        _fWorkloop = NULL;
++        ownsWorkLoopReference = false;
+     }
+-    unregistPM();
++    traceStage("cleanup:complete");
+ }
+ 
+ void AirportItlwm::
+@@ -122,8 +157,10 @@ eventHandler(struct ieee80211com *ic, int msgCode, void *data)
+ 
+ void AirportItlwm::watchdogAction(IOTimerEventSource *timer)
+ {
++    if (!startupComplete || systemSleeping || !halAttached || !fHalService)
++        return;
+     struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
+-    (*ifp->if_watchdog)(ifp);
++    if (ifp->if_watchdog) (*ifp->if_watchdog)(ifp);
+     /* Keep the driver log readable with ioreg (tools/mtklog.sh). */
+     smtw_log_publish(pciNub);
+ 
+@@ -148,6 +185,24 @@ bool AirportItlwm::init(OSDictionary *properties)
+ {
+     XYLog("%s\n", __PRETTY_FUNCTION__);
+     bool ret = super::init(properties);
++    fNetIf = nullptr;
++    fHalService = nullptr;
++    pciNub = nullptr;
++    watchdogTimer = scanSource = pollTimer = nullptr;
++    fWatchdogWorkLoop = nullptr;
++    bsdInterface = nullptr;
++    powerOnThreadCall = powerOffThreadCall = nullptr;
++    pmPolicyMaker = nullptr;
++    driverLogPipe = driverDataPathPipe = driverSnapshotsPipe = nullptr;
++#ifdef AIRPORT_WCL
++    driverLogger = nullptr;
++    driverFaultStream = nullptr;
++    driverCoreFaultReporter = nullptr;
++#endif
++    driverFaultReporter = nullptr;
++    halAttached = interfaceInitialized = skywalkAttached = nativeInterfaceAttached = false;
++    cleanupStarted = systemSleeping = sleepWasUp = startupComplete = false;
++    ownsWorkLoopReference = false;
+     awdlSyncEnable = true;
+     power_state = 0;
+     memset(geo_location_cc, 0, sizeof(geo_location_cc));
+@@ -168,6 +223,11 @@ IOService* AirportItlwm::probe(IOService *provider, SInt32 *score)
+         XYLog("%s Not a valid IOPCIEDeviceWrapper instance\n", __FUNCTION__);
+         return NULL;
+     }
++    fHalService->retain();
++    if (_fWorkloop) {
++        _fWorkloop->retain();
++        ownsWorkLoopReference = true;
++    }
+     return super::probe(provider, score);
+ }
+ 
+@@ -290,25 +350,38 @@ bool AirportItlwm::startImpl(IOService *provider)
+ {
+ #if __IO80211_TARGET == __MAC_15_2
+     if (version_major != 24 || version_minor < 2)
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+ #endif
+     XYLog("%s\n", __PRETTY_FUNCTION__);
+     struct IOSkywalkEthernetInterface::RegistrationInfo registInfo;
+     int boot_value = 0;
+ 
++    traceStage("start:SleepProbe5-0.1.5 begin");
++    setProperty("SP5Build", "SleepProbe5-0.1.5");
++    int pollMS = 10;
++    PE_parse_boot_argn("mtk_poll_ms", &pollMS, sizeof(pollMS));
++    pollIntervalMS = pollMS == 0 ? 0 : (UInt32)(pollMS < 5 ? 5 : (pollMS > 1000 ? 1000 : pollMS));
+     UInt8 builtIn = 0;
+     setProperty("built-in", OSData::withBytes(&builtIn, sizeof(builtIn)));
+     setProperty("DriverKitDriver", kOSBooleanFalse);
+ #ifdef AIRPORT_WCL
++    traceStage("start:corecapture");
+     if (!initCCLogs()) {
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+ #endif
++    traceStage("start:super");
+     if (!super::start(provider)) {
+ #ifdef AIRPORT_WCL
+         releaseAll();
+ #endif
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+     pciNub->setBusMasterEnable(true);
+@@ -318,23 +391,32 @@ bool AirportItlwm::startImpl(IOService *provider)
+     if (pciNub->requestPowerDomainState(kIOPMPowerOn,
+                                         (IOPowerConnection *) getParentEntry(gIOPowerPlane), IOPMLowestState) != IOPMNoErr) {
+         super::stop(provider);
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+     if (initPCIPowerManagment(pciNub) == false) {
+         super::stop(pciNub);
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+     if (_fWorkloop == NULL) {
+         XYLog("No _fWorkloop!!\n");
+         super::stop(pciNub);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
++    traceStage("start:gate");
+     _fCommandGate = IOCommandGate::commandGate(this, (IOCommandGate::Action)AirportItlwm::tsleepHandler);
+     if (_fCommandGate == 0) {
+         XYLog("No command gate!!\n");
+         super::stop(pciNub);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+     _fWorkloop->addEventSource(_fCommandGate);
+@@ -343,9 +425,17 @@ bool AirportItlwm::startImpl(IOService *provider)
+         !setCurrentMedium(primaryMedium) || !setSelectedMedium(primaryMedium)) {
+         XYLog("setup medium fail\n");
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
++        return false;
++    }
++    traceStage("start:hal-controller");
++    if (!fHalService->initWithController(this, _fWorkloop, _fCommandGate)) {
++        releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+-    fHalService->initWithController(this, _fWorkloop, _fCommandGate);
+     fHalService->get80211Controller()->ic_event_handler = eventHandler;
+ 
+     if (PE_parse_boot_argn("-novht", &boot_value, sizeof(boot_value)))
+@@ -359,26 +449,38 @@ bool AirportItlwm::startImpl(IOService *provider)
+         fHalService->get80211Controller()->ic_userflags |= IEEE80211_F_HEON;
+ #endif
+ 
++    traceStage("start:hal-attach");
+     if (!fHalService->attach(pciNub)) {
+         XYLog("attach fail\n");
+         super::stop(pciNub);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+-    fWatchdogWorkLoop = IOWorkLoop::workLoop();
++    halAttached = true;
++    // Same serialization domain as IOInterruptEventSource and pollTimer.
++    fWatchdogWorkLoop = _fWorkloop;
++    if (fWatchdogWorkLoop) fWatchdogWorkLoop->retain();
+     if (fWatchdogWorkLoop == NULL) {
+         XYLog("init watchdog workloop fail\n");
+         fHalService->detach(pciNub);
++        halAttached = false;
+         super::stop(pciNub);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+     watchdogTimer = IOTimerEventSource::timerEventSource(this, OSMemberFunctionCast(IOTimerEventSource::Action, this, &AirportItlwm::watchdogAction));
+     if (!watchdogTimer) {
+         XYLog("init watchdog fail\n");
+         fHalService->detach(pciNub);
++        halAttached = false;
+         super::stop(pciNub);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+     fWatchdogWorkLoop->addEventSource(watchdogTimer);
+@@ -387,6 +489,8 @@ bool AirportItlwm::startImpl(IOService *provider)
+     if (!scanSource || _fWorkloop->addEventSource(scanSource) != kIOReturnSuccess) {
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+ #else
+@@ -394,6 +498,7 @@ bool AirportItlwm::startImpl(IOService *provider)
+ #endif
+     scanSource->enable();
+ 
++    traceStage("start:native-interface-init");
+     fNetIf = new AirportItlwmSkywalkInterface;
+ #ifdef AIRPORT_WCL
+     if (!fNetIf || !static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->init(this)) {
+@@ -403,16 +508,22 @@ bool AirportItlwm::startImpl(IOService *provider)
+         XYLog("Skywalk interface init fail\n");
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
++    interfaceInitialized = true;
+     fNetIf->setInterfaceRole(1);
+     fNetIf->setInterfaceId(1);
+ 
+ #ifndef AIRPORT_WCL
++    traceStage("start:corecapture");
+     if (!initCCLogs()) {
+         XYLog("CCLog init fail\n");
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+ #endif
+@@ -420,14 +531,21 @@ bool AirportItlwm::startImpl(IOService *provider)
+         XYLog("attach to service fail\n");
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
++    skywalkAttached = true;
+     if (!attachInterface(fNetIf, this)) {
+         XYLog("attach to interface fail\n");
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
++    nativeInterfaceAttached = true;
++    traceStage("start:bsd-interface");
+     if (!IONetworkController::attachInterface((IONetworkInterface **)&bsdInterface,
+ #ifdef AIRPORT_WCL
+                                              false
+@@ -438,6 +556,8 @@ bool AirportItlwm::startImpl(IOService *provider)
+         XYLog("attach to IONetworkController interface fail\n");
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+     memset(&registInfo, 0, sizeof(registInfo));
+@@ -445,6 +565,8 @@ bool AirportItlwm::startImpl(IOService *provider)
+         XYLog("initRegistrationInfo fail\n");
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+ #ifdef AIRPORT_WCL
+@@ -453,15 +575,20 @@ bool AirportItlwm::startImpl(IOService *provider)
+     if (!fNetIf->mExpansionData->fRegistrationInfo || !fNetIf->mExpansionData2->fRegistrationInfo) {
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+     memcpy(fNetIf->mExpansionData->fRegistrationInfo, &registInfo, sizeof(registInfo));
+     memcpy(fNetIf->mExpansionData2->fRegistrationInfo, &registInfo, sizeof(registInfo));
+     if (fNetIf->getInterfaceRole() == 1)
+         fNetIf->deferBSDAttach(true);
++    traceStage("start:native-interface-start");
+     if (!fNetIf->start(this)) {
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+ 
+@@ -470,6 +597,8 @@ bool AirportItlwm::startImpl(IOService *provider)
+         XYLog("initRegistrationInfo fail\n");
+         super::stop(provider);
+         releaseAll();
++        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
++        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+         return false;
+     }
+     fNetIf->mExpansionData->fRegistrationInfo = (struct IOSkywalkNetworkInterface::RegistrationInfo *)IOMalloc(sizeof(struct IOSkywalkNetworkInterface::RegistrationInfo));
+@@ -487,25 +616,26 @@ bool AirportItlwm::startImpl(IOService *provider)
+ #ifdef AIRPORT_WCL
+     bsdInterface->registerService();
+ #endif
++    startupComplete = true;
++    if (pollIntervalMS) {
++        pollTimer = IOTimerEventSource::timerEventSource(this,
++            OSMemberFunctionCast(IOTimerEventSource::Action, this, &AirportItlwm::pollAction));
++        if (pollTimer && _fWorkloop->addEventSource(pollTimer) == kIOReturnSuccess) {
++            pollTimer->setTimeoutMS(pollIntervalMS);
++        } else {
++            OSSafeReleaseNULL(pollTimer);
++            XYLog("[SP5] optional poll timer unavailable; IRQ-only mode\n");
++        }
++    }
++    traceStage("start:ready");
+     registerService();
+     return true;
+ }
+ 
+ void AirportItlwm::stop(IOService *provider)
+ {
+-    XYLog("%s\n", __PRETTY_FUNCTION__);XYLog("%s\n", __PRETTY_FUNCTION__);
+-    struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
+-#ifdef AIRPORT_WCL
+-    if (fNetIf)
+-        static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->stopWCL();
+-#endif
++    traceStage("stop:begin");
+     super::stop(provider);
+-    disableAdapter(bsdInterface);
+-    setLinkStatus(kIONetworkLinkValid);
+-    fHalService->detach(pciNub);
+-    ether_ifdetach(ifp);
+-    detachInterface(fNetIf, true);
+-    OSSafeReleaseNULL(fNetIf);
+     releaseAll();
+ }
+ 
+@@ -1218,6 +1348,8 @@ SInt32 AirportItlwm::apple80211SkywalkRequest(UInt request,int cmd,IO80211Skywal
+ 
+ IOReturn AirportItlwm::enableAdapter(IONetworkInterface *netif)
+ {
++    if (systemSleeping || cleanupStarted || !halAttached || !fHalService)
++        return kIOReturnNotReady;
+ #ifdef AIRPORT_WCL
+     IOReturn status = fHalService->enable(netif);
+     if (status != kIOReturnSuccess)
+@@ -1225,16 +1357,17 @@ IOReturn AirportItlwm::enableAdapter(IONetworkInterface *netif)
+ #else
+     fHalService->enable(netif);
+ #endif
+-    watchdogTimer->setTimeoutMS(kWatchDogTimerPeriod);
+-    watchdogTimer->enable();
++    if (watchdogTimer && !systemSleeping) {
++        watchdogTimer->enable();
++        watchdogTimer->setTimeoutMS(kWatchDogTimerPeriod);
++    }
+     return kIOReturnSuccess;
+ }
+ 
+ void AirportItlwm::disableAdapter(IONetworkInterface *netif)
+ {
+-    watchdogTimer->cancelTimeout();
+-    watchdogTimer->disable();
+-    fHalService->disable(netif);
++    if (watchdogTimer) { watchdogTimer->disable(); watchdogTimer->cancelTimeout(); }
++    if (fHalService && halAttached) fHalService->disable(netif);
+ }
+ 
+ IOReturn AirportItlwm::
+@@ -1306,6 +1439,10 @@ IOReturn AirportItlwm::setPowerState(unsigned long powerStateOrdinal, IOService
+ {
+     IOReturn result = IOPMAckImplied;
+ 
++    // The superclass registers PM before HAL/interface construction is done.
++    if (!startupComplete || cleanupStarted)
++        return result;
++
+     if (pmPowerState == powerStateOrdinal)
+         return result;
+     switch (powerStateOrdinal) {
+@@ -1314,7 +1451,7 @@ IOReturn AirportItlwm::setPowerState(unsigned long powerStateOrdinal, IOService
+                 retain();
+                 if (thread_call_enter(powerOffThreadCall))
+                     release();
+-                result = 5000000;
++                result = 30000000;
+             }
+             break;
+         case kPowerStateOn:
+@@ -1322,7 +1459,7 @@ IOReturn AirportItlwm::setPowerState(unsigned long powerStateOrdinal, IOService
+                 retain();
+                 if (thread_call_enter(powerOnThreadCall))
+                     release();
+-                result = 5000000;
++                result = 30000000;
+             }
+             break;
+ 
+@@ -1345,6 +1482,11 @@ static void handleSetPowerStateOff(thread_call_param_t param0,
+ 
+     if (param1 == 0)
+     {
++        self->getCommandGate()->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
++            static_cast<AirportItlwm *>(owner)->prepareForSleep();
++            return kIOReturnSuccess;
++        });
++        if (self->fHalService) self->fHalService->drainForSleep();
+         self->getCommandGate()->runAction((IOCommandGate::Action)
+                                            handleSetPowerStateOff,
+                                            (void *) 1);
+@@ -1393,17 +1535,65 @@ IOReturn AirportItlwm::registerWithPolicyMaker(IOService *policyMaker)
+     return ret;
+ }
+ 
++void AirportItlwm::pollAction(IOTimerEventSource *timer)
++{
++    if (cleanupStarted || !startupComplete || !halAttached || !fHalService)
++        return;
++    // During queue drain, MCU replies still need service. suspendHardware()
++    // closes this last producer before acknowledging the power transition.
++    if (pmPowerState == kPowerStateOn) {
++        fHalService->pollInterrupts();
++        timer->setTimeoutMS(pollIntervalMS);
++    }
++}
++
++void AirportItlwm::prepareForSleep()
++{
++    if (systemSleeping || !halAttached || !fHalService) return;
++    traceStage("pm:prepare-begin");
++    systemSleeping = true;
++    struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
++    sleepWasUp = (ifp->if_flags & IFF_UP) != 0;
++    if (watchdogTimer) { watchdogTimer->disable(); watchdogTimer->cancelTimeout(); }
++    if (scanSource) scanSource->cancelTimeout();
++#ifdef AIRPORT_WCL
++    if (fNetIf && interfaceInitialized)
++        static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->pauseWCLForSleep();
++#endif
++    traceStage("pm:workers-draining");
++}
++
+ void AirportItlwm::setPowerStateOff()
+ {
+-    XYLog("%s\n", __FUNCTION__);
++    traceStage("pm:disable-adapter");
++    if (halAttached && fHalService) disableAdapter(bsdInterface);
++    if (pollTimer) { pollTimer->disable(); pollTimer->cancelTimeout(); }
++    IOReturn r = halAttached && fHalService ? fHalService->suspendHardware() : kIOReturnNotReady;
++    XYLog("[SP5] suspendHardware result=0x%x\n", r);
++    setProperty("SP5SuspendResult", (UInt64)(UInt32)r, 32);
+     pmPowerState = kPowerStateOff;
+-    disableAdapter(bsdInterface);
+-    pmPolicyMaker->acknowledgeSetPowerState();
++    traceStage("pm:suspended");
++    if (pmPolicyMaker) pmPolicyMaker->acknowledgeSetPowerState();
+ }
+ 
+ void AirportItlwm::setPowerStateOn()
+ {
+-    XYLog("%s\n", __FUNCTION__);
++    traceStage("pm:resume-begin");
++    IOReturn r = halAttached && fHalService ? fHalService->resumeHardware() : kIOReturnNotReady;
++    XYLog("[SP5] resumeHardware result=0x%x\n", r);
++    setProperty("SP5ResumeResult", (UInt64)(UInt32)r, 32);
+     pmPowerState = kPowerStateOn;
+-    pmPolicyMaker->acknowledgeSetPowerState();
++    if (r == kIOReturnSuccess) {
++        systemSleeping = false;
++        if (pollTimer) { pollTimer->enable(); pollTimer->setTimeoutMS(pollIntervalMS); }
++        if (sleepWasUp) {
++            traceStage("pm:adapter-restart");
++            r = enableAdapter(bsdInterface);
++            XYLog("[SP5] adapter restart result=0x%x\n", r);
++        }
++    }
++    // A lost firmware/DMA context leaves Wi-Fi offline, not a forced reset
++    // of unknown rings. Preserve the result and let the system finish waking.
++    traceStage(r == kIOReturnSuccess ? "pm:resumed" : "pm:resume-failed-offline");
++    if (pmPolicyMaker) pmPolicyMaker->acknowledgeSetPowerState();
+ }
+diff --git a/AirportMtkWlan/AirportItlwmV2.hpp b/AirportMtkWlan/AirportItlwmV2.hpp
+index 25ee95a..767e070 100644
+--- a/AirportMtkWlan/AirportItlwmV2.hpp
++++ b/AirportMtkWlan/AirportItlwmV2.hpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ //
+ //  AirportItlwmV2.hpp
+ //  AirportItlwm-Sonoma
+@@ -214,6 +215,9 @@ public:
+     virtual IOReturn setWakeOnMagicPacket( bool active ) override;
+     void setPowerStateOff(void);
+     void setPowerStateOn(void);
++    void prepareForSleep(void);
++    void pollAction(IOTimerEventSource *timer);
++    void traceStage(const char *stage);
+     void unregistPM();
+     bool initPCIPowerManagment(IOPCIDevice *provider);
+ 
+@@ -255,6 +259,17 @@ public:
+     thread_call_t powerOffThreadCall;
+     UInt32 pmPowerState;
+     IOService *pmPolicyMaker;
++    bool halAttached = false;
++    bool interfaceInitialized = false;
++    bool skywalkAttached = false;
++    bool nativeInterfaceAttached = false;
++    bool ownsWorkLoopReference = false;
++    bool systemSleeping = false;
++    bool sleepWasUp = false;
++    bool cleanupStarted = false;
++    bool startupComplete = false;
++    IOTimerEventSource *pollTimer = nullptr;
++    UInt32 pollIntervalMS = 10;
+     UInt8 pmPCICapPtr;
+     bool magicPacketEnabled;
+     bool magicPacketSupported;
+diff --git a/AirportMtkWlan/IOPCIEDeviceWrapper.cpp b/AirportMtkWlan/IOPCIEDeviceWrapper.cpp
+index c1c14ba..236fcfe 100644
+--- a/AirportMtkWlan/IOPCIEDeviceWrapper.cpp
++++ b/AirportMtkWlan/IOPCIEDeviceWrapper.cpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ //
+ //  IOPCIEDeviceWrapper.cpp
+ //  AirportItlwm-Sonoma
+@@ -98,7 +99,9 @@ bool IOPCIEDeviceWrapper::
+ start(IOService *provider)
+ {
+     XYLog("%s\n", __PRETTY_FUNCTION__);
+-    _fWorkloop = IO80211WorkQueue::workQueue();
++    ownedWorkLoop = IO80211WorkQueue::workQueue();
++    _fWorkloop = static_cast<IO80211WorkQueue *>(ownedWorkLoop);
++    if (!ownedWorkLoop) return false;
+     if (!super::start(provider)) {
+         return false;
+     }
+@@ -125,3 +128,12 @@ setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice)
+ {
+     return IOPMAckImplied;
+ }
++
++// Controller probe retains its own HAL/workloop references.
++void IOPCIEDeviceWrapper::free()
++{
++    OSSafeReleaseNULL(fHalService);
++    if (_fWorkloop == ownedWorkLoop) _fWorkloop = nullptr;
++    OSSafeReleaseNULL(ownedWorkLoop);
++    super::free();
++}
+diff --git a/AirportMtkWlan/IOPCIEDeviceWrapper.hpp b/AirportMtkWlan/IOPCIEDeviceWrapper.hpp
+index 9658134..b8758e9 100644
+--- a/AirportMtkWlan/IOPCIEDeviceWrapper.hpp
++++ b/AirportMtkWlan/IOPCIEDeviceWrapper.hpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ //
+ //  IOPCIEDeviceWrapper.hpp
+ //  AirportItlwm-Sonoma
+@@ -23,13 +24,15 @@ public:
+     virtual IOService* probe(IOService* provider, SInt32* score) override;
+     virtual bool start(IOService *provider) override;
+     virtual void stop(IOService *provider) override;
++    virtual void free() override;
+     virtual IOWorkLoop* getWorkLoop() const override;
+     virtual IOReturn setPowerState(
+         unsigned long powerStateOrdinal,
+                                    IOService *   whatDevice ) override;
+     
+ public:
+-    MtkHalService *fHalService;
++    IOWorkLoop *ownedWorkLoop = nullptr;
++    MtkHalService *fHalService = nullptr;
+     IOPCIDevice *pciNub;
+ };
+ 
+diff --git a/AirportMtkWlan/WCL/WCL.cpp b/AirportMtkWlan/WCL/WCL.cpp
+index f55521b..cf4e72b 100644
+--- a/AirportMtkWlan/WCL/WCL.cpp
++++ b/AirportMtkWlan/WCL/WCL.cpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ // Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.
+ //
+ //  WCL.cpp
+@@ -109,6 +110,44 @@ void AirportItlwmSkywalkInterface::stopWCL()
+     }
+ }
+ 
++// Called under the controller gate. Keep the native interface alive for wake.
++void AirportItlwmSkywalkInterface::pauseWCLForSleep()
++{
++    XYLog("[SP5] WCL sleep pause scan=%d join=%d deferred=%d linked=%d\n",
++          scanPending, joinPending, joinDeferred, wclLinkIndicated);
++    wclDriverReady = false;
++    wclSleepPending = true;
++    // Complete accepted requests before clearing their state. Otherwise WCL can
++    // retain a pending scan/join that has no producer after system sleep.
++    finishWCLScan(kIOReturnAborted);
++    finishWCLJoin(1, 0, kIOReturnAborted);
++    if (joinTimer) joinTimer->cancelTimeout();
++    if (scanSource) scanSource->cancelTimeout();
++    auto ic = fHalService->get80211Controller();
++    // A full sleep ends any internal private-address reconfiguration phase.
++    // Its next READY is a real driver recovery and must notify native WCL.
++    ic->ic_wcl_mac_reconfig = false;
++    ic->ic_wcl_scan_requested = ic->ic_wcl_scan_active = false;
++    ic->ic_wcl_join_requested = false;
++    if (wclLinkIndicated) {
++        AirportWCL::LinkStatusEvent link = {};
++        memcpy(link.bssid, joinBSSID, sizeof(link.bssid));
++        link.inSleep = 1;
++        link.reason = 255;
++        instance->postMessage(this, AirportWCL::LinkStatus, &link, sizeof(link), true);
++    }
++    scanPending = scanCompleted = scanSkipCompletion = false;
++    joinPending = joinDeferred = false;
++    assocNotified = firstBeaconNotified = portAuthorized = false;
++    wclLinkIndicated = wclBssValid = false;
++    lastWclScanMs = 0;
++    wclAssociatedBeacons = 0;
++    wclLqmBeacons = wclLqmReportedBeacons = 0;
++    bzero(wclBssInfo, sizeof(wclBssInfo));
++    bzero(wclBeaconInfo, sizeof(wclBeaconInfo));
++    explicit_bzero(&deferredJoin, sizeof(deferredJoin));
++}
++
+ IOReturn AirportItlwmSkywalkInterface::stopWCLGated(
+     OSObject *, void *arg, void *, void *, void *)
+ {
+@@ -169,7 +208,7 @@ void AirportItlwmSkywalkInterface::free()
+ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *, void *a0, void *a1, void *a2, void *)
+ {
+     auto self = static_cast<AirportItlwmSkywalkInterface *>(a0);
+-    if (self->wclStopping)
++    if (self->wclStopping || !self->instance || self->instance->systemSleeping)
+         return kIOReturnNotReady;
+     switch (uintptr_t(a1)) {
+         case 13: return self->copyWCLChannels(a2);
+@@ -311,6 +350,8 @@ void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)
+     scanSource->cancelTimeout();
+     fHalService->get80211Controller()->ic_wcl_scan_requested = false;
+     instance->postMessage(this, AirportWCL::ScanDone, &status, sizeof(status), true);
++    // Clear/notify the scan before dispatching an association waiting on it.
++    resumeWCLJoin();
+ }
+ 
+ void AirportItlwmSkywalkInterface::completeWCLScan()
+@@ -442,21 +483,25 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
+     bool enterprise = auth == AirportWCL::LegacyAuth::Enterprise;
+     bool supported = auth != AirportWCL::LegacyAuth::Invalid;
+     ieee80211com *ic = fHalService->get80211Controller();
+-    // Applying a private MAC restarts firmware asynchronously. WCL can issue
+-    // the association before that restart has completed; keep one request
+-    // until the HAL reports READY rather than making the user retry it.
+-    if (supported && !joinPending && ic->ic_wcl_mac_reconfig &&
+-        (ic->ic_if.if_flags & IFF_UP)) {
++    // Only defer requests actually submitted by native WCL. Never save/replay
++    // a previous network or initiate association without a new native request.
++    // Wake initialization and pending scans can race the same way as a MAC
++    // restart; consume one request once both lifecycle and scan are ready.
++    if (supported && !joinPending && (ic->ic_if.if_flags & IFF_UP) &&
++        (!wclDriverReady || ic->ic_wcl_mac_reconfig || scanPending)) {
+         deferredJoin = join;
+         memcpy(joinBSSID, join.bssid, sizeof(joinBSSID));
+         explicit_bzero(&join, sizeof(join));
+         joinDeferred = joinPending = true;
+         joinTimer->setTimeoutMS(30000);
+-        XYLog("WCL join deferred until driver ready (MAC address reconfiguration)\n");
++        XYLog("[SP5] WCL native join deferred ready=%d mac=%d scan=%d sleep_cycle=%d\n",
++              wclDriverReady, ic->ic_wcl_mac_reconfig, scanPending, wclSleepPending);
+         return kIOReturnSuccess;
+     }
+     if (!supported || !(ic->ic_if.if_flags & IFF_RUNNING) || joinPending || scanPending) {
+         explicit_bzero(&join, sizeof(join));
++        XYLog("[SP5] WCL native join rejected supported=%d running=%d join=%d scan=%d ready=%d\n",
++              supported, !!(ic->ic_if.if_flags & IFF_RUNNING), joinPending, scanPending, wclDriverReady);
+         return !supported ? kIOReturnUnsupported : kIOReturnBusy;
+     }
+     if (ic->ic_state == IEEE80211_S_RUN || ic->ic_state == IEEE80211_S_AUTH || ic->ic_state == IEEE80211_S_ASSOC)
+@@ -557,8 +602,11 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
+ void AirportItlwmSkywalkInterface::resumeWCLJoin()
+ {
+     XYLog("WCL resume deferred join: deferred=%d stopping=%d\n", joinDeferred, wclStopping);
+-    if (!joinDeferred || wclStopping)
++    auto ic = fHalService->get80211Controller();
++    if (!joinDeferred || wclStopping || instance->systemSleeping || !wclDriverReady ||
++        scanPending || ic->ic_wcl_mac_reconfig || !(ic->ic_if.if_flags & IFF_RUNNING))
+         return;
++    XYLog("[SP5] WCL dispatch accepted native join after readiness\n");
+     AirportWCL::JoinRequest join = deferredJoin;
+     explicit_bzero(&deferredJoin, sizeof(deferredJoin));
+     joinDeferred = joinPending = false;
+@@ -575,6 +623,11 @@ void AirportItlwmSkywalkInterface::finishWCLJoin(uint16_t status, uint16_t reaso
+ {
+     if (!joinPending)
+         return;
++    XYLog("[SP5] WCL join finish status=%u reason=%u driver=0x%x assoc=%d beacon=%d port=%d\n",
++          status, reason, (unsigned)driverStatus, assocNotified, firstBeaconNotified, portAuthorized);
++    setProperty("SP5JoinStatus", (UInt64)status, 32);
++    setProperty("SP5JoinReason", (UInt64)reason, 32);
++    setProperty("SP5JoinDriverStatus", (UInt64)(UInt32)driverStatus, 32);
+     AirportWCL::ConnectionEvent event = {};
+     event.status = status;
+     event.reason = reason;
+@@ -600,6 +653,10 @@ void AirportItlwmSkywalkInterface::wclJoinTimeout(OSObject *owner, IOTimerEventS
+ {
+     auto self = OSDynamicCast(AirportItlwmSkywalkInterface, owner);
+     if (self && !self->wclStopping) {
++        auto ic = self->fHalService->get80211Controller();
++        XYLog("[SP5] WCL join timeout state=%d mgt_timer=%d deferred=%d pending=%d assoc=%d beacon=%d port=%d\n",
++              ic->ic_state, ic->ic_mgt_timer, self->joinDeferred, self->joinPending,
++              self->assocNotified, self->firstBeaconNotified, self->portAuthorized);
+         self->finishWCLJoin(1, 1004, kIOReturnTimeout);
+         self->leaveWCLNetwork();
+     }
+@@ -675,6 +732,9 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
+             deferWCLCountryUpdate();
+             break;
+         case IEEE80211_EVT_DRIVER_RESET_BEGIN: {
++            wclDriverReady = false;
++            XYLog("[SP5] WCL reset begin sleep_cycle=%d mac_reconfig=%d\n",
++                  wclSleepPending, ic->ic_wcl_mac_reconfig);
+             portAuthorized = false;
+             updateWCLLinkQuality(true);
+             if (ic->ic_wcl_mac_reconfig) {
+@@ -687,9 +747,16 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
+         case IEEE80211_EVT_DRIVER_READY:
+         case IEEE80211_EVT_DRIVER_STOPPED: {
+             bool ready = code == IEEE80211_EVT_DRIVER_READY;
++            wclDriverReady = ready;
++            XYLog("[SP5] WCL lifecycle ready=%d sleep_cycle=%d deferred=%d scan=%d mac_reconfig=%d\n",
++                  ready, wclSleepPending, joinDeferred, scanPending, ic->ic_wcl_mac_reconfig);
+             if (!ready) {
+                 finishWCLScan(ic->ic_wcl_mac_reconfig ? kIOReturnAborted : kIOReturnOffline);
+-                finishWCLJoin(1, 0, kIOReturnOffline);
++                // A native private-MAC restart may straddle an already
++                // accepted deferred association. Its READY consumes that one
++                // request; real stop/sleep/abort still completes and clears it.
++                if (!(ic->ic_wcl_mac_reconfig && joinDeferred))
++                    finishWCLJoin(1, 0, kIOReturnOffline);
+                 portAuthorized = false;
+                 updateWCLLinkQuality(true);
+                 ic->ic_wcl_join_requested = false;
+@@ -714,8 +781,10 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
+             event.available = ready;
+             event.reason = ready ? 0xe0821803 : 0xe0821804;
+             instance->postMessage(this, AirportWCL::DriverAvailable, &event, sizeof(event), true);
+-            if (ready)
++            if (ready) {
++                wclSleepPending = false;
+                 resumeWCLJoin();
++            }
+             break;
+         }
+         case IEEE80211_EVT_BEACON: {
+@@ -792,6 +861,8 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
+             }
+             break;
+         case IEEE80211_EVT_STA_ASSOC_DONE:
++            XYLog("[SP5] WCL assoc event status=%u state=%d pending=%d notified=%d\n",
++                  ic->ic_assoc_status, ic->ic_state, joinPending, assocNotified);
+             if (joinPending && !assocNotified) {
+                 AirportWCL::AssociationEvent event = {};
+                 event.status = ic->ic_assoc_status;
+diff --git a/AirportMtkWlan/build.json b/AirportMtkWlan/build.json
+index 630a26d..abd4ebf 100644
+--- a/AirportMtkWlan/build.json
++++ b/AirportMtkWlan/build.json
+@@ -2,7 +2,7 @@
+  "_modification_notice": "Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.",
+  "product": "AirportMtkWlan",
+  "module": "com.nullmoth.AirportMtkWlan",
+- "version": "0.1.0",
++ "version": "0.1.5",
+  "deployment_target": "26.0",
+  "prefix_header": "AirportMtkWlan/PrivateSPI.pch",
+  "info_plist": "AirportMtkWlan/WCL/Sequoia-Info.plist",
+@@ -25,9 +25,9 @@
+   "__PRIVATE_SPI__",
+   "IO80211FAMILY_V2",
+   "IEEE80211_STA_ONLY",
+-  "ITLWM_VERSION=\"0.1.0\"",
+-  "GIT_COMMIT=\"\"",
+-  "SMTW_VERSION=\"0.1.0\""
++  "ITLWM_VERSION=\"0.1.5\"",
++  "GIT_COMMIT=\"SleepProbe5-4a66c7e\"",
++  "SMTW_VERSION=\"0.1.5\""
+  ],
+  "sources": [
+   "AirportMtkWlan/AirportItlwmV2.cpp",
+@@ -87,5 +87,6 @@
+   "mtk80211/openbsd/crypto/sha2.c",
+   "mtk80211/openbsd/net80211/timeout.c",
+   "mtk80211/zutil.c"
+- ]
+-}
+\ No newline at end of file
++ ],
++ "_sleep_probe_notice": "SleepProbe5 0.1.5: complete WCL requests on sleep, invalidate stale lifecycle state, defer native association until HAL/scan ready; preserve SP4 hardware recovery."
++}
+diff --git a/SimpleMtkWlan/hal_mwx/MtkMwx.cpp b/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
+index 6360d02..8f128ee 100644
+--- a/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
++++ b/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
+@@ -1,3 +1,5 @@
++// Modified 2026-10-25: SP5 bounded bootstrap MCU reply polling.
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ // Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.
+ //
+ //  MtkMwx.cpp
+@@ -44,6 +46,7 @@
+ #include <net80211/ieee80211_proto.h>
+ #include <net80211/ieee80211_radiotap.h>
+ #include <FwData.h>
++#include <kern/clock.h>
+ 
+ #include "if_mwxreg.h"
+ 
+@@ -422,7 +425,11 @@ struct mwx_softc {
+ 	int			sc_coredump_cnt;
+ 	int8_t			sc_resetting;
+ 	bool sc_detaching, sc_net_attached;
++	bool sc_suspended, sc_quiescing, sc_intr_active;
+ 	int8_t			sc_fw_loaded;
++	int sc_preinit_error;
++    unsigned sc_join_frame_logs;
++    unsigned sc_join_lp_logs;
+ 
+ 	enum ieee80211_state	sc_ns_state;
+ 	int			sc_ns_arg;
+@@ -1231,7 +1238,7 @@ mwx_watchdog(struct ifnet *ifp)
+ 		wd_last_intr = sc->sc_intr_count;
+ 	}
+ 
+-	if (sc != NULL && sc->sc_ic.ic_state >= IEEE80211_S_ASSOC &&
++	if (sc != NULL && sc->sc_ic.ic_state >= IEEE80211_S_AUTH &&
+ 	    (++wd_ticks % 2) == 0 && wd_lines < 90) {
+ 		struct mwx_queue *rq = &sc->sc_rxq, *tq = &sc->sc_txq;
+ 		struct mwx_queue *mq = &sc->sc_txmcuq, *mr = &sc->sc_rxmcuq;
+@@ -1258,6 +1265,12 @@ mwx_watchdog(struct ifnet *ifp)
+ 		    mwx_read(sc, tq->mq_regbase + MT_DMA_CPU_IDX),
+ 		    mwx_read(sc, tq->mq_regbase + MT_DMA_DMA_IDX),
+ 		    tq->mq_prod, tq->mq_cons);
++        MWX_DEV_LOG(sc, "[SP5] join watchdog state=%d mgt_timer=%d assoc_status=%u "
++            "rx_delivered=%u rx_fill_fail=%u wrong_bss=%u discard=%u short=%u auth_fail=%u\n",
++            sc->sc_ic.ic_state, sc->sc_ic.ic_mgt_timer, sc->sc_ic.ic_assoc_status,
++            sc->sc_rx_delivered, sc->sc_rx_fill_fail,
++            sc->sc_ic.ic_stats.is_rx_wrongbss, sc->sc_ic.ic_stats.is_rx_mgtdiscard,
++            sc->sc_ic.ic_stats.is_rx_tooshort, sc->sc_ic.ic_stats.is_rx_auth_fail);
+ 		wd_lines++;
+ 	}
+ 	ifp->if_timer = 0;
+@@ -1992,7 +2005,11 @@ mwx_newstate_task(void *ptr)
+ 		mt7921_mac_sta_update(sc, sc->sc_ic.ic_bss, 1, 1);
+ 		break;
+ 	case IEEE80211_S_ASSOC:
+-		mwx_mcu_set_deep_sleep(sc, 1);
++        // Modified 2026-10-25: do not allow deep sleep before the association
++        // response. SP2 received authentication but stalled here with LP_INFO
++        // events. OpenBSD if_mwx.c also does not enable sleep in ASSOC.
++        rv = mwx_mcu_set_deep_sleep(sc, 0);
++        MWX_DEV_LOG(sc, "[SP5] association keep-full-power rv=%d\n", rv);
+ 		break;
+ 	case IEEE80211_S_RUN:
+ 		if (ic->ic_opmode == IEEE80211_M_MONITOR)
+@@ -2280,6 +2297,48 @@ mwx_tx_insert_ccmp_hdr(struct mbuf *m, struct ieee80211_key *k)
+ 	return m;
+ }
+ 
++// Modified 2026-10-25: bounded connection-management diagnostics. Read
++// fixed headers only with mbuf_copydata; never log SSIDs, keys or data payloads.
++static void
++mwx_join_frame_log(struct mwx_softc *sc, struct mbuf *m, const char *direction)
++{
++    if (!sc || !m || sc->sc_join_frame_logs >= 64) return;
++    uint8_t h[30] = {};
++    size_t n = mbuf_pkthdr_len(m);
++    if (n < 24 || mbuf_copydata(m, 0, 24, h) != 0 || (h[0] & 0x0f) != 0)
++        return;
++    uint8_t subtype = h[0] & 0xf0;
++    if (subtype != 0x00 && subtype != 0x10 && subtype != 0x20 &&
++        subtype != 0x30 && subtype != 0xb0 && subtype != 0xa0 && subtype != 0xc0)
++        return;
++    int auth_alg = -1, auth_seq = -1, status = -1, reason = -1, aid = -1;
++    // Protected/ordered management frames have a different fixed-field layout.
++    if (!(h[1] & 0xc0)) {
++        if ((subtype == 0xa0 || subtype == 0xc0) && n >= 26 &&
++            mbuf_copydata(m, 24, 2, h + 24) == 0)
++            reason = h[24] | (h[25] << 8);
++        else if ((subtype == 0xb0 || subtype == 0x10 || subtype == 0x30) &&
++            n >= 30 && mbuf_copydata(m, 24, 6, h + 24) == 0) {
++            status = h[28] | (h[29] << 8);
++            if (subtype == 0xb0) {
++                auth_alg = h[24] | (h[25] << 8);
++                auth_seq = h[26] | (h[27] << 8);
++            } else {
++                status = h[26] | (h[27] << 8);
++                aid = (h[28] | (h[29] << 8)) & 0x3fff;
++            }
++        }
++    }
++    ++sc->sc_join_frame_logs;
++    MWX_DEV_LOG(sc, "[SP5] join %s state=%d subtype=%02x len=%zu "
++        "alg=%d auth_seq=%d status=%d reason=%d aid=%d "
++        "da=%02x:%02x:%02x:%02x:%02x:%02x sa=%02x:%02x:%02x:%02x:%02x:%02x "
++        "bssid=%02x:%02x:%02x:%02x:%02x:%02x\n",
++        direction, sc->sc_ic.ic_state, subtype, n, auth_alg, auth_seq, status, reason, aid,
++        h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12], h[13], h[14], h[15],
++        h[16], h[17], h[18], h[19], h[20], h[21]);
++}
++
+ int
+ mwx_tx(struct mwx_softc *sc, struct mbuf *m, struct ieee80211_node *ni)
+ {
+@@ -2287,6 +2346,7 @@ mwx_tx(struct mwx_softc *sc, struct mbuf *m, struct ieee80211_node *ni)
+ 	struct mwx_txwi *mt;
+ 	struct mt76_txwi *txp;
+ 	int rv, swcrypt = 0;
++    mwx_join_frame_log(sc, m, "TX");
+ 
+ 	{
+ 		struct ieee80211_frame *pwh = mtod(m, struct ieee80211_frame *);
+@@ -2444,6 +2504,7 @@ mwx_rx(struct mwx_softc *sc, struct mbuf *m, struct mbuf_list *ml)
+ #endif
+ 
+ 	wh = mtod(m, struct ieee80211_frame *);
++    mwx_join_frame_log(sc, m, "RX");
+ 	if (sc->sc_rx_delivered < 32) {
+ 		uint8_t type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+ 		uint8_t subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+@@ -2526,6 +2587,10 @@ mwx_intr(void *arg)
+ {
+ 	struct mwx_softc *sc = (struct mwx_softc *)arg;
+ 	uint32_t intr, intr_sw;
++    if (sc == NULL || sc->sc_suspended || !sc->sc_memh || sc->sc_intr_active)
++        return 0;
++    sc->sc_intr_active = true;
++    struct InterruptExit { mwx_softc *sc; ~InterruptExit() { sc->sc_intr_active = false; } } exit{sc};
+ 	uint32_t mask = sc->sc_intr_mask;
+ 	static uint32_t intr_log_count;
+ 	static uint32_t intr_unhandled_log_count;
+@@ -2534,6 +2599,7 @@ mwx_intr(void *arg)
+ 
+ 	mwx_write(sc, MT_WFDMA0_HOST_INT_ENA, 0);
+ 	intr = mwx_read(sc, MT_WFDMA0_HOST_INT_STA);
++    if (intr == 0xffffffff) return 0;
+ 	sc->sc_intr_count++;
+ 	if ((intr & mask) == 0) {
+ 		mwx_write(sc, MT_WFDMA0_HOST_INT_ENA, mask);
+@@ -2729,8 +2795,9 @@ mwx_attach_hook(struct device *self)
+ 	struct mwx_softc *sc = (struct mwx_softc *)self;
+ 
+ 	MWX_DEV_LOG(sc, "attach hook start\n");
+-	mwx_preinit(sc);
+-	MWX_DEV_LOG(sc, "attach hook done fw_loaded=%d\n", sc->sc_fw_loaded);
++    sc->sc_preinit_error = mwx_preinit(sc);
++    MWX_DEV_LOG(sc, "[SP5] attach hook done fw_loaded=%d error=%d\n",
++        sc->sc_fw_loaded, sc->sc_preinit_error);
+ }
+ 
+ bool
+@@ -2951,6 +3018,10 @@ mwx_attach(struct device *parent, struct device *self, void *aux)
+ 	 * firmware from disk. Postpone until mountroot is done.
+ 	 */
+ 	config_mountroot(self, mwx_attach_hook);
++    if (!sc->sc_fw_loaded || sc->sc_preinit_error != 0) {
++        MWX_DEV_LOG(sc, "[SP5] attach rejected: firmware not ready error=%d\n", sc->sc_preinit_error);
++        return false;
++    }
+ 
+ 	MWX_DEV_LOG(sc, "attach complete\n");
+ 	return true;
+@@ -2982,7 +3053,7 @@ struct cfattach mwx_ca = {
+ void
+ mwx_reset(struct mwx_softc *sc)
+ {
+-	if (sc->sc_resetting || sc->sc_detaching)
++	if (!sc->sc_fw_loaded || sc->sc_resetting || sc->sc_detaching || sc->sc_quiescing || sc->sc_suspended)
+ 		return;
+ 	sc->sc_resetting = 1;
+ 	task_add(sc->sc_nswq, &sc->sc_reset_task);
+@@ -3344,10 +3415,12 @@ mwx_queue_reset(struct mwx_softc *sc, struct mwx_queue *q)
+ 	mwx_write(sc, q->mq_regbase + MT_DMA_DMA_IDX, 0);
+ 	q->mq_cons = 0;
+ 	q->mq_prod = 0;
++    q->mq_wakeme = 0;
+ 
+ 	/* free buffers */
+ 	for (i = 0; i < q->mq_count; i++) {
+ 		md = &q->mq_data[i];
++        md->md_txwi = NULL; // Borrowed token pointer is invalid after a ring reset.
+ 		if (md->md_mbuf != NULL) {
+ 			bus_dmamap_sync(sc->sc_dmat, md->md_map, 0,
+ 			    md->md_map->dm_mapsize,
+@@ -3670,8 +3743,14 @@ mwx_dma_tx_cleanup(struct mwx_softc *sc, struct mwx_queue *q)
+ 	struct mwx_desc *desc;
+ 	int idx, last;
+ 
++    if (!q->mq_data || !q->mq_desc || !q->mq_map || q->mq_count == 0 || q->mq_cons >= q->mq_count)
++        return;
+ 	idx = q->mq_cons;
+ 	last = mwx_read(sc, q->mq_regbase + MT_DMA_DMA_IDX);
++    if (last >= q->mq_count) {
++        MWX_DEV_LOG(sc, "[SP5] invalid RX DMA index=%u count=%u\n", last, q->mq_count);
++        return;
++    }
+ 
+ 	if (idx == last)
+ 		return;
+@@ -3696,7 +3775,7 @@ mwx_dma_tx_cleanup(struct mwx_softc *sc, struct mwx_queue *q)
+ 			/* TXWI cleanup is driven by the firmware TX free event. */
+ 			md->md_txwi = NULL;
+ 			if (txwi_ack_log_count < 32) {
+-				MWX_DEV_LOG(sc, "txwi acked idx=%d\n", idx);
++				MWX_DEV_LOG(sc, "txwi reclaimed idx=%d (not an over-air ACK report)\n", idx);
+ 				txwi_ack_log_count++;
+ 			}
+ 		}
+@@ -3711,8 +3790,10 @@ mwx_dma_tx_cleanup(struct mwx_softc *sc, struct mwx_queue *q)
+ 
+ 		/* check if more data made it in */
+ 		/* XXX should we actually do that? */
+-		if (idx == last)
+-			last = mwx_read(sc, q->mq_regbase + MT_DMA_DMA_IDX);
++        if (idx == last) {
++            last = mwx_read(sc, q->mq_regbase + MT_DMA_DMA_IDX);
++            if (last >= q->mq_count) break;
++        }
+ 	}
+ 
+ 	bus_dmamap_sync(sc->sc_dmat, q->mq_map, 0, q->mq_map->dm_mapsize,
+@@ -3834,8 +3915,12 @@ mwx_dma_rx_dequeue(struct mwx_softc *sc, struct mwx_queue *q,
+ 	struct mbuf *m, *m0 = NULL, *mtail = NULL;
+ 	int idx, last;
+ 
++    if (!sc || !q || !ml || sc->sc_suspended || !q->mq_data || !q->mq_desc ||
++        !q->mq_map || q->mq_count == 0 || q->mq_cons >= q->mq_count)
++        return;
+ 	idx = q->mq_cons;
+ 	last = mwx_read(sc, q->mq_regbase + MT_DMA_DMA_IDX);
++    if (last >= q->mq_count) return;
+ 
+ 	if (idx == last)
+ 		return;
+@@ -3843,7 +3928,8 @@ mwx_dma_rx_dequeue(struct mwx_softc *sc, struct mwx_queue *q,
+ 	bus_dmamap_sync(sc->sc_dmat, q->mq_map, 0, q->mq_map->dm_mapsize,
+ 	     BUS_DMASYNC_PREREAD);
+ 
+-	while (idx != last) {
++    unsigned budget = q->mq_count;
++	while (idx != last && budget-- != 0) {
+ 		uint32_t ctrl;
+ 
+ 		md = &q->mq_data[idx];
+@@ -3856,7 +3942,7 @@ mwx_dma_rx_dequeue(struct mwx_softc *sc, struct mwx_queue *q,
+ 		 * cons=194), after which the ring never refills.
+ 		 */
+ 		if ((le32toh(desc->ctrl) & MT_DMA_CTL_DMA_DONE) == 0 ||
+-		    md->md_mbuf == NULL)
++		    md->md_mbuf == NULL || md->md_map == NULL)
+ 			break;
+ 
+ 		bus_dmamap_sync(sc->sc_dmat, md->md_map, 0,
+@@ -3893,8 +3979,10 @@ mwx_dma_rx_dequeue(struct mwx_softc *sc, struct mwx_queue *q,
+ 
+ 		/* check if more data made it in */
+ 		/* XXX should we actually do that? */
+-		if (idx == last)
+-			last = mwx_read(sc, q->mq_regbase + MT_DMA_DMA_IDX);
++        if (idx == last) {
++            last = mwx_read(sc, q->mq_regbase + MT_DMA_DMA_IDX);
++            if (last >= q->mq_count) break;
++        }
+ 	}
+ 
+ 	/* stopped mid-chain: drop the partial frame, do not leak it */
+@@ -3962,6 +4050,7 @@ mwx_mcu_send_mbuf(struct mwx_softc *sc, uint32_t cmd, struct mbuf *m, int *seqp)
+ 	int tot_len, len = mbuf_pkthdr_len(m);
+ 	size_t lead;
+ 	uint8_t seq = 0;
++	uint64_t enqueue_deadline;
+ 
+ 	if (cmd == MCU_CMD_FW_SCATTER) {
+ 		q = &sc->sc_txfwdlq;
+@@ -4068,13 +4157,20 @@ enqueue:
+ #endif
+ 	}
+ 
++    clock_interval_to_deadline(3, kSecondScale, &enqueue_deadline);
+ 	s = splnet();
+ 	while (1) {
+ 		rv = mwx_dma_tx_enqueue(sc, q, m);
+ 		if (rv != EBUSY)
+ 			break;
++        mwx_intr_rescue(sc);
++        if (mach_absolute_time() >= enqueue_deadline) {
++            MWX_DEV_LOG(sc, "[SP5] MCU TX queue stalled cmd=%x reg=%x\n", cmd, q->mq_regbase);
++            rv = EWOULDBLOCK;
++            break;
++        }
+ 		q->mq_wakeme = 1;
+-		tsleep_nsec(q, 0, "mwxq", MSEC_TO_NSEC(100));
++		tsleep_nsec(q, 0, "mwxq", MSEC_TO_NSEC(10));
+ 	}
+ 	splx(s);
+ 	if (rv != 0) {
+@@ -4301,6 +4397,75 @@ mwx_mcu_rx_event(struct mwx_softc *sc, struct mbuf *m)
+ 	m_freem(m);
+ }
+ 
++
++// Modified 2026-10-25: SP5 services MCU replies before fw_loaded is set.
++// All ring access is routed through the IRQ workloop, including during attach.
++struct mwx_mcu_wait_check {
++    struct mwx_softc *sc;
++    int seq;
++    bool ready;
++    bool unavailable;
++    bool trace;
++};
++
++static IOReturn
++mwx_mcu_wait_check_action(OSObject *, void *arg0, void *, void *, void *)
++{
++    auto c = static_cast<mwx_mcu_wait_check *>(arg0);
++    auto sc = c->sc;
++    if (!sc->sc_memh || sc->sc_suspended || sc->sc_detaching) {
++        c->unavailable = true;
++        return kIOReturnNotReady;
++    }
++    // A reply can arrive before the waiter is registered: inspect the slot
++    // before sleeping, rather than requiring a subsequent wakeup() signal.
++    if (sc->sc_mcu_wait[c->seq].mcu_m == NULL)
++        mwx_intr(sc);
++    c->ready = sc->sc_mcu_wait[c->seq].mcu_m != NULL;
++    if (c->trace) {
++        MWX_DEV_LOG(sc, "[SP5] MCU wait seq=%d ready=%d intr=%u sta=%08x ena=%08x "
++            "txmcu cpu=%u dma=%u prod=%u cons=%u rxmcu dma=%u cons=%u\n",
++            c->seq, c->ready, sc->sc_intr_count,
++            mwx_read(sc, MT_WFDMA0_HOST_INT_STA), mwx_read(sc, MT_WFDMA0_HOST_INT_ENA),
++            mwx_read(sc, sc->sc_txmcuq.mq_regbase + MT_DMA_CPU_IDX),
++            mwx_read(sc, sc->sc_txmcuq.mq_regbase + MT_DMA_DMA_IDX),
++            sc->sc_txmcuq.mq_prod, sc->sc_txmcuq.mq_cons,
++            mwx_read(sc, sc->sc_rxmcuq.mq_regbase + MT_DMA_DMA_IDX), sc->sc_rxmcuq.mq_cons);
++    }
++    return kIOReturnSuccess;
++}
++
++static int
++mwx_mcu_wait_ready(struct mwx_softc *sc, int seq)
++{
++    if (!sc || seq <= 0 || seq >= (int)nitems(sc->sc_mcu_wait)) return EINVAL;
++    auto ih = (pci_intr_handle_t)sc->sc_ih;
++    if (!ih || !ih->workloop) return ENXIO;
++    uint64_t deadline;
++    clock_interval_to_deadline(3, kSecondScale, &deadline);
++    mwx_mcu_wait_check check{sc, seq, false, false, false};
++    unsigned polls = 0;
++    for (;;) {
++        IOReturn gateResult = ih->workloop->runAction(mwx_mcu_wait_check_action, ih, &check);
++        if (check.unavailable || gateResult != kIOReturnSuccess) return ENXIO;
++        if (check.ready) {
++            if (!sc->sc_fw_loaded)
++                MWX_DEV_LOG(sc, "[SP5] bootstrap MCU response seq=%d polls=%u\n", seq, polls);
++            return 0;
++        }
++        if (mach_absolute_time() >= deadline) {
++            check.trace = true;
++            ih->workloop->runAction(mwx_mcu_wait_check_action, ih, &check);
++            return check.ready ? 0 : EWOULDBLOCK;
++        }
++        ++polls;
++        // commandSleep releases the network gate; outside it msleep is used.
++        // A lost wakeup costs one 10ms slice, not the entire three-second wait.
++        int rv = tsleep_nsec(&sc->sc_mcu_wait[seq], 0, "mwxwait", MSEC_TO_NSEC(10));
++        if (rv != 0 && rv != EWOULDBLOCK) return rv;
++    }
++}
++
+ int
+ mwx_mcu_wait_resp_int(struct mwx_softc *sc, uint32_t cmd, int seq,
+     uint32_t *val)
+@@ -4309,7 +4474,7 @@ mwx_mcu_wait_resp_int(struct mwx_softc *sc, uint32_t cmd, int seq,
+ 
+ 	KASSERT(seq < nitems(sc->sc_mcu_wait));
+ 
+-	rv = tsleep_nsec(&sc->sc_mcu_wait[seq], 0, "mwxwait", SEC_TO_NSEC(3));
++	rv = mwx_mcu_wait_ready(sc, seq);
+ 	if (rv != 0) {
+ 		printf("%s: command %x timeout\n", DEVNAME(sc), cmd);
+ 		mwx_reset(sc);
+@@ -4333,7 +4498,7 @@ mwx_mcu_wait_resp_msg(struct mwx_softc *sc, uint32_t cmd, int seq,
+ 
+ 	KASSERT(seq < nitems(sc->sc_mcu_wait));
+ 
+-	rv = tsleep_nsec(&sc->sc_mcu_wait[seq], 0, "mwxwait", SEC_TO_NSEC(3));
++	rv = mwx_mcu_wait_ready(sc, seq);
+ 	if (rv != 0) {
+ 		printf("%s: command %x timeout\n", DEVNAME(sc), cmd);
+ 		mwx_reset(sc);
+@@ -5311,6 +5476,9 @@ mt7921_mcu_low_power_event(struct mwx_softc *sc, struct mbuf *m)
+ 	if (mbuf_len(m) < sizeof(*event))
+ 		return;
+ 	event = mtod(m, struct mt7921_mcu_lp_event *);
++    if (sc->sc_join_lp_logs++ < 32)
++        MWX_DEV_LOG(sc, "[SP5] low-power event state_byte=%u net_state=%d mgt_timer=%d\n",
++            event->state, sc->sc_ic.ic_state, sc->sc_ic.ic_mgt_timer);
+ 	DPRINTF("%s: low power event state %d\n", DEVNAME(sc), event->state);
+ }
+ 
+@@ -7749,9 +7917,201 @@ MtkMwx::detach(IOPCIDevice *device)
+     MWX_LOG("HAL detach complete\n");
+ }
+ 
++void MtkMwx::drainForSleep()
++{
++    if (!com || com->sc_suspended) return;
++    com->sc_quiescing = true;
++    timeout_del(&com->sc_reset_to);
++    MWX_LOG("[SP5] HAL drain begin (outside gate)\n");
++    taskq_quiesce(com->sc_nswq);
++    if (taskQueueOwned) taskq_quiesce(systq);
++    MWX_LOG("[SP5] HAL drain complete\n");
++}
++
++IOReturn MtkMwx::suspendHardware()
++{
++    if (!com || !com->sc_memh || !pci) return kIOReturnNotReady;
++    if (com->sc_suspended) return kIOReturnSuccess;
++    MWX_LOG("[SP5] HAL mask IRQ and stop DMA\n");
++    mwx_write(com, MT_WFDMA0_HOST_INT_ENA, 0);
++    auto ih = (pci_intr_handle_t)com->sc_ih;
++    if (ih && ih->intr) ih->intr->disable();
++    int rv = mwx_dma_disable(com, 0);
++    com->sc_suspended = true;
++    // Deny DMA even if the engine failed to report idle.
++    pci->pa_tag->setBusMasterEnable(false);
++    MWX_LOG("[SP5] HAL suspended dma_result=%d\n", rv);
++    return rv == 0 ? kIOReturnSuccess : kIOReturnTimeout;
++}
++
++// Modified 2026-10-24: SP5 validates host allocations before restoring a
++// device whose DMA register state disappeared across system sleep.
++static bool
++mwx_resume_rings_valid(struct mwx_softc *sc, bool hardware)
++{
++    struct mwx_queue *rings[] = {&sc->sc_txq, &sc->sc_txmcuq, &sc->sc_txfwdlq,
++        &sc->sc_rxq, &sc->sc_rxmcuq, &sc->sc_rxfwdlq};
++    for (auto q : rings) {
++        if (!q->mq_map || !q->mq_desc || !q->mq_data || q->mq_count < 2 ||
++            q->mq_count > 4096 || q->mq_map->dm_nsegs != 1 ||
++            q->mq_map->dm_segs[0].ds_addr == 0 ||
++            q->mq_map->dm_segs[0].ds_addr > UINT32_MAX ||
++            q->mq_map->dm_mapsize < q->mq_count * sizeof(*q->mq_desc))
++            return false;
++        for (unsigned i = 0; i < q->mq_count; ++i)
++            if (!q->mq_data[i].md_map) return false;
++        if (!hardware) continue;
++        uint32_t base = mwx_read(sc, q->mq_regbase + MT_DMA_DESC_BASE);
++        uint32_t count = mwx_read(sc, q->mq_regbase + MT_DMA_RING_SIZE);
++        uint32_t cpu = mwx_read(sc, q->mq_regbase + MT_DMA_CPU_IDX);
++        uint32_t dma = mwx_read(sc, q->mq_regbase + MT_DMA_DMA_IDX);
++        if (base != (uint32_t)q->mq_map->dm_segs[0].ds_addr ||
++            count != q->mq_count || cpu >= q->mq_count || dma >= q->mq_count) {
++            MWX_DEV_LOG(sc, "[SP5] resume ring mismatch reg=%x base=%x expected=%x count=%u expected_count=%u cpu=%u dma=%u\n",
++                q->mq_regbase, base, (uint32_t)q->mq_map->dm_segs[0].ds_addr,
++                count, q->mq_count, cpu, dma);
++            return false;
++        }
++    }
++    auto txwi = &sc->sc_txwi;
++    if (!txwi->mt_map || !txwi->mt_desc || !txwi->mt_data ||
++        txwi->mt_count <= MT_PACKET_ID_FIRST || txwi->mt_count > 4096 ||
++        txwi->mt_map->dm_nsegs != 1 ||
++        txwi->mt_map->dm_segs[0].ds_addr == 0 ||
++        txwi->mt_map->dm_segs[0].ds_addr > UINT32_MAX ||
++        txwi->mt_map->dm_mapsize < txwi->mt_count * sizeof(*txwi->mt_desc))
++        return false;
++    for (unsigned i = 0; i < txwi->mt_count; ++i)
++        if (!txwi->mt_data[i].mt_map ||
++            (!txwi->mt_data[i].mt_busy && txwi->mt_data[i].mt_mbuf))
++            return false;
++    return true;
++}
++
++static void
++mwx_resume_discard_stale(struct mwx_softc *sc)
++{
++    // Native IRQs and workers remain disabled; DMA and bus mastering are off.
++    // TXWI owns data mbufs; ring slots only borrow the TXWI pointer.
++    for (unsigned i = 0; i < sc->sc_txwi.mt_count; ++i)
++        if (sc->sc_txwi.mt_data[i].mt_busy)
++            mwx_txwi_put(sc, &sc->sc_txwi.mt_data[i]);
++    for (unsigned i = 0; i < nitems(sc->sc_mcu_wait); ++i) {
++        if (sc->sc_mcu_wait[i].mcu_m) m_freem(sc->sc_mcu_wait[i].mcu_m);
++        memset(&sc->sc_mcu_wait[i], 0, sizeof(sc->sc_mcu_wait[i]));
++    }
++    sc->sc_mcu_seq = 0;
++    sc->sc_fw_loaded = 0;
++    sc->sc_resetting = 0;
++    sc->sc_coredump_cnt = 0;
++    sc->sc_intr_active = false;
++    sc->sc_flags &= ~(MWX_FLAG_SCANNING | MWX_FLAG_BGSCAN);
++    sc->sc_chw_valid = 0;
++    sc->sc_wcl_ready_pending = 0;
++    sc->sc_ba_start = sc->sc_ba_stop = 0;
++    sc->sc_txba_start = sc->sc_txba_stop = 0;
++}
++
++IOReturn MtkMwx::resumeHardware()
++{
++    if (!com || !pci || !com->sc_memh || com->sc_detaching) return kIOReturnNotReady;
++    if (!com->sc_suspended) return kIOReturnSuccess;
++    // Never reset a live interface or rebuild rings while a worker can own one.
++    if (!com->sc_quiescing || (com->sc_ic.ic_if.if_flags & IFF_RUNNING))
++        return kIOReturnNotReady;
++    auto device = pci->pa_tag;
++    auto ih = (pci_intr_handle_t)com->sc_ih;
++    if (!device || !ih || !ih->intr || !ih->workloop ||
++        device->configRead16(kIOPCIConfigVendorID) != 0x14c3) {
++        MWX_LOG("[SP5] HAL resume PCI/IRQ unavailable\n");
++        return kIOReturnNoDevice;
++    }
++    ih->intr->disable();
++    device->setMemoryEnable(true);
++    device->setBusMasterEnable(false);
++    if (!mwx_resume_rings_valid(com, false)) {
++        MWX_LOG("[SP5] HAL resume invalid host DMA allocations; leave offline\n");
++        return kIOReturnNotReady;
++    }
++    // SP3 read ring registers before taking driver ownership. A sleeping
++    // device may expose zeros until the ownership transition completes.
++    int rv = mwx_mcu_drv_pmctrl(com);
++    if (rv) {
++        MWX_LOG("[SP5] HAL resume driver ownership failed=%d\n", rv);
++        return kIOReturnTimeout;
++    }
++    uint32_t fw = mwx_read(com, MT_CONN_ON_MISC);
++    if (fw == 0xffffffff) return kIOReturnNoDevice;
++    bool retained = com->sc_fw_loaded &&
++        (fw & MT_TOP_MISC2_FW_N9_RDY) == MT_TOP_MISC2_FW_N9_RDY &&
++        mwx_resume_rings_valid(com, true);
++    if (!retained) {
++        MWX_LOG("[SP5] HAL resume cold reload begin fw=%x\n", fw);
++        mwx_write(com, MT_WFDMA0_HOST_INT_ENA, 0);
++        rv = mwx_dma_disable(com, 1);
++        uint32_t glo = mwx_read(com, MT_WFDMA0_GLO_CFG);
++        if (rv || glo == 0xffffffff || (glo &
++            (MT_WFDMA0_GLO_CFG_TX_DMA_EN | MT_WFDMA0_GLO_CFG_RX_DMA_EN |
++             MT_WFDMA0_GLO_CFG_TX_DMA_BUSY | MT_WFDMA0_GLO_CFG_RX_DMA_BUSY))) {
++            MWX_LOG("[SP5] HAL resume DMA not stopped rv=%d glo=%x\n", rv, glo);
++            return kIOReturnTimeout;
++        }
++        mwx_resume_discard_stale(com);
++        // The existing boot init path resets WFSYS, programs all six rings
++        // from the validated host mappings, enables DMA, then downloads firmware.
++        // Keep ordinary producers paused; only bounded MCU response polling runs.
++        device->setBusMasterEnable(true);
++        com->sc_suspended = false;
++        rv = mwx_init_hardware(com);
++        com->sc_preinit_error = rv;
++        if (!rv) {
++            fw = mwx_read(com, MT_CONN_ON_MISC);
++            if (fw == 0xffffffff ||
++                (fw & MT_TOP_MISC2_FW_N9_RDY) != MT_TOP_MISC2_FW_N9_RDY ||
++                !mwx_resume_rings_valid(com, true))
++                rv = EIO;
++        }
++        if (rv) {
++            mwx_write(com, MT_WFDMA0_HOST_INT_ENA, 0);
++            (void)mwx_dma_disable(com, 1);
++            device->setBusMasterEnable(false);
++            com->sc_suspended = true;
++            com->sc_fw_loaded = 0;
++            com->sc_preinit_error = rv;
++            MWX_LOG("[SP5] HAL resume cold reload failed=%d; DMA off, workers paused\n", rv);
++            return kIOReturnError;
++        }
++        com->sc_fw_loaded = 1;
++        MWX_LOG("[SP5] HAL resume cold reload complete; rings and firmware verified\n");
++    } else {
++        MWX_LOG("[SP5] HAL resume retained context verified after driver own\n");
++        device->setBusMasterEnable(true);
++        mwx_set(com, MT_WFDMA0_GLO_CFG,
++            MT_WFDMA0_GLO_CFG_TX_DMA_EN | MT_WFDMA0_GLO_CFG_RX_DMA_EN);
++    }
++    mwx_write(com, MT_PCIE_MAC_INT_ENABLE, 0xff);
++    mwx_set(com, MT_MCU2HOST_SW_INT_ENA, MT_MCU_CMD_WAKE_RX_PCIE);
++    mwx_write(com, MT_WFDMA0_HOST_INT_ENA, com->sc_intr_mask);
++    com->sc_suspended = false;
++    com->sc_quiescing = false;
++    ih->intr->enable();
++    taskq_resume(com->sc_nswq);
++    if (taskQueueOwned) taskq_resume(systq);
++    MWX_LOG("[SP5] HAL resume ready mode=%s\n", retained ? "retained" : "cold");
++    return kIOReturnSuccess;
++}
++
++void MtkMwx::pollInterrupts()
++{
++    if (!com || com->sc_suspended || com->sc_detaching || !com->sc_fw_loaded)
++        return;
++    mwx_intr(com);
++}
++
+ IOReturn
+ MtkMwx::enable(IONetworkInterface *interface)
+ {
++    if (com && (com->sc_suspended || com->sc_quiescing)) return kIOReturnNotReady;
+ 	MWX_LOG("HAL enable begin interface=%p com=%p\n",
+ 	    (void *)interface, (void *)com);
+ 	if (com == NULL) {
+diff --git a/SimpleMtkWlan/hal_mwx/MtkMwx.hpp b/SimpleMtkWlan/hal_mwx/MtkMwx.hpp
+index 8619cc7..da092fd 100644
+--- a/SimpleMtkWlan/hal_mwx/MtkMwx.hpp
++++ b/SimpleMtkWlan/hal_mwx/MtkMwx.hpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ //
+ //  MtkMwx.hpp
+ //  SimpleMtkWlan
+@@ -53,6 +54,10 @@ public:
+     void detach(IOPCIDevice *device) override;
+     IOReturn enable(IONetworkInterface *interface) override;
+     IOReturn disable(IONetworkInterface *interface) override;
++    void drainForSleep() override;
++    IOReturn suspendHardware() override;
++    IOReturn resumeHardware() override;
++    void pollInterrupts() override;
+     struct ieee80211com *get80211Controller() override;
+ #ifdef AIRPORT_WCL
+     /* As ItlIwm: remembered for scan timing requested by airportd. */
+diff --git a/include/HAL/MtkHalService.cpp b/include/HAL/MtkHalService.cpp
+index e424f8e..ad01b0a 100644
+--- a/include/HAL/MtkHalService.cpp
++++ b/include/HAL/MtkHalService.cpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ //
+ //  MtkHalService.cpp
+ //  SimpleMtkWlan
+@@ -28,6 +29,7 @@ OSDefineMetaClassAndAbstractStructors(MtkHalService, OSObject)
+ bool MtkHalService::
+ initWithController(IOEthernetController *controller, IOWorkLoop *workloop, IOCommandGate *commandGate)
+ {
++    if (!controller || !workloop || !commandGate) return false;
+     this->controller = controller;
+     this->controller->retain();
+     this->mainWorkLoop = workloop;
+@@ -36,9 +38,11 @@ initWithController(IOEthernetController *controller, IOWorkLoop *workloop, IOCom
+     this->mainCommandGate->retain();
+     this->inner_attr = lck_attr_alloc_init();
+     this->inner_gp_attr = lck_grp_attr_alloc_init();
++    if (!this->inner_attr || !this->inner_gp_attr) return false;
+     this->inner_gp = lck_grp_alloc_init("simplemtkwlan_tsleep", this->inner_gp_attr);
++    if (!this->inner_gp) return false;
+     this->inner_lock = lck_mtx_alloc_init(this->inner_gp, this->inner_attr);
+-    return true;
++    return this->inner_lock != nullptr;
+ }
+ 
+ IOEthernetController *MtkHalService::
+@@ -122,13 +126,14 @@ free()
+     if (this->controller) {
+         this->controller->release();
+     }
+-    if (this->inner_lock) {
+-        lck_attr_free(this->inner_attr);
+-        lck_mtx_free(this->inner_lock, this->inner_gp);
+-        lck_grp_free(this->inner_gp);
+-        lck_grp_attr_free(this->inner_gp_attr);
+-        this->inner_lock = NULL;
+-    }
++    if (inner_lock) lck_mtx_free(inner_lock, inner_gp);
++    if (inner_gp) lck_grp_free(inner_gp);
++    if (inner_gp_attr) lck_grp_attr_free(inner_gp_attr);
++    if (inner_attr) lck_attr_free(inner_attr);
++    inner_lock = nullptr;
++    inner_gp = nullptr;
++    inner_gp_attr = nullptr;
++    inner_attr = nullptr;
+     this->controller = NULL;
+     super::free();
+ }
+diff --git a/include/HAL/MtkHalService.hpp b/include/HAL/MtkHalService.hpp
+index 0a1c2e0..25ec811 100644
+--- a/include/HAL/MtkHalService.hpp
++++ b/include/HAL/MtkHalService.hpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ //
+ //  MtkHalService.hpp
+ //  SimpleMtkWlan
+@@ -49,6 +50,12 @@ public:
+     virtual IOReturn enable(IONetworkInterface *interface) = 0;
+     
+     virtual IOReturn disable(IONetworkInterface *interface) = 0;
++
++    // SleepProbe5: drain workers outside the network workloop gate.
++    virtual void drainForSleep() {}
++    virtual IOReturn suspendHardware() { return kIOReturnUnsupported; }
++    virtual IOReturn resumeHardware() { return kIOReturnUnsupported; }
++    virtual void pollInterrupts() {}
+     
+     virtual struct ieee80211com *get80211Controller() = 0;
+ #ifdef AIRPORT_WCL
+diff --git a/mtk80211/openbsd/net80211/ieee80211_input.c b/mtk80211/openbsd/net80211/ieee80211_input.c
+index 05a6124..65c00a5 100644
+--- a/mtk80211/openbsd/net80211/ieee80211_input.c
++++ b/mtk80211/openbsd/net80211/ieee80211_input.c
+@@ -2741,6 +2741,8 @@ ieee80211_recv_assoc_resp(struct ieee80211com *ic, mbuf_t m,
+     status =  LE_READ_2(frm); frm += 2;
+ 
+     ic->ic_assoc_status = status;
++    XYLog("[SP3] net80211 assoc response status=%u cap=0x%x reassoc=%d\n",
++          status, capinfo, reassoc);
+ #ifndef AIRPORT_WCL
+     if (status == IEEE80211_STATUS_SUCCESS)
+ #endif
+diff --git a/mtk80211/openbsd/sys/_task.cpp b/mtk80211/openbsd/sys/_task.cpp
+index 0a0096e..9d5471a 100644
+--- a/mtk80211/openbsd/sys/_task.cpp
++++ b/mtk80211/openbsd/sys/_task.cpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ //
+ //  _task.cpp
+ //  SimpleMtkWlan
+@@ -121,6 +122,15 @@ void taskq_destroy(struct taskq *q)
+     if (q != systq) IOFree(q, sizeof(*q));
+ }
+ 
++// Only the power-management thread may resume a fully drained live queue.
++void taskq_resume(struct taskq *q)
++{
++    if (!q || !q->lock) return;
++    IORecursiveLockLock(q->lock);
++    q->stopping = false;
++    IORecursiveLockUnlock(q->lock);
++}
++
+ void task_set(struct task *t, void (*fn)(void *), void *arg, const char *name)
+ {
+     t->t_func = fn;
+diff --git a/mtk80211/openbsd/sys/_task.h b/mtk80211/openbsd/sys/_task.h
+index ba43943..1a5a8a4 100644
+--- a/mtk80211/openbsd/sys/_task.h
++++ b/mtk80211/openbsd/sys/_task.h
+@@ -1,3 +1,4 @@
++// Modified 2026-10-24: SleepProbe2 experimental sleep/diagnostic build.
+ //
+ //  _task.h
+ //  SimpleMtkWlan
+@@ -58,6 +59,7 @@ extern struct taskq *const systq;
+ 
+ bool taskq_init();
+ void taskq_quiesce(struct taskq *);
++void taskq_resume(struct taskq *);
+ struct taskq    *taskq_create(const char *, unsigned int, int, unsigned int);
+ void         taskq_destroy(struct taskq *);
+ void         taskq_barrier(struct taskq *);
+diff --git a/tests/association/test-join-sp3.py b/tests/association/test-join-sp3.py
+new file mode 100644
+index 0000000..a2fd3df
+--- /dev/null
++++ b/tests/association/test-join-sp3.py
+@@ -0,0 +1,76 @@
++"""Run actual connection-state and bounded frame-diagnostic code with mocked I/O."""
++from pathlib import Path
++import os, shlex, subprocess
++
++root=Path(__file__).resolve().parents[2]
++source=(root/'SimpleMtkWlan/hal_mwx/MtkMwx.cpp').read_text(encoding='utf-8')
++a=source.index('void\nmwx_newstate_task(void *ptr)')
++state_fn=source[a:source.index('\nint\nmwx_bgscan(',a)]
++a=source.index('static void\nmwx_join_frame_log(')
++log_fn=source[a:source.index('\nint\nmwx_tx(',a)]
++
++pre=r'''
++#include <cassert>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <cstdarg>
++#include <string>
++#include <vector>
++enum ieee80211_state {IEEE80211_S_INIT,IEEE80211_S_SCAN,IEEE80211_S_AUTH,IEEE80211_S_ASSOC,IEEE80211_S_RUN};
++constexpr int IEEE80211_M_MONITOR=7,IEEE80211_NODE_HT=1,IEEE80211_NODE_VHT=2;
++constexpr int IEEE80211_CHAN_WIDTH_40=40,IEEE80211_CHAN_WIDTH_80=80,MCU_EXT_CMD_CHANNEL_SWITCH=8;
++constexpr int MWX_FLAG_SCANNING=1;
++const char*ieee80211_state_name[]={"INIT","SCAN","AUTH","ASSOC","RUN"};
++#define DPRINTF(...) ((void)0)
++#define le16toh(x) (x)
++struct Channel{unsigned ic_center_freq1=0;};
++struct Node{int ni_chw=0,ni_flags=0;unsigned ni_vhtcaps=0;struct{unsigned rx_mcs_map=0,tx_mcs_map=0;}ni_vht_mcsinfo;unsigned ni_htcaps=0,ni_ampdu_param=0;unsigned char ni_rxmcs[2]={};Channel*ni_chan;};
++struct ieee80211com{ieee80211_state ic_state=IEEE80211_S_INIT;int ic_opmode=1;Node*ic_bss;};
++struct mwx_softc{ieee80211com sc_ic;ieee80211_state sc_ns_state=IEEE80211_S_INIT;int sc_ns_arg=-1,sc_flags=0,sc_chw_valid=0;unsigned sc_join_frame_logs=0;void(*sc_newstate)(ieee80211com*,ieee80211_state,int);};
++std::string lastlog;int resets=0,transitions=0,power_rc=0;std::vector<int>powers;
++void record(mwx_softc*,const char*fmt,...){char b[1024];va_list args;va_start(args,fmt);vsnprintf(b,sizeof(b),fmt,args);va_end(args);lastlog=b;}
++#define MWX_DEV_LOG record
++int splnet(){return 0;}void splx(int){}
++void mwx_reset(mwx_softc*){++resets;}
++int mwx_mcu_set_deep_sleep(mwx_softc*,int ena){powers.push_back(ena);return power_rc;}
++int mt7921_mcu_set_associated_bss(mwx_softc*,int){return 0;}
++int mt7921_mac_sta_update(mwx_softc*,Node*,int,int){return 0;}
++int mwx_scan(mwx_softc*){return 0;}
++int mt7921_set_channel(mwx_softc*){return 0;}
++void mt7921_mcu_hw_scan_cancel(mwx_softc*){}
++int mt7921_mcu_set_chan_info(mwx_softc*,int){return 0;}
++int mt7921_mcu_set_associated_peer(mwx_softc*){return 0;}
++void mt7921_mcu_set_rts_thresh(mwx_softc*,int,int){}
++void transition(ieee80211com*ic,ieee80211_state n,int){++transitions;ic->ic_state=n;}
++struct mbuf{uint8_t bytes[32]={};size_t n=0;int fail=0;};
++size_t mbuf_pkthdr_len(mbuf*m){return m->n;}
++int mbuf_copydata(mbuf*m,size_t off,size_t n,void*out){assert(off+n<=m->n);if(m->fail)return 1;memcpy(out,m->bytes+off,n);return 0;}
++'''
++post=r'''
++int main(){
++ Channel ch;Node node;node.ni_chan=&ch;mwx_softc sc;sc.sc_ic.ic_bss=&node;sc.sc_newstate=transition;
++ sc.sc_ns_state=IEEE80211_S_AUTH;mwx_newstate_task(&sc);assert(sc.sc_ic.ic_state==IEEE80211_S_AUTH&&powers.back()==0);
++ sc.sc_ns_state=IEEE80211_S_ASSOC;mwx_newstate_task(&sc);assert(sc.sc_ic.ic_state==IEEE80211_S_ASSOC&&powers.back()==0&&transitions==2&&resets==0);
++ for(int ena:powers)assert(ena==0); // AUTH -> ASSOC must never enable deep sleep.
++ power_rc=35;sc.sc_ic.ic_state=IEEE80211_S_AUTH;mwx_newstate_task(&sc);assert(sc.sc_ic.ic_state==IEEE80211_S_AUTH&&resets==1&&transitions==2);
++ mbuf m;m.n=30;m.bytes[0]=0xb0;m.bytes[26]=2;lastlog.clear();mwx_join_frame_log(&sc,&m,"RX");assert(lastlog.find("auth_seq=2 status=0")!=std::string::npos);
++ m.bytes[0]=0x10;m.bytes[26]=17;m.bytes[28]=37;m.bytes[29]=0xc0;mwx_join_frame_log(&sc,&m,"RX");assert(lastlog.find("status=17 reason=-1 aid=37")!=std::string::npos);
++ m.bytes[0]=0xc0;m.n=26;m.bytes[24]=7;mwx_join_frame_log(&sc,&m,"RX");assert(lastlog.find("reason=7")!=std::string::npos);
++ m.bytes[0]=0xb0;m.n=24;mwx_join_frame_log(&sc,&m,"RX");assert(lastlog.find("auth_seq=-1 status=-1")!=std::string::npos);
++ m.n=30;m.bytes[1]=0x40;mwx_join_frame_log(&sc,&m,"RX");assert(lastlog.find("auth_seq=-1 status=-1")!=std::string::npos);m.bytes[1]=0;
++ unsigned count=sc.sc_join_frame_logs;
++ m.n=23;mwx_join_frame_log(&sc,&m,"RX");assert(sc.sc_join_frame_logs==count);
++ m.n=30;m.fail=1;mwx_join_frame_log(&sc,&m,"RX");assert(sc.sc_join_frame_logs==count);m.fail=0;
++ m.bytes[0]=0x80;mwx_join_frame_log(&sc,&m,"RX");assert(sc.sc_join_frame_logs==count); // exclude scan beacon flood
++ m.bytes[0]=8;mwx_join_frame_log(&sc,&m,"RX");assert(sc.sc_join_frame_logs==count); // exclude data payloads
++ m.bytes[0]=0xb0;for(int i=0;i<100;i++)mwx_join_frame_log(&sc,&m,"TX");assert(sc.sc_join_frame_logs==64);
++ puts("PASS actual state machine: AUTH/ASSOC keep full power; power failure prevents transition. Actual diagnostic: auth/assoc/reason decoding, short/protected/copy-error guards and 64-frame bound.");
++}
++'''
++p=Path(__file__).with_suffix('.cpp');p.write_text(pre+state_fn+log_fn+post,encoding='utf-8')
++exe=p.with_suffix('.exe' if os.name=='nt' else '')
++cc=shlex.split(os.environ.get('CXX','clang++'))
++flags=shlex.split(os.environ.get('TEST_CXXFLAGS','-std=c++17 -fsanitize=address,undefined'))
++subprocess.run(cc+flags+[str(p),'-o',str(exe)],check=True)
++subprocess.run([str(exe)],check=True,timeout=10)
+diff --git a/tests/lifecycle/test-bootstrap-tx.py b/tests/lifecycle/test-bootstrap-tx.py
+new file mode 100644
+index 0000000..5f4e8e2
+--- /dev/null
++++ b/tests/lifecycle/test-bootstrap-tx.py
+@@ -0,0 +1,38 @@
++"""Exercise the exact firmware TX backpressure loop added in SP5."""
++from pathlib import Path
++import os,shlex,subprocess
++r=Path(__file__).resolve().parents[2]
++s=(r/'SimpleMtkWlan/hal_mwx/MtkMwx.cpp').read_text(encoding='utf-8')
++a=s.index('    clock_interval_to_deadline(3, kSecondScale, &enqueue_deadline);')
++b=s.index('\tsplx(s);',a)+len('\tsplx(s);')
++body=s[a:b]
++pre=r'''
++#include <cstdint>
++#include <cassert>
++#include <cstdio>
++constexpr int EBUSY=16,EWOULDBLOCK=35;
++constexpr uint32_t kSecondScale=1000000000u;
++#define MSEC_TO_NSEC(x) (uint64_t(x)*1000000)
++#define MWX_DEV_LOG(...) ((void)0)
++struct SC{};struct Q{int mq_wakeme=0;unsigned mq_regbase=0;};struct M{};
++uint64_t now=0;int busy=0,attempts=0,rescues=0;
++void clock_interval_to_deadline(uint32_t n,uint32_t scale,uint64_t*p){*p=now+uint64_t(n)*scale;}
++uint64_t mach_absolute_time(){return now;}
++int splnet(){return 0;}void splx(int){}
++int mwx_dma_tx_enqueue(SC*,Q*,M*){++attempts;return attempts<=busy?EBUSY:0;}
++void mwx_intr_rescue(SC*){++rescues;}
++int tsleep_nsec(Q*,int,const char*,uint64_t n){now+=n;return EWOULDBLOCK;}
++int actual(){SC state;SC*sc=&state;Q queue;Q*q=&queue;M mbuf;M*m=&mbuf;int cmd=0x10,s,rv;uint64_t enqueue_deadline;
++'''
++post=r'''
++ return rv;}
++int main(){
++ busy=0;assert(actual()==0&&attempts==1&&rescues==0&&now==0);
++ attempts=rescues=0;now=0;busy=2;assert(actual()==0&&attempts==3&&rescues==2&&now==20000000);
++ attempts=rescues=0;now=0;busy=100000;assert(actual()==EWOULDBLOCK&&attempts==301&&now==3000000000ull);
++ puts("PASS actual firmware TX loop: immediate send, lost-MSI backpressure recovery and bounded stalled-queue timeout.");}
++'''
++p=Path(__file__).with_suffix('.cpp');p.write_text(pre+body+post,encoding='utf-8');exe=p.with_suffix('.exe' if os.name=='nt' else '')
++cc=shlex.split(os.environ.get('CXX','clang++'));flags=shlex.split(os.environ.get('TEST_CXXFLAGS','-std=c++17 -fsanitize=address,undefined'))
++subprocess.run(cc+flags+[str(p),'-o',str(exe)],check=True)
++subprocess.run([str(exe)],check=True,timeout=10)
+diff --git a/tests/lifecycle/test-bootstrap-wait.py b/tests/lifecycle/test-bootstrap-wait.py
+new file mode 100644
+index 0000000..aa828b8
+--- /dev/null
++++ b/tests/lifecycle/test-bootstrap-wait.py
+@@ -0,0 +1,70 @@
++"""Test SP5's actual gated wait code without requiring a Wi-Fi adapter."""
++from pathlib import Path
++import os, shlex, subprocess
++
++root=Path(__file__).resolve().parents[2]
++s=(root/'SimpleMtkWlan/hal_mwx/MtkMwx.cpp').read_text(encoding='utf-8')
++a=s.index('struct mwx_mcu_wait_check {')
++b=s.index('\nint\nmwx_mcu_wait_resp_int(',a)
++body=s[a:b]
++pre=r'''
++#include <cassert>
++#include <cstdint>
++#include <cstdio>
++#include <cstddef>
++using IOReturn=int;
++constexpr int kIOReturnSuccess=0,kIOReturnNotReady=1,EINVAL=22,ENXIO=6,EWOULDBLOCK=35,EINTR=4;
++constexpr uint32_t kSecondScale=1000000000u;
++constexpr unsigned MT_WFDMA0_HOST_INT_STA=0,MT_WFDMA0_HOST_INT_ENA=1,MT_DMA_CPU_IDX=2,MT_DMA_DMA_IDX=3;
++#define nitems(a) (sizeof(a)/sizeof(a[0]))
++#define MSEC_TO_NSEC(n) (uint64_t(n)*1000000)
++#define MWX_DEV_LOG(...) ((void)0)
++struct OSObject{};
++struct mwx_softc;
++using Action=IOReturn(*)(OSObject*,void*,void*,void*,void*);
++bool gateHeld=false;
++int gates=0,interrupts=0,sleeps=0,mode=0,targetSeq=1;
++uint64_t now=0;
++struct Loop{IOReturn runAction(Action fn,OSObject*owner,void*arg){assert(!gateHeld);gateHeld=true;++gates;int ret=fn(owner,arg,nullptr,nullptr,nullptr);gateHeld=false;return ret;}};
++struct Handle:OSObject{Loop*workloop=nullptr;};
++using pci_intr_handle_t=Handle*;
++struct Queue{unsigned mq_regbase=0,mq_prod=0,mq_cons=0;};
++struct Slot{void*mcu_m=nullptr;};
++struct mwx_softc{void*sc_memh=(void*)1;bool sc_suspended=false,sc_detaching=false,sc_fw_loaded=false;Handle*sc_ih=nullptr;Slot sc_mcu_wait[16];unsigned sc_intr_count=0;Queue sc_txmcuq,sc_rxmcuq;};
++mwx_softc*current=nullptr;
++void clock_interval_to_deadline(uint32_t n,uint32_t scale,uint64_t*out){*out=now+uint64_t(n)*scale;}
++uint64_t mach_absolute_time(){return now;}
++unsigned mwx_read(mwx_softc*,unsigned){assert(gateHeld);return 0;}
++void mwx_intr(mwx_softc*sc){assert(gateHeld);++interrupts;++sc->sc_intr_count;if(mode==1 || (mode==3&&interrupts>=3))sc->sc_mcu_wait[targetSeq].mcu_m=(void*)1;}
++int tsleep_nsec(void*,int,const char*,uint64_t slice){assert(!gateHeld);++sleeps;now+=slice;if(mode==2&&sleeps==1)current->sc_mcu_wait[targetSeq].mcu_m=(void*)1;return mode==4?EINTR:EWOULDBLOCK;}
++void reset(){gates=interrupts=sleeps=mode=0;now=0;}
++'''
++post=r'''
++int main(){
++ Loop loop;Handle h;h.workloop=&loop;
++ auto run=[&](int m){reset();mode=m;mwx_softc sc;sc.sc_ih=&h;current=&sc;return mwx_mcu_wait_ready(&sc,1);};
++ // Bootstrap succeeds while fw_loaded is false, without a timer or an MSI.
++ assert(run(1)==0&&interrupts==1&&sleeps==0&&gates==1);
++ // A signal arriving during the wait slice is seen from the response slot.
++ assert(run(2)==0&&sleeps==1);
++ assert(run(3)==0&&interrupts==3&&sleeps==2);
++ assert(run(0)==EWOULDBLOCK&&now==3000000000ull&&sleeps==300);
++ assert(run(4)==EINTR&&sleeps==1);
++ reset();mwx_softc sc;sc.sc_ih=&h;current=&sc;sc.sc_mcu_wait[1].mcu_m=(void*)1;
++ assert(mwx_mcu_wait_ready(&sc,1)==0&&interrupts==0&&sleeps==0); // reply before sleep
++ sc.sc_mcu_wait[1].mcu_m=nullptr;sc.sc_suspended=true;
++ assert(mwx_mcu_wait_ready(&sc,1)==ENXIO&&interrupts==0);
++ sc.sc_suspended=false;sc.sc_detaching=true;assert(mwx_mcu_wait_ready(&sc,1)==ENXIO);
++ sc.sc_detaching=false;sc.sc_ih=nullptr;assert(mwx_mcu_wait_ready(&sc,1)==ENXIO);
++ assert(mwx_mcu_wait_ready(nullptr,1)==EINVAL);
++ assert(mwx_mcu_wait_ready(&sc,0)==EINVAL);
++ assert(mwx_mcu_wait_ready(&sc,16)==EINVAL);
++ puts("PASS actual MCU wait/action: pre-firmware replies, lost wakeups, gated polling, 3s deadline, interruption and unavailable device/slot guards.");
++}
++'''
++p=Path(__file__).with_suffix('.cpp');p.write_text(pre+body+post,encoding='utf-8')
++exe=p.with_suffix('.exe' if os.name=='nt' else '')
++cc=shlex.split(os.environ.get('CXX','clang++'))
++flags=shlex.split(os.environ.get('TEST_CXXFLAGS','-std=c++17 -fsanitize=address,undefined'))
++subprocess.run(cc+flags+[str(p),'-o',str(exe)],check=True)
++subprocess.run([str(exe)],check=True,timeout=10)
+diff --git a/tests/lifecycle/test-queue.py b/tests/lifecycle/test-queue.py
+index cc97416..7bd9dd3 100644
+--- a/tests/lifecycle/test-queue.py
++++ b/tests/lifecycle/test-queue.py
+@@ -1,8 +1,8 @@
+ from pathlib import Path
+-import re,subprocess
++import re,subprocess,os,shlex
+ b=Path(__file__).resolve().parents[2]
+ out=Path(__file__).resolve().parent
+-s=(b/'mtk80211/openbsd/sys/_task.cpp').read_text()
++s=(b/'mtk80211/openbsd/sys/_task.cpp').read_text(encoding="utf-8")
+ s=re.sub(r'^#include[^\n]*\n','',s,flags=re.M)
+ stubs=r'''
+ #include <sys/queue.h>
+@@ -15,6 +15,10 @@ stubs=r'''
+ #include <condition_variable>
+ #include <atomic>
+ #include <chrono>
++#ifdef _WIN32
++void bzero(void*p,size_t n){std::memset(p,0,n);}
++size_t strlcpy(char*d,const char*s,size_t n){size_t l=std::strlen(s);if(n){size_t c=l<n-1?l:n-1;std::memcpy(d,s,c);d[c]=0;}return l;}
++#endif
+ using IORecursiveLock=std::recursive_mutex;
+ IORecursiveLock* IORecursiveLockAlloc(){return new IORecursiveLock;}
+ void IORecursiveLockFree(IORecursiveLock*p){delete p;}
+@@ -53,15 +57,21 @@ int main(){
+   std::atomic<bool> done{false};std::thread closer([&]{taskq_quiesce(q);done=true;});
+   bool stopping=false;while(!stopping){IORecursiveLockLock(q->lock);stopping=q->stopping;IORecursiveLockUnlock(q->lock);}
+   assert(!done);assert(!task_add(q,&pending));assert(!(pending.t_flags&TASK_ONQUEUE));
+-  b.release=true;closer.join();assert(done);assert(calls==0);taskq_destroy(q);
++  b.release=true;closer.join();assert(done);assert(calls==0);
++  taskq_resume(q);assert(task_add(q,&pending));
++  auto resumed_end=std::chrono::steady_clock::now()+std::chrono::seconds(3);
++  while(calls<1){assert(std::chrono::steady_clock::now()<resumed_end);std::this_thread::yield();}
++  taskq_quiesce(q);assert(calls==1);taskq_destroy(q);
+   task many[100]{};for(auto&t:many){task_set(&t,count,&calls,"run");assert(task_add(systq,&t));}
+   auto end=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+-  while(calls<100){assert(std::chrono::steady_clock::now()<end);std::this_thread::yield();}
++  while(calls<101){assert(std::chrono::steady_clock::now()<end);std::this_thread::yield();}
+   taskq_destroy(systq);assert(systq->lock==nullptr);
+  }
+- puts("PASS 30 lifecycles: active callback drain, pending cancellation, reject late submissions, deduplication, wrong-queue protection, 3000 callbacks and global reinitialization.");
++ puts("PASS 30 lifecycles: active callback drain, pending cancellation, reject late submissions, deduplication, wrong-queue protection, 3000 callbacks, pause/resume delivery and global reinitialization.");
+ }
+ '''
+-p=out/'test-queue.cpp';p.write_text(stubs+s+tests);exe=p.with_suffix('')
+-subprocess.run(['clang++','-std=c++14','-pthread','-fsanitize=address,undefined',str(p),'-o',str(exe)],check=True)
++p=out/'test-queue.cpp';p.write_text(stubs+s+tests);exe=p.with_suffix('.exe' if os.name == 'nt' else '')
++cc = shlex.split(os.environ.get('CXX', 'clang++'))
++flags = shlex.split(os.environ.get('TEST_CXXFLAGS', '-std=c++14 -pthread -fsanitize=address,undefined'))
++subprocess.run(cc+flags+[str(p),'-o',str(exe)],check=True)
+ r=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30);(out/'test-queue-result.txt').write_text(r.stdout+r.stderr);print(r.stdout,r.stderr);assert r.returncode==0
+diff --git a/tests/lifecycle/test-resume-sp4.py b/tests/lifecycle/test-resume-sp4.py
+new file mode 100644
+index 0000000..a0eb319
+--- /dev/null
++++ b/tests/lifecycle/test-resume-sp4.py
+@@ -0,0 +1,105 @@
++"""Exercise the actual SP5 recovery methods against retained/lost/failing hardware."""
++from pathlib import Path
++import os, shlex, subprocess
++
++r=Path(__file__).resolve().parents[2]
++s=(r/'SimpleMtkWlan/hal_mwx/MtkMwx.cpp').read_text(encoding='utf-8')
++a=s.index('static bool\nmwx_resume_rings_valid(')
++body=s[a:s.index('\nvoid MtkMwx::pollInterrupts()',a)]
++a=s.index('void\nmwx_queue_reset(')
++queue_body=s[a:s.index('\nint\nmwx_buf_fill(',a)]
++pre=r'''
++#include <cassert>
++#include <cstdint>
++#include <cstdio>
++#include <cerrno>
++#include <cstring>
++#include <map>
++#include <set>
++#include <vector>
++using IOReturn=int;
++constexpr int kIOReturnSuccess=0,kIOReturnNotReady=1,kIOReturnNoDevice=2,kIOReturnTimeout=3,kIOReturnError=4;
++constexpr int MT_PACKET_ID_FIRST=3,IFF_RUNNING=0x40,kIOPCIConfigVendorID=0;
++constexpr unsigned MT_DMA_DESC_BASE=0,MT_DMA_RING_SIZE=4,MT_DMA_CPU_IDX=8,MT_DMA_DMA_IDX=12;
++constexpr unsigned MT_CONN_ON_MISC=0x10000,MT_TOP_MISC2_FW_N9_RDY=3,MT_WFDMA0_HOST_INT_ENA=0x10004,MT_WFDMA0_GLO_CFG=0x10008;
++constexpr unsigned MT_WFDMA0_GLO_CFG_TX_DMA_EN=1,MT_WFDMA0_GLO_CFG_RX_DMA_EN=2,MT_WFDMA0_GLO_CFG_TX_DMA_BUSY=4,MT_WFDMA0_GLO_CFG_RX_DMA_BUSY=8;
++constexpr unsigned MT_PCIE_MAC_INT_ENABLE=0x1000c,MT_MCU2HOST_SW_INT_ENA=0x10010,MT_MCU_CMD_WAKE_RX_PCIE=16,MWX_FLAG_SCANNING=1,MWX_FLAG_BGSCAN=2;
++#define MWX_LOG(...) ((void)0)
++#define MWX_DEV_LOG(...) ((void)0)
++#define nitems(a) (sizeof(a)/sizeof(a[0]))
++#define KASSERT assert
++#define htole32(x) (x)
++constexpr unsigned MT_DMA_CTL_DMA_DONE=0x80000000;
++constexpr int BUS_DMASYNC_PREWRITE=1,BUS_DMASYNC_POSTWRITE=2,BUS_DMASYNC_POSTREAD=4;
++using u_int=unsigned;
++struct mbuf{int id;};
++struct Map{int dm_nsegs=1;size_t dm_mapsize=64;struct{uint64_t ds_addr=0x1000;}dm_segs[1];};
++struct Desc{uint32_t buf0,buf1,info,ctrl;};
++struct mwx_queue_data{mbuf*md_mbuf=nullptr;void*md_txwi=nullptr;Map*md_map=nullptr;};
++using Slot=mwx_queue_data;
++struct mwx_queue{Map*mq_map=nullptr;Desc*mq_desc=nullptr;Slot*mq_data=nullptr;unsigned mq_count=4,mq_regbase=0,mq_cons=0,mq_prod=0;int mq_wakeme=0;};
++struct Token{Map*mt_map=nullptr;bool mt_busy=false;mbuf*mt_mbuf=nullptr;};
++struct TokenPool{Map*mt_map=nullptr;Desc*mt_desc=nullptr;Token*mt_data=nullptr;unsigned mt_count=8;};
++struct Intr{bool enabled=false;void enable(){enabled=true;}void disable(){enabled=false;}};
++struct Handle{Intr*intr;void*workloop;};
++using pci_intr_handle_t=Handle*;
++struct Wait{mbuf*mcu_m=nullptr;unsigned mcu_cmd=0,mcu_int=0;};
++struct mwx_softc{void*sc_memh=(void*)1;void*sc_dmat=nullptr;bool sc_detaching=false,sc_suspended=true,sc_quiescing=true,sc_fw_loaded=true,sc_resetting=false,sc_intr_active=false;void*sc_ih=nullptr;struct{struct{int if_flags=0;}ic_if;}sc_ic;
++ mwx_queue sc_txq,sc_txmcuq,sc_txfwdlq,sc_rxq,sc_rxmcuq,sc_rxfwdlq;TokenPool sc_txwi;Wait sc_mcu_wait[16];int sc_mcu_seq=12,sc_coredump_cnt=1,sc_flags=3,sc_chw_valid=1,sc_wcl_ready_pending=1,sc_ba_start=1,sc_ba_stop=1,sc_txba_start=1,sc_txba_stop=1,sc_preinit_error=0;unsigned sc_intr_mask=0xff;void*sc_nswq=(void*)1;};
++bool owned=false;int ownerFail=0,stopFail=0,initFail=0,corruptVerify=0,fwVerifyFail=0,inits=0,resumes=0,reclaims=0,masterEnables=0,readsBeforeOwn=0;std::map<unsigned,uint32_t>regs;std::set<mbuf*>freed;
++struct Device{bool master=false,memory=false;int vendor=0x14c3;int configRead16(int){return vendor;}void setMemoryEnable(bool x){memory=x;}void setBusMasterEnable(bool x){master=x;if(x){assert(!(regs[MT_WFDMA0_GLO_CFG]&12));++masterEnables;}}};
++struct PCI{Device*pa_tag;};
++class MtkMwx{public:mwx_softc*com=nullptr;PCI*pci=nullptr;bool taskQueueOwned=true;IOReturn resumeHardware();};
++void*systq=(void*)2;
++void m_freem(mbuf*m){assert(m&&freed.insert(m).second);}
++void bus_dmamap_sync(void*,Map*,size_t,size_t,int){}
++void bus_dmamap_unload(void*,Map*){}
++void mwx_txwi_put(mwx_softc*,Token*t){assert(t->mt_busy);if(t->mt_mbuf){m_freem(t->mt_mbuf);t->mt_mbuf=nullptr;}t->mt_busy=false;++reclaims;}
++void taskq_resume(void*){++resumes;}
++uint32_t mwx_read(mwx_softc*,unsigned reg){if(!owned){++readsBeforeOwn;return 0;}return regs[reg];}
++void mwx_write(mwx_softc*,unsigned reg,unsigned val){regs[reg]=val;}
++void mwx_set(mwx_softc*,unsigned reg,unsigned val){regs[reg]|=val;}
++int mwx_mcu_drv_pmctrl(mwx_softc*){if(ownerFail)return ownerFail;owned=true;return 0;}
++int mwx_dma_disable(mwx_softc*,int force){assert(force==1);regs[MT_WFDMA0_GLO_CFG]=stopFail?4:0;return stopFail;}
++void set_rings(mwx_softc*sc){mwx_queue*qs[]={&sc->sc_txq,&sc->sc_txmcuq,&sc->sc_txfwdlq,&sc->sc_rxq,&sc->sc_rxmcuq,&sc->sc_rxfwdlq};for(auto q:qs){regs[q->mq_regbase+MT_DMA_DESC_BASE]=(uint32_t)q->mq_map->dm_segs[0].ds_addr;regs[q->mq_regbase+MT_DMA_RING_SIZE]=q->mq_count;regs[q->mq_regbase+MT_DMA_CPU_IDX]=0;regs[q->mq_regbase+MT_DMA_DMA_IDX]=0;}}
++Device*activeDevice=nullptr;Intr*activeIntr=nullptr;
++int mwx_init_hardware(mwx_softc*sc){assert(sc->sc_quiescing&&!sc->sc_suspended&&!sc->sc_fw_loaded);assert(resumes==0&&!activeIntr->enabled&&activeDevice->master);assert(regs[MT_WFDMA0_GLO_CFG]==0);++inits;
++ set_rings(sc);regs[MT_CONN_ON_MISC]=fwVerifyFail?0:3;if(corruptVerify)regs[sc->sc_txmcuq.mq_regbase]=0;regs[MT_WFDMA0_GLO_CFG]=3;return initFail;}
++struct Fixture{mwx_softc sc;MtkMwx hal;Device dev;PCI pci{&dev};Intr intr;Handle ih{&intr,(void*)1};Map maps[7];Desc desc[7][8];Slot slots[6][4];Token tokens[8];mbuf m[3]{{1},{2},{3}};
++ Fixture(){owned=false;ownerFail=stopFail=initFail=corruptVerify=fwVerifyFail=inits=resumes=reclaims=masterEnables=readsBeforeOwn=0;regs.clear();freed.clear();activeDevice=&dev;activeIntr=&intr;hal.com=&sc;hal.pci=&pci;sc.sc_ih=&ih;
++ mwx_queue*qs[]={&sc.sc_txq,&sc.sc_txmcuq,&sc.sc_txfwdlq,&sc.sc_rxq,&sc.sc_rxmcuq,&sc.sc_rxfwdlq};
++ for(int i=0;i<6;++i){maps[i].dm_segs[0].ds_addr=0x1000*(i+1);qs[i]->mq_map=&maps[i];qs[i]->mq_desc=desc[i];qs[i]->mq_data=slots[i];qs[i]->mq_regbase=i*0x100;for(auto&slot:slots[i])slot.md_map=&maps[i];}
++ maps[6].dm_mapsize=sizeof(desc[6]);sc.sc_txwi={&maps[6],desc[6],tokens,8};for(auto&t:tokens)t.mt_map=&maps[6];tokens[3].mt_busy=true;tokens[3].mt_mbuf=&m[0];sc.sc_mcu_wait[2].mcu_m=&m[1];regs[MT_CONN_ON_MISC]=3;
++ }
++ void safeFailure(){assert(!dev.master&&!intr.enabled&&resumes==0&&sc.sc_suspended&&sc.sc_quiescing);}
++};
++'''
++post=r'''
++int main(){
++ {Fixture f;owned=true;auto q=&f.sc.sc_txq;q->mq_cons=2;q->mq_prod=3;q->mq_wakeme=1;q->mq_data[0].md_txwi=&f.tokens[3];q->mq_data[1].md_mbuf=&f.m[2];mwx_queue_reset(&f.sc,q);assert(!q->mq_data[0].md_txwi&&!q->mq_data[1].md_mbuf&&!q->mq_wakeme&&q->mq_cons==0&&q->mq_prod==0&&freed.size()==1);mwx_queue_reset(&f.sc,q);assert(freed.size()==1);}
++ {Fixture f;set_rings(&f.sc);assert(f.hal.resumeHardware()==0);assert(inits==0&&resumes==2&&readsBeforeOwn==0&&f.intr.enabled&&!f.sc.sc_suspended&&!f.sc.sc_quiescing);assert(freed.empty());}
++ {Fixture f;assert(f.hal.resumeHardware()==0);assert(inits==1&&resumes==2&&reclaims==1&&freed.size()==2&&f.sc.sc_fw_loaded&&readsBeforeOwn==0);assert(f.sc.sc_mcu_seq==0&&f.sc.sc_flags==0);for(int cycle=0;cycle<3;cycle++){f.sc.sc_suspended=f.sc.sc_quiescing=true;f.intr.enabled=false;f.dev.master=false;regs.clear();regs[MT_CONN_ON_MISC]=0;owned=false;resumes=0;assert(f.hal.resumeHardware()==0);assert(resumes==2&&freed.size()==2);}}
++ {Fixture f;set_rings(&f.sc);regs[f.sc.sc_txmcuq.mq_regbase]=0;assert(f.hal.resumeHardware()==0&&inits==1);} // RX alone is not enough.
++ {Fixture f;set_rings(&f.sc);regs[MT_CONN_ON_MISC]=0;assert(f.hal.resumeHardware()==0&&inits==1);}
++ {Fixture f;f.sc.sc_rxq.mq_map=nullptr;assert(f.hal.resumeHardware()==kIOReturnNotReady);f.safeFailure();assert(inits==0&&masterEnables==0);}
++ {Fixture f;f.maps[0].dm_segs[0].ds_addr=0x100000000ull;assert(f.hal.resumeHardware()==kIOReturnNotReady);f.safeFailure();}
++ {Fixture f;f.slots[0][0].md_map=nullptr;assert(f.hal.resumeHardware()==kIOReturnNotReady);f.safeFailure();}
++ {Fixture f;f.tokens[4].mt_mbuf=&f.m[2];assert(f.hal.resumeHardware()==kIOReturnNotReady);f.safeFailure();}
++ {Fixture f;f.dev.vendor=0xffff;assert(f.hal.resumeHardware()==kIOReturnNoDevice);f.safeFailure();}
++ {Fixture f;ownerFail=35;assert(f.hal.resumeHardware()==kIOReturnTimeout);f.safeFailure();}
++ {Fixture f;regs[MT_CONN_ON_MISC]=0xffffffff;assert(f.hal.resumeHardware()==kIOReturnNoDevice);f.safeFailure();}
++ {Fixture f;stopFail=35;assert(f.hal.resumeHardware()==kIOReturnTimeout);f.safeFailure();assert(inits==0&&freed.empty());}
++ {Fixture f;initFail=35;assert(f.hal.resumeHardware()==kIOReturnError);f.safeFailure();assert(inits==1&&f.sc.sc_fw_loaded==false&&regs[MT_WFDMA0_GLO_CFG]==0);}
++ {Fixture f;corruptVerify=1;assert(f.hal.resumeHardware()==kIOReturnError);f.safeFailure();}
++ {Fixture f;fwVerifyFail=1;assert(f.hal.resumeHardware()==kIOReturnError);f.safeFailure();}
++ {Fixture f;f.sc.sc_ic.ic_if.if_flags=IFF_RUNNING;assert(f.hal.resumeHardware()==kIOReturnNotReady&&inits==0);}
++ {Fixture f;f.sc.sc_quiescing=false;assert(f.hal.resumeHardware()==kIOReturnNotReady&&inits==0);}
++ {Fixture f;f.sc.sc_suspended=false;assert(f.hal.resumeHardware()==0&&inits==0&&masterEnables==0&&resumes==0);}
++ puts("PASS actual SP5 recovery: ownership-first retained resume, lost-ring/firmware reload, all-ring verification, repeated cycles, no duplicate frees, invalid mappings, inaccessible PCI, stop/init/verification failures and producer/DMA isolation.");
++}
++'''
++p=Path(__file__).with_suffix('.cpp');p.write_text(pre+queue_body+body+post,encoding='utf-8')
++exe=p.with_suffix('.exe' if os.name=='nt' else '')
++cc=shlex.split(os.environ.get('CXX','clang++'));flags=shlex.split(os.environ.get('TEST_CXXFLAGS','-std=c++17 -fsanitize=address,undefined'))
++subprocess.run(cc+flags+[str(p),'-o',str(exe)],check=True)
++subprocess.run([str(exe)],check=True,timeout=10)
+diff --git a/tests/lifecycle/test-sleep-rx.py b/tests/lifecycle/test-sleep-rx.py
+new file mode 100644
+index 0000000..cee2bd0
+--- /dev/null
++++ b/tests/lifecycle/test-sleep-rx.py
+@@ -0,0 +1,61 @@
++"""Exercise the real RX dequeue body against invalid/power-lost DMA indices."""
++from pathlib import Path
++import os, shlex, subprocess
++
++root = Path(__file__).resolve().parents[2]
++s = (root/'SimpleMtkWlan/hal_mwx/MtkMwx.cpp').read_text(encoding='utf-8')
++a = s.index('void\nmwx_dma_rx_dequeue(')
++body = s[a:s.index('\n}\n',a)+3]
++pre = r'''
++#include <cstdint>
++#include <cassert>
++#include <cstdio>
++struct mbuf {int slot;unsigned len=0,total=0;mbuf*next=nullptr;};
++struct mbuf_list {int count=0;};
++struct Map {unsigned dm_mapsize=1;};
++struct mwx_queue_data {mbuf*md_mbuf;Map*md_map;};
++struct mwx_desc {uint32_t ctrl;};
++struct mwx_queue {unsigned mq_cons=0,mq_count=0,mq_regbase=0;Map*mq_map=nullptr;mwx_queue_data*mq_data=nullptr;mwx_desc*mq_desc=nullptr;};
++struct mwx_softc {void*sc_dmat=nullptr;bool sc_suspended=false;};
++const int MT_DMA_DMA_IDX=0,BUS_DMASYNC_PREREAD=1,BUS_DMASYNC_POSTREAD=2;
++const unsigned MT_DMA_CTL_DMA_DONE=1,MT_DMA_CTL_LAST_SEC0=2;
++#define MT_DNA_CTL_SD_GET_LEN0(x) 64
++#define le32toh(x) (x)
++unsigned reads=0,fixed=1;bool moving=false,replenish=false;mwx_queue_data*data=nullptr;
++uint32_t mwx_read(mwx_softc*,unsigned){++reads;return moving?reads%4:fixed;}
++void bus_dmamap_sync(void*,Map*m,unsigned,unsigned,int){assert(m);}
++void bus_dmamap_unload(void*,Map*m){assert(m);}
++void mbuf_setlen(mbuf*m,unsigned n){assert(m);m->len=n;}
++void mbuf_pkthdr_setlen(mbuf*m,unsigned n){assert(m);m->total=n;}
++unsigned mbuf_len(mbuf*m){return m->len;}unsigned mbuf_pkthdr_len(mbuf*m){return m->total;}
++void mbuf_setnext(mbuf*m,mbuf*n){m->next=n;}void m_freem(mbuf*m){assert(m);}
++void ml_enqueue(mbuf_list*l,mbuf*m){++l->count;if(replenish)data[m->slot].md_mbuf=m;}
++'''
++post = r'''
++int main(){
++ mwx_softc sc;mwx_queue q;mbuf_list list;
++ mwx_dma_rx_dequeue(&sc,&q,&list);assert(reads==0);
++ Map map;Map maps[4];mbuf buffers[4]={{0},{1},{2},{3}};
++ mwx_queue_data slots[4];mwx_desc desc[4];
++ for(int i=0;i<4;i++){slots[i]={&buffers[i],&maps[i]};desc[i].ctrl=3;}
++ data=slots;q.mq_count=4;q.mq_map=&map;q.mq_data=slots;q.mq_desc=desc;
++ sc.sc_suspended=true;mwx_dma_rx_dequeue(&sc,&q,&list);assert(reads==0);sc.sc_suspended=false;
++ q.mq_cons=4;mwx_dma_rx_dequeue(&sc,&q,&list);assert(reads==0);q.mq_cons=0;
++ fixed=0xffffffff;mwx_dma_rx_dequeue(&sc,&q,&list);assert(reads==1&&list.count==0);
++ fixed=4;mwx_dma_rx_dequeue(&sc,&q,&list);assert(list.count==0);
++ fixed=1;slots[0].md_map=nullptr;mwx_dma_rx_dequeue(&sc,&q,&list);assert(list.count==0);slots[0].md_map=&maps[0];
++ mwx_dma_rx_dequeue(&sc,&q,&list);assert(list.count==1&&q.mq_cons==1&&slots[0].md_mbuf==nullptr);
++ // A producer that always advances must still give up the gate after one ring.
++ for(int i=0;i<4;i++)slots[i].md_mbuf=&buffers[i];
++ q.mq_cons=0;reads=0;list.count=0;moving=replenish=true;
++ mwx_dma_rx_dequeue(&sc,&q,&list);assert(list.count==4&&q.mq_cons==0&&reads==5);
++ puts("PASS real RX body: missing state, suspended device, invalid consumer/producer, missing DMA map, valid dequeue and bounded continuous producer.");
++}
++'''
++out=Path(__file__).parent/'test-sleep-rx.cpp'
++out.write_text(pre+body+post,encoding='utf-8')
++exe=out.with_suffix('.exe' if os.name=='nt' else '')
++cc=shlex.split(os.environ.get('CXX','clang++'))
++flags=shlex.split(os.environ.get('TEST_CXXFLAGS','-std=c++17 -fsanitize=address,undefined'))
++subprocess.run(cc+flags+[str(out),'-o',str(exe)],check=True)
++subprocess.run([str(exe)],check=True,timeout=10)
+diff --git a/tests/lifecycle/test-wcl-wake-sp5.py b/tests/lifecycle/test-wcl-wake-sp5.py
+new file mode 100644
+index 0000000..fd7d9e8
+--- /dev/null
++++ b/tests/lifecycle/test-wcl-wake-sp5.py
+@@ -0,0 +1,80 @@
++"""Extract actual WCL sleep/ready, deferral and completion code; test native handoff."""
++from pathlib import Path
++import os, shlex, subprocess
++
++r=Path(__file__).resolve().parents[2]
++s=(r/'AirportMtkWlan/WCL/WCL.cpp').read_text(encoding='utf-8')
++def section(a,b):
++    start=s.index(a);return s[start:s.index(b,start)]
++pause=section('void AirportItlwmSkywalkInterface::pauseWCLForSleep()', '\nIOReturn AirportItlwmSkywalkInterface::stopWCLGated')
++scan=section('void AirportItlwmSkywalkInterface::finishWCLScan(', '\nvoid AirportItlwmSkywalkInterface::completeWCLScan')
++resume=section('void AirportItlwmSkywalkInterface::resumeWCLJoin()', '\nvoid AirportItlwmSkywalkInterface::finishWCLJoin')
++finish=section('void AirportItlwmSkywalkInterface::finishWCLJoin(', '\nvoid AirportItlwmSkywalkInterface::wclJoinTimeout')
++start=section('IOReturn AirportItlwmSkywalkInterface::startWCLJoin(', '    if (ic->ic_state == IEEE80211_S_RUN')
++life=section('        case IEEE80211_EVT_DRIVER_RESET_BEGIN: {','        case IEEE80211_EVT_BEACON:')
++pre=r'''
++#include <cassert>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <vector>
++#include "../../AirportMtkWlan/WCL/WCL.hpp"
++using IOReturn=int;using UInt64=uint64_t;using UInt32=uint32_t;
++constexpr int kIOReturnSuccess=0,kIOReturnAborted=1,kIOReturnOffline=2,kIOReturnUnsupported=3,kIOReturnBusy=4,kIOReturnNotReady=5;
++constexpr int IFF_UP=1,IFF_RUNNING=2;
++constexpr int IEEE80211_EVT_DRIVER_RESET_BEGIN=10,IEEE80211_EVT_DRIVER_STOPPED=11,IEEE80211_EVT_DRIVER_READY=12;
++#define XYLog(...) ((void)0)
++#define bzero(p,n) memset(p,0,n)
++void explicit_bzero(void*p,size_t n){memset(p,0,n);}
++struct Timer{int cancels=0,arms=0;void cancelTimeout(){++cancels;}void setTimeoutMS(int t){assert(t==30000);++arms;}};
++struct ieee80211com{struct{int if_flags=IFF_UP|IFF_RUNNING;}ic_if;bool ic_wcl_mac_reconfig=false,ic_wcl_scan_requested=false,ic_wcl_scan_active=false,ic_wcl_join_requested=false,ic_wcl_enterprise=false;uint8_t ic_psk[32]={};int ic_state=1;};
++struct Hal{ieee80211com ic;ieee80211com*get80211Controller(){return &ic;}};
++std::vector<int>events;int dispatched=0;
++struct Instance{bool systemSleeping=false;void postMessage(void*,AirportWCL::Message msg,const void*p,size_t,bool){
++ events.push_back(msg);if(msg==AirportWCL::LinkStatus)assert(((AirportWCL::LinkStatusEvent*)p)->inSleep==1);
++}};
++class AirportItlwmSkywalkInterface{
++public:
++ Instance object;Hal hardware;Timer t1,t2;Instance*instance=&object;Hal*fHalService=&hardware;Timer*joinTimer=&t1;Timer*scanSource=&t2;
++ bool scanPending=false,scanCompleted=false,scanSkipCompletion=false,wclDriverReady=false,wclSleepPending=false,joinPending=false,joinDeferred=false,wclStopping=false,portAuthorized=false,assocNotified=false,firstBeaconNotified=false,wclLinkIndicated=false,wclBssValid=false;
++ uint8_t joinBSSID[6]={},wclBssInfo[64]={},wclBeaconInfo[64]={};
++ uint64_t lastWclScanMs=10;unsigned wclAssociatedBeacons=1,wclLqmBeacons=1,wclLqmReportedBeacons=1;
++ AirportWCL::JoinRequest deferredJoin={},dispatchedJoin={};
++ void pauseWCLForSleep();void finishWCLScan(IOReturn);void resumeWCLJoin();void finishWCLJoin(uint16_t,uint16_t,IOReturn);IOReturn startWCLJoin(AirportWCL::JoinRequest&);
++ void life(int);void clearWCLPMKSA(){}void updateWCLLinkQuality(bool){}void setProperty(const char*,UInt64,int){}
++};
++'''
++start+='''    dispatchedJoin = join;
++    explicit_bzero(&join, sizeof(join));
++    joinPending = true;
++    ++dispatched;
++    events.push_back(999);
++    return kIOReturnSuccess;
++}
++'''
++life='void AirportItlwmSkywalkInterface::life(int code) { auto ic = fHalService->get80211Controller(); switch(code) {\\n'.replace('\\n','\n')+life+'default: break;}}\\n'.replace('\\n','\n')
++post=r'''
++AirportWCL::JoinRequest request(bool personal=false){AirportWCL::JoinRequest j={};j.lowerAuth=1;j.ssidLength=4;memcpy(j.ssid,"test",4);j.bssid[0]=2;j.bssid[5]=7;if(personal){j.upperAuth=8;j.keyCipher=6;j.keyLength=32;memset(j.key,0xa5,32);}return j;}
++bool zero(const void*p,size_t n){auto b=(const uint8_t*)p;for(size_t i=0;i<n;++i)if(b[i])return false;return true;}
++int count(int e){int n=0;for(int v:events)n+=v==e;return n;}
++int main(){
++ {events.clear();dispatched=0;AirportItlwmSkywalkInterface f;f.hardware.ic.ic_if.if_flags=IFF_UP;auto j=request();assert(f.startWCLJoin(j)==0&&f.joinDeferred&&f.joinPending&&dispatched==0&&zero(&j,sizeof(j)));
++ f.life(IEEE80211_EVT_DRIVER_READY);assert(f.joinDeferred&&dispatched==0);f.hardware.ic.ic_if.if_flags|=IFF_RUNNING;f.life(IEEE80211_EVT_DRIVER_READY);assert(dispatched==1&&!f.joinDeferred&&f.joinPending&&zero(&f.deferredJoin,sizeof(f.deferredJoin)));
++ f.life(IEEE80211_EVT_DRIVER_READY);assert(dispatched==1);}
++ {events.clear();dispatched=0;AirportItlwmSkywalkInterface f;auto j=request(true);assert(f.startWCLJoin(j)==0);f.scanPending=true;f.wclLinkIndicated=true;f.hardware.ic.ic_wcl_mac_reconfig=true;f.pauseWCLForSleep();assert(!f.joinPending&&!f.joinDeferred&&!f.scanPending&&!f.wclDriverReady&&f.wclSleepPending&&!f.hardware.ic.ic_wcl_mac_reconfig);assert(zero(&f.deferredJoin,sizeof(f.deferredJoin))&&f.lastWclScanMs==0&&dispatched==0);
++ assert(count(AirportWCL::ScanDone)==1&&count(AirportWCL::ConnectComplete)==1&&count(AirportWCL::LinkStatus)==1);f.pauseWCLForSleep();assert(count(AirportWCL::ScanDone)==1&&count(AirportWCL::ConnectComplete)==1&&count(AirportWCL::LinkStatus)==1);}
++ {events.clear();dispatched=0;AirportItlwmSkywalkInterface f;f.hardware.ic.ic_wcl_mac_reconfig=true;auto j=request(true);assert(f.startWCLJoin(j)==0);f.life(IEEE80211_EVT_DRIVER_STOPPED);assert(f.joinDeferred&&f.deferredJoin.key[0]==0xa5&&count(AirportWCL::ConnectComplete)==0);f.life(IEEE80211_EVT_DRIVER_READY);assert(dispatched==1&&!f.joinDeferred&&!f.hardware.ic.ic_wcl_mac_reconfig&&f.dispatchedJoin.key[0]==0xa5);}
++ {events.clear();dispatched=0;AirportItlwmSkywalkInterface f;f.wclDriverReady=true;f.scanPending=true;auto j=request();assert(f.startWCLJoin(j)==0&&f.joinDeferred&&dispatched==0);f.finishWCLScan(0);assert(events.size()==2&&events[0]==AirportWCL::ScanDone&&events[1]==999&&dispatched==1);f.finishWCLScan(0);assert(dispatched==1);}
++ {events.clear();dispatched=0;AirportItlwmSkywalkInterface f;auto j=request(true);assert(f.startWCLJoin(j)==0);f.life(IEEE80211_EVT_DRIVER_STOPPED);assert(!f.joinPending&&!f.joinDeferred&&zero(&f.deferredJoin,sizeof(f.deferredJoin))&&count(AirportWCL::ConnectComplete)==1);f.life(IEEE80211_EVT_DRIVER_READY);assert(dispatched==0);}
++ {events.clear();dispatched=0;AirportItlwmSkywalkInterface f;auto first=request(true);assert(f.startWCLJoin(first)==0);auto duplicate=request();assert(f.startWCLJoin(duplicate)==kIOReturnBusy&&f.deferredJoin.key[0]==0xa5&&zero(&duplicate,sizeof(duplicate)));}
++ {events.clear();dispatched=0;AirportItlwmSkywalkInterface f;auto j=request();j.lowerAuth=99;assert(f.startWCLJoin(j)==kIOReturnUnsupported&&!f.joinDeferred&&zero(&j,sizeof(j)));}
++ {events.clear();dispatched=0;AirportItlwmSkywalkInterface f;auto j=request();assert(f.startWCLJoin(j)==0);f.wclDriverReady=true;f.instance->systemSleeping=true;f.resumeWCLJoin();assert(dispatched==0&&f.joinDeferred);f.instance->systemSleeping=false;f.wclStopping=true;f.resumeWCLJoin();assert(dispatched==0);}
++ {events.clear();dispatched=0;AirportItlwmSkywalkInterface f;f.pauseWCLForSleep();f.wclDriverReady=true;f.resumeWCLJoin();assert(dispatched==0&&zero(&f.deferredJoin,sizeof(f.deferredJoin)));} // No cached old-network auto-connect.
++ puts("PASS actual WCL sleep/ready and deferral: complete pending requests, invalidate stale scan/MAC state, preserve MAC-restart request, wait for running/scan completion, dispatch once, reject duplicates and wipe keys. No connection without a native request.");
++}
++'''
++p=Path(__file__).with_suffix('.cpp');p.write_text(pre+pause+scan+resume+finish+start+life+post,encoding='utf-8')
++exe=p.with_suffix('.exe' if os.name=='nt' else '')
++cc=shlex.split(os.environ.get('CXX','clang++'));flags=shlex.split(os.environ.get('TEST_CXXFLAGS','-std=c++17 -fsanitize=address,undefined'))
++subprocess.run(cc+flags+[str(p),'-o',str(exe)],check=True)
++subprocess.run([str(exe)],check=True,timeout=10)
+diff --git a/tools/build-xcode-kext.py b/tools/build-xcode-kext.py
+index 69570dd..5978199 100644
+--- a/tools/build-xcode-kext.py
++++ b/tools/build-xcode-kext.py
+@@ -1,4 +1,5 @@
+ #!/usr/bin/env python3
++# Modified 2026-10-24: SleepProbe5 active-toolchain and bounded-build support.
+ """Build one kext target of an Xcode project with only the Command Line Tools.
+ 
+ Reads the target's Sources phase, preprocessor definitions, prefix header and
+@@ -9,7 +10,7 @@ kext bundle against MacKernelSDK.
+   build-xcode-kext.py <project dir> <target> <Debug|Release> <out dir>
+                       [--sdk <MacKernelSDK dir>] [--exclude-dir <name>]...
+ """
+-import argparse, json, os, plistlib, re, subprocess, sys
++import argparse, json, os, plistlib, re, subprocess, sys, glob
+ from concurrent.futures import ThreadPoolExecutor
+ 
+ ap = argparse.ArgumentParser()
+@@ -21,6 +22,7 @@ ap.add_argument("--sdk")
+ ap.add_argument("--exclude-dir", action="append", default=["MacKernelSDK", ".git", "build"])
+ ap.add_argument("--define", action="append", default=[])
+ args = ap.parse_args()
++compiler = subprocess.check_output(["xcrun", "--find", "clang"], text=True).strip()
+ 
+ root = os.path.abspath(args.project)
+ manifest = None
+@@ -181,13 +183,13 @@ for d in sorted(hdirs):
+ 
+ def compile_one(src):
+     o = os.path.join(objd, os.path.relpath(src, root).replace("/", "_") + ".o")
+-    r = subprocess.run(["clang"] + flags + ["-c", src, "-o", o], capture_output=True, text=True)
++    r = subprocess.run([compiler] + flags + ["-c", src, "-o", o], capture_output=True, text=True)
+     return src, o, r.returncode, r.stderr
+ 
+ 
+ errors = 0
+ objs = []
+-with ThreadPoolExecutor(os.cpu_count()) as ex:
++with ThreadPoolExecutor(max(1, int(os.environ.get("JOBS", "4")))) as ex:
+     for src, o, rc, err in ex.map(compile_one, sources):
+         if rc:
+             errors += 1
+@@ -206,17 +208,25 @@ __private_extern__ kmod_start_func_t *_realmain = 0;
+ __private_extern__ kmod_stop_func_t *_antimain = 0;
+ __private_extern__ int _kext_apple_cc = __APPLE_CC__ ;
+ ''' % (module, version))
+-subprocess.run(["clang", "-x", "c", "-arch", "x86_64", "-mkernel", "-nostdinc", "-DKERNEL", "-I" + sdkh,
++subprocess.run([compiler, "-x", "c", "-arch", "x86_64", "-mkernel", "-nostdinc", "-DKERNEL", "-I" + sdkh,
+                 "-c", info_c, "-o", info_c + ".o"], check=True)
+ 
+-clt = "/Library/Developer/CommandLineTools"
+-cc_kext = sorted(subprocess.run(["sh", "-c", "ls %s/usr/lib/clang/*/lib/darwin/libclang_rt.cc_kext.a" % clt], capture_output=True, text=True).stdout.split())[-1]
+-kmodcxx = sorted(subprocess.run(["sh", "-c", "ls %s/SDKs/MacOSX15*.sdk/usr/lib/libkmodc++.a" % clt], capture_output=True, text=True).stdout.split())[-1]
++# Resolve the active CLT/Xcode toolchain instead of assuming a macOS 15 SDK.
++resource_dir = subprocess.check_output(["xcrun", "clang", "--print-resource-dir"], text=True).strip()
++system_sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
++cc_candidates = glob.glob(os.path.join(resource_dir, "lib", "darwin", "libclang_rt.cc_kext.a"))
++kmod_candidates = glob.glob(os.path.join(system_sdk, "usr", "lib", "libkmodc++.a"))
++if not cc_candidates or not kmod_candidates:
++    sys.exit("Missing kernel C++ support libraries in active Xcode/Command Line Tools. "
++             "Run xcode-select --install or select a full Xcode toolchain. "
++             "resource_dir=" + resource_dir + " SDK=" + system_sdk)
++cc_kext, kmodcxx = cc_candidates[0], kmod_candidates[0]
++
+ kext = os.path.join(out, product + ".kext")
+ subprocess.run(["rm", "-rf", kext], check=True)
+ os.makedirs(os.path.join(kext, "Contents", "MacOS"))
+ binary = os.path.join(kext, "Contents", "MacOS", product)
+-r = subprocess.run(["clang", "-arch", "x86_64", "-mmacosx-version-min=" + deploy, "-nostdlib", "-Xlinker", "-kext",
++r = subprocess.run([compiler, "-arch", "x86_64", "-mmacosx-version-min=" + deploy, "-nostdlib", "-Xlinker", "-kext",
+                     "-Xlinker", "-export_dynamic"] + objs + [info_c + ".o", os.path.join(sdk, "Library/x86_64/libkmod.a"),
+                     kmodcxx, cc_kext, "-o", binary], capture_output=True, text=True)
+ if r.returncode:
+diff --git a/tools/extract-probe-log.py b/tools/extract-probe-log.py
+new file mode 100644
+index 0000000..8c9dee6
+--- /dev/null
++++ b/tools/extract-probe-log.py
+@@ -0,0 +1,18 @@
++#!/usr/bin/env python3
++"""Decode ioreg's XML, including driver logs published on the parent PCI node."""
++import plistlib, sys
++
++def walk(obj):
++    if isinstance(obj, dict):
++        if 'SimpleMtkWlanLog' in obj:
++            print('=== SimpleMtkWlanLog ===')
++            print(obj['SimpleMtkWlanLog'])
++        props={k:v for k,v in obj.items() if k.startswith('SP5')}
++        if props:
++            print('=== SP5 properties ===')
++            for k,v in props.items():print(k,repr(v))
++        for v in obj.values():walk(v)
++    elif isinstance(obj, list):
++        for v in obj:walk(v)
++
++with open(sys.argv[1],'rb') as f:walk(plistlib.load(f))
+diff --git "a/\344\270\200\351\224\256\346\236\204\345\273\272.command" "b/\344\270\200\351\224\256\346\236\204\345\273\272.command"
+new file mode 100644
+index 0000000..d1ad3af
+--- /dev/null
++++ "b/\344\270\200\351\224\256\346\236\204\345\273\272.command"
+@@ -0,0 +1,44 @@
++#!/bin/bash
++set -euo pipefail
++cd "$(dirname "$0")"
++mkdir -p diagnostics
++exec > >(tee "diagnostics/build-$(date +%Y%m%d-%H%M%S).log") 2>&1
++if [ "$(uname -s)" != Darwin ]; then
++    echo '请在 macOS 中运行本脚本。'
++    exit 1
++fi
++if ! xcode-select -p >/dev/null 2>&1; then
++    echo '缺少 Apple Command Line Tools，请先运行：xcode-select --install'
++    exit 1
++fi
++if ! command -v python3 >/dev/null; then
++    echo '缺少 Python 3。安装 Apple Command Line Tools 后重试。'
++    exit 1
++fi
++export JOBS=${JOBS:-4}
++export CONFIG=Release
++echo '开始构建 SleepProbe5 / 0.1.5。不会修改或挂载 EFI。'
++bash build.sh native
++KEXT=build/Release/AirportMtkWlan.kext
++codesign --force --sign - "$KEXT"
++codesign --verify --verbose=2 "$KEXT"
++plutil -lint "$KEXT/Contents/Info.plist"
++file "$KEXT/Contents/MacOS/AirportMtkWlan"
++otool -hv "$KEXT/Contents/MacOS/AirportMtkWlan"
++otool -hv "$KEXT/Contents/MacOS/AirportMtkWlan" | grep -q KEXT_BUNDLE || {
++    echo '输出不是 MH_KEXT_BUNDLE，停止。'; exit 1;
++}
++{
++    date '+%F %T %z'
++    echo 'SleepProbe5-0.1.5 / CFBundleVersion 0.1.5'
++    echo 'Source: lincyppq/AirportMtkWlan-RZ616 @ 4a66c7e5b3a65bd7315ac26e401ad718b0c29735 plus SleepProbe5.patch'
++    dwarfdump --uuid "$KEXT/Contents/MacOS/AirportMtkWlan"
++    shasum -a 256 "$KEXT/Contents/MacOS/AirportMtkWlan"
++} | tee BUILD-INFO.txt
++nm -n "$KEXT/Contents/MacOS/AirportMtkWlan" > diagnostics/AirportMtkWlan-symbols.txt
++dsymutil "$KEXT/Contents/MacOS/AirportMtkWlan" -o build/Release/AirportMtkWlan.dSYM || true
++ditto -c -k --sequesterRsrc --keepParent "$KEXT" build/Release/AirportMtkWlan-SleepProbe5.zip
++echo
++echo "构建和签名成功：$PWD/$KEXT"
++echo '先在可独立启动的 U 盘 EFI 测试，保留原有 v13 启动入口。'
++echo '安装脚本只接受你明确传入的 /Volumes/.../EFI 路径；不会自动重启。'
+diff --git "a/\345\205\210\347\234\213\350\277\231\351\207\214.md" "b/\345\205\210\347\234\213\350\277\231\351\207\214.md"
+new file mode 100644
+index 0000000..1141222
+--- /dev/null
++++ "b/\345\205\210\347\234\213\350\277\231\351\207\214.md"
+@@ -0,0 +1,76 @@
++# RZ616 SleepProbe5（0.1.5）
++
++本轮修正“唤醒后能手动联网，但不会自动加入睡前网络”。保留 SP4 已通过实机验证的硬件冷恢复流程，主要调整 WCL 与系统 Wi-Fi 管理层的请求交接。包内为源码构建包，没有可直接安装的成品 kext。
++
++## 从本次日志能确认的结论
++
++SP4 两次恢复都记录了 cold reload complete、rings and firmware verified、resumeHardware=0 和 pm:resumed，说明之前醒后硬件离线的失败分支已在本次测试中恢复成功。之后开始扫描，READY 回调中的 deferred=0；约十多秒后才出现新的 WCL 连接请求。用户确认该校园网“自动加入”已开启，并在发现没网后手动连接。
++
++仅靠这份驱动记录不能证明每条连接请求是用户触发还是系统触发，也不能认定自动加入失败只有一个原因。源码存在两处需要修正的交接：睡前直接清除 pending 标记，可能使已接受请求没有结束通知；连接请求暂存只覆盖私有 MAC 修改，没有覆盖普通驱动重启和扫描占用。
++
++## SP5 处理
++
++- 睡前结束已接受的扫描、连接请求，然后清除旧扫描缓存、链路/Beacon 状态及私有 MAC 重配置阶段；使用 sleep 标志通知链路下降。
++- 跟踪 WCL 的真实 READY 状态。系统提交的连接请求若早于驱动 READY，或需要等扫描完成，暂存一次并在就绪后执行。
++- 私有 MAC 重启的 STOPPED 不再误清除已暂存的系统连接请求；真正的停止、睡眠、取消和超时仍会结束并清除请求。
++- 自动加入由 macOS 的网络设置决定。驱动不建立旧网络重连计划，只处理系统已提交的请求；临时请求中的密钥在完成、取消或超时后清除。
++- 增加系统 Wi-Fi 服务的实时日志，便于对照自动加入、手动加入及校园网页认证。
++
++硬件恢复策略与 SP4 相同；自动唤醒的 XHC2 子设备来源仍需继续观察，本轮不改变 USB 映射或电源设置。
++
++## 构建、安装
++
++完整解压到 macOS 桌面，保留可用的 SP4 及原 v13，运行：
++
++~~~bash
++cd ~/Desktop/AirportMtkWlan-SleepProbe5
++bash 一键构建.command
++~~~
++
++需要已安装的 Apple Command Line Tools 和 Python 3。固定版本 MacKernelSDK 已包含。成功后输出 build/Release/AirportMtkWlan.kext（0.1.5）；BUILD-INFO.txt 记录 UUID 和校验值。
++
++在能独立启动、可回退的测试 EFI 安装，示例：
++
++~~~bash
++sudo bash 安装到测试EFI.sh /Volumes/TESTEFI/EFI
++~~~
++
++将示例路径换为实际测试 EFI 路径。脚本备份目标的原配置和驱动，不自动选择磁盘、不重启。
++
++启动后确认版本：
++
++~~~bash
++sudo kmutil showloaded --list-only | grep AirportMtkWlan
++~~~
++
++应显示 0.1.5。先确认冷启动联网正常，系统设置中该校园网的“自动加入”保持开启。
++
++## 验证自动加入
++
++1. 连接并完成校园网认证，保持蓝牙设置与上轮测试一致。先保存工作。
++2. 在源码目录运行：
++
++~~~bash
++sudo bash 抓日志.sh watch
++~~~
++
++3. 显示“正在记录”后，手动睡眠一次，按此前方法唤醒。
++4. **唤醒后先等待 60 秒，不点网络名称、不切 Wi-Fi 开关、不手动连接。** 记录是否自动显示已连接、是否有 IP、是否能访问网页。校园网网页登录状态可能过期，Wi-Fi 已连接但网页不能用与“没有自动加入”是不同结果。
++5. 若 60 秒后仍未自动连接，再手动连接一次，并记下大致时间。
++6. 按 Ctrl-C，然后运行：
++
++~~~bash
++sudo bash 抓日志.sh collect
++~~~
++
++等终端显示“请发回这个文件”，发送桌面 RZ616-SP5-SleepLogs 内 RZ616-SP5-Sleep-日期时间.tar.gz。源码目录的“最近一次日志结果.txt”会记录真实结果路径。请反馈：自动加入是否成功、等待多久、是否只是需要重新校园网页认证，以及是否仍会自动唤醒。
++
++若无法正常启动，切回 SP4 后用同一脚本收集。若亮屏但网络异常，先抓日志再切换开关或重启。
++
++## 已验证范围
++
++57 个 C/C++ 源文件交叉编译为 x86_64 Mach-O 对象。实际 WCL 睡眠、READY/STOPPED、完成和连接暂存函数的主机回归覆盖：睡前完成请求、过期 MAC/扫描状态清理、等 READY/扫描结束、执行一次、重复请求拒绝、停止取消、临时密钥清除，以及没有系统请求时不发起连接。SP4 硬件恢复、认证/关联、MCU 等待和 TX/RX 边界回归通过。Windows 主机测试使用模拟硬件，不能验证 macOS 自动加入策略；最终链接、签名、启动和实机自动加入仍需验证。详见 VALIDATION.md。
++
++源码仍固定在公开提交 4a66c7e5b3a65bd7315ac26e401ad718b0c29735，加 SleepProbe5.patch 累积补丁。SDK 固定提交 3f750085caa17ec3a7880f11c11bf4f48cd6a164。cross-objects.zip 仅为编译检查产物，不可放入 EFI。
++
++日志脚本不修改 EFI、pmset 或 NVRAM，不自动睡眠。它记录设备/网络标识和系统连接事件，不读取钥匙串或网页表单；各命令输出有时间和大小上限。
+diff --git "a/\345\256\211\350\243\205\345\210\260\346\265\213\350\257\225EFI.sh" "b/\345\256\211\350\243\205\345\210\260\346\265\213\350\257\225EFI.sh"
+new file mode 100644
+index 0000000..f503a87
+--- /dev/null
++++ "b/\345\256\211\350\243\205\345\210\260\346\265\213\350\257\225EFI.sh"
+@@ -0,0 +1,68 @@
++#!/bin/bash
++# Explicit destination only; never auto-mount or select a disk.
++set -euo pipefail
++cd "$(dirname "$0")"
++if [ "${1:-}" = restore ]; then
++    [ "$#" -eq 3 ] || { echo '用法：sudo bash 安装到测试EFI.sh restore /Volumes/测试盘/EFI 备份目录'; exit 2; }
++    ACTION=restore; TARGET=$2; BACKUP=$3
++else
++    [ "$#" -eq 1 ] || { echo '用法：sudo bash 安装到测试EFI.sh /Volumes/测试盘/EFI'; exit 2; }
++    ACTION=install; TARGET=$1
++fi
++[ "$(uname -s)" = Darwin ] || { echo '仅限 macOS。'; exit 1; }
++[ "$EUID" -eq 0 ] || { echo '请用 sudo bash 运行。'; exit 1; }
++case "$TARGET" in /Volumes/*/EFI) ;; *) echo '目标必须是 /Volumes/.../EFI，请明确选择可回退的测试 EFI。'; exit 1;; esac
++TARGET=$(cd "$TARGET" && pwd -P)
++case "$TARGET" in /Volumes/*/EFI) ;; *) echo '解析后的目标不符合测试 EFI 路径要求。'; exit 1;; esac
++OC="$TARGET/OC"
++[ -f "$OC/config.plist" ] && [ -f "$OC/OpenCore.efi" ] || { echo '目标缺少 OpenCore 或 config.plist。'; exit 1; }
++DEST="$OC/Kexts/AirportMtkWlan.kext"
++if [ "$ACTION" = restore ]; then
++    [ -f "$BACKUP/config.plist" ] && [ -d "$BACKUP/AirportMtkWlan.kext" ] || { echo '备份不完整，停止。'; exit 1; }
++    [ "$(cat "$BACKUP/target.txt")" = "$TARGET" ] || { echo '备份与目标 EFI 不一致，停止。'; exit 1; }
++    # Preserve the failed test build as well; never delete the old kext.
++    [ ! -e "$DEST" ] || mv "$DEST" "$BACKUP/failed-test-$(date +%Y%m%d-%H%M%S).kext"
++    ditto "$BACKUP/AirportMtkWlan.kext" "$DEST"
++    /bin/cp "$BACKUP/config.plist" "$OC/config.plist"
++    echo '已恢复原驱动和原配置。请自行选择时间重启。'
++    exit 0
++fi
++NEW=build/Release/AirportMtkWlan.kext
++[ -d "$NEW" ] || { echo '请先运行：bash 一键构建.command'; exit 1; }
++NEW_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$NEW/Contents/Info.plist")
++[ "$NEW_VERSION" = 0.1.5 ] || { echo '输出版本不是 SP5 / 0.1.5，请重新构建。'; exit 1; }
++codesign --verify --verbose=2 "$NEW"
++[ -d "$DEST" ] || { echo '目标缺少原版 AirportMtkWlan.kext，无法建立目标原驱动回退备份，停止。'; exit 1; }
++BACKUP="$PWD/diagnostics/EFI-backup-$(date +%Y%m%d-%H%M%S)-$$"
++mkdir -p "$BACKUP"
++ditto "$DEST" "$BACKUP/AirportMtkWlan.kext"
++/bin/cp "$OC/config.plist" "$BACKUP/config.plist"
++printf '%s\n' "$TARGET" >"$BACKUP/target.txt"
++python3 - "$OC/config.plist" "$BACKUP/new-config.plist" <<'PY'
++import plistlib,sys
++with open(sys.argv[1],'rb') as f:p=plistlib.load(f)
++items=p['Kernel']['Add']
++matches=[k for k in items if k.get('BundlePath')=='AirportMtkWlan.kext']
++if len(matches)!=1:raise SystemExit('AirportMtkWlan 条目缺失或重复，停止。')
++matches[0]['Enabled']=True
++for k in items:
++    if k.get('BundlePath') in ('SimpleMtkWlan.kext','AirportItlwm.kext'):
++        k['Enabled']=False
++for a in p.get('ACPI',{}).get('Add',[]):
++    if a.get('Enabled') and a.get('Path')=='SSDT-Disable_Network_GPP3.aml':
++        raise SystemExit('该 EFI 已启用网卡屏蔽补丁，停止。')
++with open(sys.argv[2],'wb') as f:plistlib.dump(p,f,sort_keys=False)
++PY
++plutil -lint "$BACKUP/new-config.plist"
++ditto "$NEW" "$BACKUP/new-driver.kext"
++mv "$DEST" "$BACKUP/moved-original.kext"
++if ! ditto "$NEW" "$DEST" || ! /bin/cp "$BACKUP/new-config.plist" "$OC/config.plist"; then
++    [ ! -e "$DEST" ] || mv "$DEST" "$BACKUP/incomplete-install.kext"
++    ditto "$BACKUP/AirportMtkWlan.kext" "$DEST"
++    /bin/cp "$BACKUP/config.plist" "$OC/config.plist"
++    echo '安装失败，已尝试恢复原配置和驱动。'; exit 1
++fi
++echo "测试驱动已安装到：$TARGET"
++echo "回退备份：$BACKUP"
++echo "回退命令：sudo bash 安装到测试EFI.sh restore \"$TARGET\" \"$BACKUP\""
++echo '没有重启、没有重置 NVRAM、没有安装到系统扩展目录。'
+diff --git "a/\346\211\223\345\214\205\347\235\241\347\234\240\346\227\245\345\277\227.command" "b/\346\211\223\345\214\205\347\235\241\347\234\240\346\227\245\345\277\227.command"
+new file mode 100644
+index 0000000..b7e788a
+--- /dev/null
++++ "b/\346\211\223\345\214\205\347\235\241\347\234\240\346\227\245\345\277\227.command"
+@@ -0,0 +1,4 @@
++#!/bin/bash
++set -euo pipefail
++cd "$(dirname "$0")"
++exec sudo /bin/bash ./抓日志.sh collect
+diff --git "a/\346\212\223\346\227\245\345\277\227.sh" "b/\346\212\223\346\227\245\345\277\227.sh"
+new file mode 100644
+index 0000000..42dc3c6
+--- /dev/null
++++ "b/\346\212\223\346\227\245\345\277\227.sh"
+@@ -0,0 +1,166 @@
++#!/bin/bash
++# SleepProbe5 diagnostics. Does not alter EFI, pmset, NVRAM, or reboot/sleep.
++set -u
++export LC_ALL=en_US.UTF-8
++MODE=${1:-collect}
++USER_HOME="$HOME"
++if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && [ -x /usr/bin/dscl ]; then
++    RESOLVED_HOME=$(/usr/bin/dscl . -read "/Users/$SUDO_USER" NFSHomeDirectory 2>/dev/null | /usr/bin/sed 's/^NFSHomeDirectory: //')
++    [ -z "$RESOLVED_HOME" ] || USER_HOME="$RESOLVED_HOME"
++fi
++BASE=${SP5_SLEEP_LOG_ROOT:-"$USER_HOME/Desktop/RZ616-SP5-SleepLogs"}
++mkdir -p "$BASE" || exit 1
++STAMP=$(date +%Y%m%d-%H%M%S)
++ROOT=$(cd "$(dirname "$0")" && pwd)
++PRED='process == "kernel" AND (eventMessage CONTAINS[c] "SP5" OR eventMessage CONTAINS[c] "SimpleMtk" OR eventMessage CONTAINS[c] "AirportMtk" OR eventMessage CONTAINS[c] "itlwm" OR eventMessage CONTAINS[c] "mwx" OR eventMessage CONTAINS[c] "sleep" OR eventMessage CONTAINS[c] "wake" OR eventMessage CONTAINS[c] "timeout")'
++# Capture native auto-join intent live; historical log queries can be noisy.
++WIFI_PRED='(process == "airportd" OR process == "wifid" OR process == "WiFiAgent") AND (eventMessage CONTAINS[c] "join" OR eventMessage CONTAINS[c] "assoc" OR eventMessage CONTAINS[c] "sleep" OR eventMessage CONTAINS[c] "wake" OR eventMessage CONTAINS[c] "disconnect" OR eventMessage CONTAINS[c] "captive")'
++
++limited() (
++    local seconds=$1
++    shift
++    # Alarm survives exec. Avoid an ioreg request blocking this script forever.
++    # Cap each command's file output; allow more for the complete PCI XML.
++    ulimit -f "${SP5_CAPTURE_BLOCKS:-16384}" 2>/dev/null || true
++    exec /usr/bin/perl -e 'alarm shift; exec @ARGV; die "exec: $!";' "$seconds" "$@"
++)
++capture() {
++    local name=$1 seconds=$2
++    printf "正在收集：%s\n" "$name"
++    shift 2
++    local blocks=16384
++    case "$name" in pci-registry-*) blocks=131072;; esac
++    SP5_CAPTURE_BLOCKS=$blocks limited "$seconds" "$@" >"$SESSION/$name.txt" 2>&1
++    local rc=$?
++    printf '%s exit=%s %s\n' "$(date '+%F %T %z')" "$rc" "$name" >>"$SESSION/capture-status.txt"
++    return 0
++}
++new_session() {
++    SESSION="$BASE/session-$STAMP-$$"
++    mkdir -p "$SESSION"
++    printf '%s\n' "$SESSION" >"$BASE/CURRENT_SESSION.txt"
++}
++snapshot() {
++    {
++        date '+%F %T %z'
++        /usr/bin/sw_vers
++        /usr/bin/uname -a
++        /usr/sbin/sysctl hw.model hw.ncpu machdep.cpu.brand_string
++        /usr/bin/uptime
++        /bin/date -u
++        /usr/sbin/sysctl kern.boottime
++    } >"$SESSION/system-$STAMP.txt" 2>&1
++    capture "loaded-kexts-$STAMP" 15 /usr/bin/kmutil showloaded --list-only
++    capture "kextstat-$STAMP" 10 /usr/sbin/kextstat -l
++    capture "pmset-settings-$STAMP" 5 /usr/bin/pmset -g custom
++    capture "pmset-assertions-$STAMP" 5 /usr/bin/pmset -g assertions
++    capture "pmset-scheduled-$STAMP" 5 /usr/bin/pmset -g sched
++    capture "interfaces-$STAMP" 5 /sbin/ifconfig -a
++    capture "controller-$STAMP" 8 /usr/sbin/ioreg -l -w0 -r -c AirportItlwm
++    capture "wrapper-$STAMP" 8 /usr/sbin/ioreg -l -w0 -r -c IOPCIEDeviceWrapper
++    capture "pci-registry-$STAMP" 10 /usr/sbin/ioreg -a -l -r -c IOPCIDevice
++    if command -v python3 >/dev/null && [ -f "$ROOT/tools/extract-probe-log.py" ]; then
++        limited 8 python3 -I "$ROOT/tools/extract-probe-log.py" "$SESSION/pci-registry-$STAMP.txt" \
++            >"$SESSION/driver-buffer-$STAMP.txt" 2>&1 || true
++    fi
++    capture "dmesg-$STAMP" 8 /sbin/dmesg
++    capture "power-root-$STAMP" 8 /usr/sbin/ioreg -l -w0 -r -c IOPMrootDomain
++    capture "usb-tree-$STAMP" 8 /usr/sbin/ioreg -a -l -p IOUSB
++    capture "xhc2-$STAMP" 8 /usr/sbin/ioreg -a -l -r -n XHC2
++}
++copy_panics() {
++    mkdir -p "$SESSION/panics"
++    local d f count=0
++    shopt -s nullglob
++    for d in /Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports/Retired; do
++        for f in "$d"/Kernel*.panic "$d"/*Sleep*Wake*.ips "$d"/*panic*.ips; do
++            # Keep the recent test window, including early boot failures.
++            if [ -n "$(find "$f" -mtime -3 -print 2>/dev/null)" ]; then
++                /bin/cp -p "$f" "$SESSION/panics/" 2>/dev/null || true
++                count=$((count+1))
++                [ "$count" -lt 40 ] || return 0
++            fi
++        done
++    done
++}
++case "$MODE" in
++    snapshot)
++        new_session
++        snapshot
++        /bin/sync
++        printf '快照已保存：%s\n' "$SESSION"
++        ;;
++    watch)
++        new_session
++        snapshot
++        limited 1800 /usr/bin/log stream --style compact --level debug --predicate "$PRED" \
++            >>"$SESSION/kernel-live.log" 2>&1 &
++        STREAM_PID=$!
++        limited 1800 /usr/bin/pmset -g assertionslog >>"$SESSION/assertions-live.log" 2>&1 &
++        ASSERT_PID=$!
++        limited 1800 /usr/bin/log stream --style compact --level debug --predicate "$WIFI_PRED" \
++            >>"$SESSION/wifi-services-live.log" 2>&1 &
++        WIFI_PID=$!
++        cleanup() {
++            kill "$STREAM_PID" "$ASSERT_PID" "$WIFI_PID" 2>/dev/null || true
++            wait "$STREAM_PID" "$ASSERT_PID" "$WIFI_PID" 2>/dev/null || true
++            /bin/sync
++        }
++        trap cleanup EXIT
++        trap 'exit 0' INT TERM
++        printf '正在记录：%s\n' "$SESSION"
++        printf 'SP5 睡眠验证：请保持 Wi-Fi 已连接，通过苹果菜单手动睡眠一次。\n'
++        printf '若黑屏卡住，强制重启后运行 collect；不要反复开关 Wi-Fi。\n'
++        printf '唤醒后先等 60 秒观察自动加入，期间不要点连接；然后按 Ctrl-C 并 collect。\n'
++        /bin/sync
++        WATCH_STARTED=$SECONDS
++        while [ "$((SECONDS - WATCH_STARTED))" -lt 1800 ]; do
++            {
++                printf '\n--- %s ---\n' "$(date '+%F %T %z')"
++                /usr/bin/uptime
++            } >>"$SESSION/heartbeat.log"
++            # WL00 is the RZ616 PCI entry observed in this machine's SP5 XML.
++            limited 3 /usr/sbin/ioreg -a -l -r -n "${SP5_PCI_NODE:-WL00}" \
++                >"$SESSION/pci-live-current.plist" 2>"$SESSION/pci-live-current.err" || true
++            {
++                printf '\n--- %s ---\n' "$(date '+%F %T %z')"
++                limited 3 python3 -I "$ROOT/tools/extract-probe-log.py" "$SESSION/pci-live-current.plist"
++            } >>"$SESSION/driver-live.log" 2>&1
++            limited 3 /usr/sbin/ioreg -l -w0 -r -c AirportItlwm \
++                | /usr/bin/grep -E '"SP5[^"]*"|IOPowerManagement' >>"$SESSION/stages-live.log" || true
++            /bin/sync
++            /bin/sleep 3
++        done
++        printf '已达到 30 分钟记录时限；请运行同一脚本 collect 打包。\n'
++        ;;
++    collect)
++        # Preserve the prior watch session; collect into a new session.
++        new_session
++        snapshot
++        capture "pmset-history-$STAMP" 20 /usr/bin/pmset -g log
++        capture "kernel-history-$STAMP" 45 /usr/bin/log show --last 1h --style compact --info --debug --predicate "$PRED"
++        capture "wifi-services-$STAMP" 30 /usr/bin/log show --last 30m --style compact --info --debug --predicate 'process == "airportd" OR process == "wifid" OR process == "WiFiAgent" OR process == "configd" OR process == "captiveagent"'
++        copy_panics
++        /bin/cp "$ROOT/BUILD-INFO.txt" "$SESSION/" 2>/dev/null || true
++        /bin/cp "$ROOT/diagnostics/AirportMtkWlan-symbols.txt" "$SESSION/" 2>/dev/null || true
++        for f in "$ROOT"/diagnostics/build-*.log; do
++            [ ! -f "$f" ] || /bin/cp "$f" "$SESSION/"
++        done
++        /bin/sync
++        BUNDLE="$BASE/RZ616-SP5-Sleep-$STAMP.tar.gz"
++        # Explicit session folders only: never archive the Desktop or EFI.
++        folders=()
++        for d in "$BASE"/session-*; do
++            [ -d "$d" ] && folders+=("${d##*/}")
++        done
++        /usr/bin/tar -czf "$BUNDLE" -C "$BASE" "${folders[@]}" || exit 1
++        printf '%s\n' "$BUNDLE" >"$ROOT/最近一次日志结果.txt"
++        printf '\n请发回这个文件：\n%s\n' "$BUNDLE"
++        printf '请发送上面的 .tar.gz 结果文件，不是当前驱动或脚本文件夹。\n'
++        printf '日志可能含网络名称、MAC/IP 地址；脚本不读取 Wi-Fi 密码。\n'
++        ;;
++    *)
++        printf '用法：sudo bash 抓日志.sh [snapshot|watch|collect]\n' >&2
++        exit 2
++        ;;
++esac

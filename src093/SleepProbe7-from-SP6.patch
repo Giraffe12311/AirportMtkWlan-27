@@ -1,0 +1,405 @@
+--- a/AirportMtkWlan/AirportItlwmSkywalkInterface.hpp
++++ b/AirportMtkWlan/AirportItlwmSkywalkInterface.hpp
+@@ -424,6 +424,7 @@
+     void pauseWCLForSleep();
+     void handleWCLEvent(int, void *);
+     void handleWCLLink(bool);
++    void completeWCLJoinIfReady();
+     void completeWCLScan();
+ private:
+     static IOReturn wclCommand(OSObject *, void *, void *, void *, void *);
+--- a/AirportMtkWlan/WCL/Sequoia-Info.plist
++++ b/AirportMtkWlan/WCL/Sequoia-Info.plist
+@@ -15,9 +15,9 @@
+ 	<key>CFBundlePackageType</key>
+ 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+ 	<key>CFBundleShortVersionString</key>
+-	<string>0.1.6</string>
++	<string>0.1.7</string>
+ 	<key>CFBundleVersion</key>
+-	<string>0.1.6</string>
++	<string>0.1.7</string>
+ 	<key>IOKitPersonalities</key>
+ 	<dict>
+ 		<key>AirportMtkWlan</key>
+--- a/AirportMtkWlan/WCL/WCL.cpp
++++ b/AirportMtkWlan/WCL/WCL.cpp
+@@ -1,3 +1,4 @@
++// Modified 2026-10-25: SP7 delay native link/beacon notification until real RUN and port.
+ // Modified 2026-10-25: SP6 bounded native scan scope and stale completion handling.
+ // Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+ // Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.
+@@ -730,9 +731,43 @@
+         wclBssValid = false;
+         instance->postMessage(this, AirportWCL::LinkStatus, &event, sizeof(event), true);
+     }
+-    if (up && joinPending && firstBeaconNotified)
++    if (up)
++        completeWCLJoinIfReady();
++    updateWCLLinkQuality(true);
++}
++
++// SP7: MCU waits can deliver a real beacon while RUN setup is still executing.
++// Cache that frame, but notify native WCL only after RUN setup is complete.
++void AirportItlwmSkywalkInterface::completeWCLJoinIfReady()
++{
++    auto ic = fHalService->get80211Controller();
++    if (wclStopping || !joinPending || !assocNotified ||
++        ic->ic_state != IEEE80211_S_RUN || !wclBssValid || !wclAssociatedBeacons)
++        return;
++    // Protected networks may need FirstBeacon to start native 802.1X/EAPOL.
++    // Preserve that handshake after RUN, while open networks wait for real UP.
++    const bool protectedNetwork = (ic->ic_flags & (IEEE80211_F_RSNON | IEEE80211_F_WEPON)) != 0;
++    if (!protectedNetwork && !portAuthorized)
++        return;
++    if (!firstBeaconNotified) {
++        firstBeaconNotified = true;
++        AirportWCL::LinkStatusEvent link = {};
++        memcpy(link.bssid, joinBSSID, sizeof(link.bssid));
++        link.up = 1;
++        link.reason = 255;
++        wclLinkIndicated = true;
++        XYLog("[SP7] native link/beacon ready state=%d port=%d frames=%u\n",
++              ic->ic_state, portAuthorized, wclAssociatedBeacons);
++        instance->postMessage(this, AirportWCL::LinkStatus, &link, sizeof(link), true);
++        // Respect a native abort/leave even if delivered during notification.
++        if (!joinPending || wclStopping || (!protectedNetwork && !portAuthorized))
++            return;
++        AirportWCL::FirstBeaconEvent beacon = {};
++        memcpy(beacon.peer.bssid, joinBSSID, sizeof(beacon.peer.bssid));
++        instance->postMessage(this, AirportWCL::FirstBeacon, &beacon, sizeof(beacon), true);
++    }
++    if (joinPending && portAuthorized && !wclStopping)
+         finishWCLJoin(0, 0, kIOReturnSuccess);
+-    updateWCLLinkQuality(true);
+ }
+ 
+ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
+@@ -854,24 +889,11 @@
+                 (portAuthorized && IEEE80211_ADDR_EQ(beacon->node->ni_bssid, joinBSSID)))
+                 publishWCLBeacon(beacon->node, beacon->ies, beacon->length);
+             if (joinPending && assocNotified && !firstBeaconNotified &&
+-                IEEE80211_ADDR_EQ(beacon->node->ni_bssid, joinBSSID)) {
+-                AirportWCL::FirstBeaconEvent event = {};
+-                memcpy(event.peer.bssid, joinBSSID, 6);
+-                if (!wclBssValid)
+-                    break;
+-                XYLog("[SP6] first associated beacon state=%d port=%d frames=%u\n",
+-                      ic->ic_state, portAuthorized, wclAssociatedBeacons);
+-                firstBeaconNotified = true;
+-                AirportWCL::LinkStatusEvent link = {};
+-                memcpy(link.bssid, joinBSSID, sizeof(link.bssid));
+-                link.up = 1;
+-                link.reason = 255;
+-                wclLinkIndicated = true;
+-                instance->postMessage(this, AirportWCL::LinkStatus, &link, sizeof(link), true);
+-                instance->postMessage(this, AirportWCL::FirstBeacon, &event, sizeof(event), true);
+-                if (portAuthorized)
+-                    finishWCLJoin(0, 0, kIOReturnSuccess);
+-            }
++                IEEE80211_ADDR_EQ(beacon->node->ni_bssid, joinBSSID) &&
++                wclAssociatedBeacons == 1 && (!portAuthorized || ic->ic_state != IEEE80211_S_RUN))
++                XYLog("[SP7] real beacon cached; wait for RUN/port state=%d port=%d\n",
++                      ic->ic_state, portAuthorized);
++            completeWCLJoinIfReady();
+             break;
+         }
+         case IEEE80211_EVT_SCAN_DONE:
+--- a/AirportMtkWlan/build.json
++++ b/AirportMtkWlan/build.json
+@@ -2,7 +2,7 @@
+  "_modification_notice": "Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.",
+  "product": "AirportMtkWlan",
+  "module": "com.nullmoth.AirportMtkWlan",
+- "version": "0.1.6",
++ "version": "0.1.7",
+  "deployment_target": "26.0",
+  "prefix_header": "AirportMtkWlan/PrivateSPI.pch",
+  "info_plist": "AirportMtkWlan/WCL/Sequoia-Info.plist",
+@@ -25,9 +25,9 @@
+   "__PRIVATE_SPI__",
+   "IO80211FAMILY_V2",
+   "IEEE80211_STA_ONLY",
+-  "ITLWM_VERSION=\"0.1.6\"",
+-  "GIT_COMMIT=\"SleepProbe6-4a66c7e\"",
+-  "SMTW_VERSION=\"0.1.6\""
++  "ITLWM_VERSION=\"0.1.7\"",
++  "GIT_COMMIT=\"SleepProbe7-4a66c7e\"",
++  "SMTW_VERSION=\"0.1.7\""
+  ],
+  "sources": [
+   "AirportMtkWlan/AirportItlwmV2.cpp",
+@@ -88,5 +88,5 @@
+   "mtk80211/openbsd/net80211/timeout.c",
+   "mtk80211/zutil.c"
+  ],
+- "_sleep_probe_notice": "SleepProbe6 0.1.6: complete WCL requests on sleep, invalidate stale lifecycle state, defer native association until HAL/scan ready; preserve SP4 hardware recovery."
++ "_sleep_probe_notice": "SleepProbe7 0.1.7: complete WCL requests on sleep, invalidate stale lifecycle state, defer native association until HAL/scan ready; preserve SP4 hardware recovery."
+ }
+--- a/VALIDATION.md
++++ b/VALIDATION.md
+@@ -1,16 +1,12 @@
+-# SP6 validation
++# SP7 validation
+ 
+-- 57 kernel translation units compiled to x86_64 Mach-O MH_OBJECT with pinned MacKernelSDK and Zig/Clang. These are not a linked/signed loadable kext.
+-- Actual firmware scan request builder and completion handler executed in host tests: native two-channel subset, one native target, 41-channel full fallback, empty restriction rejection, invalid/band-mismatched chanspecs, 32-channel extension split, unchanged passive scanning/dwell policy; old sequence, short and duplicate events, late foreground events in RUN rejected, valid foreground/background accepted.
+-- Actual SCAN-to-SCAN branch tested: ordinary active scan retained, new native target cancels obsolete scan, cancel failure retains old scan.
+-- SP5 WCL native handoff/deferred joins, SP3 auth/association full-power handling, and SP4 retained/cold hardware recovery regressions pass.
+-- Installer host tests: actual active bundle alias identification; disabled legacy bundle retained; exact config/ACPI bytes retained; install/restore; config alias disagreement; injected second rename failure rolls back; later driver edits block restore. Signature verification mocked in host tests; real codesign required on Mac.
+-- Capture driver-ring XML decode and malformed output handling pass. Bash syntax, Python syntax, archive integrity and source hashes checked.
+-- Host hardware and private macOS interfaces are mocked; host C++ tests here run without ASan/UBSan. Native tests default to sanitizers. Final Apple linking/signing, boot, actual scan timing, first-beacon reception, autojoin, sleep and portal access require user hardware.
+-- Original source/SDK pins remain 4a66c7e5b3a65bd7315ac26e401ad718b0c29735 and 3f750085caa17ec3a7880f11c11bf4f48cd6a164. SleepProbe5.patch is the cumulative base; SleepProbe6-from-SP5.patch records this increment.
++- All 57 x86_64 Mach-O kernel translation units cross-compiled with pinned source and MacKernelSDK; final Apple linking/signing and hardware testing required.
++- New test-ready-sp7.py extracts actual readiness and link handlers. Tests pass for beacon before RUN, port before beacon, early UP while ASSOC, actual-frame counter required, exactly ordered/single LinkStatus+FirstBeacon+ConnectComplete, cancel before ready and during notification, invalid BSS/association, stop and link-down. Protected networks may receive FirstBeacon after RUN to start native authentication, while ConnectComplete still waits for real port authorization.
++- Actual SP6 firmware scan request, sequence/generation handling and scan restart tests pass; SP5 sleep/ready/native request handoff regression passes. Hardware recovery code is unchanged from SP6/SP5.
++- Installer tests pass: current alias AirportMtkWlan-SP5.kext carrying version 0.1.6 identified correctly; disabled legacy bundle retained; config.plist and config-SP5.plist unchanged; alias disagreement rejected; install/restore hashes; injected rename rollback; later-edit guard. Host tests mock signature verification; native installer requires real codesign verification.
++- Python and Bash syntax, source/object hashes, incremental patch application and ZIP integrity checked. Host C++ tests use mocked hardware without sanitizers in this Windows run; native test scripts default to ASan/UBSan.
++- Source pin 4a66c7e5b3a65bd7315ac26e401ad718b0c29735; SDK pin 3f750085caa17ec3a7880f11c11bf4f48cd6a164. Cumulative base SleepProbe5.patch, then SleepProbe6-from-SP5.patch, then SleepProbe7-from-SP6.patch.
+ 
+-## Evidence limits
++## Evidence and limits
+ 
+-The current input contains airportd logs but lacks the internal driver ring. Successful scan visibility and native association-stage timestamps do not prove that the failed joins received a fresh beacon or authorized port. The scan-scope bug is confirmed in code, and redundant scanning consumes native timeout budget; its causal contribution to every observed failure is not proven. No fake first beacon, ignored native cancellation or forced cached reconnection has been introduced. Platform automatic wakes remain unresolved and are not claimed fixed by SP6.
+-
+-Linux mt76's request builder also fills the requested channel list: https://github.com/torvalds/linux/blob/master/drivers/net/wireless/mediatek/mt76/mt76_connac_mcu.c . The existing passive scan behavior is deliberately retained; the change concerns requested channel scope.
++SP6 log shows one failed join receiving a real beacon during ASSOC/port=0 while MCU RUN setup is in progress. Native leave precedes eventual LINK_STATE_IS_UP. Two successful joins notify at RUN/port=1. This proves early notifications are possible and correlates with this failure, not that every -3905 has the same cause. SP7 gates those notifications on real state, retains actual received beacon data and respects native cancellation. It does not fabricate beacons, force a remembered SSID, enlarge native timeout or claim the platform automatic wake fixed.
+--- /dev/null
++++ b/tests/association/test-ready-sp7.py
+@@ -0,0 +1,72 @@
++"""Execute actual SP7 readiness and link callbacks in both beacon/port orders."""
++from pathlib import Path
++import os,shlex,subprocess
++r=Path(__file__).resolve().parents[2]
++s=(r/'AirportMtkWlan/WCL/WCL.cpp').read_text(encoding='utf-8')
++def section(a,b):
++    i=s.index(a);return s[i:s.index(b,i)]
++ready=section('void AirportItlwmSkywalkInterface::completeWCLJoinIfReady()', '\nvoid AirportItlwmSkywalkInterface::handleWCLEvent(')
++link=section('void AirportItlwmSkywalkInterface::handleWCLLink(bool up)', '\n// SP7:')
++pre=r'''
++#include <cassert>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <vector>
++#include "../../AirportMtkWlan/WCL/WCL.hpp"
++#define XYLog(...) ((void)0)
++constexpr int IEEE80211_S_ASSOC=3,IEEE80211_S_RUN=4,kIOReturnSuccess=0;
++constexpr int IEEE80211_F_RSNON=1,IEEE80211_F_WEPON=2;
++struct IC{int ic_state=IEEE80211_S_ASSOC;unsigned ic_flags=0;};
++struct Hal{IC ic;IC*get80211Controller(){return &ic;}};
++std::vector<int> messages;bool abortOnLink=false;
++struct Instance{void postMessage(void*,AirportWCL::Message,const void*,size_t,bool);};
++class AirportItlwmSkywalkInterface {
++public:
++ Hal hal;Hal*fHalService=&hal;Instance i;Instance*instance=&i;
++ bool wclStopping=false,joinPending=true,assocNotified=true,portAuthorized=false,wclBssValid=true,firstBeaconNotified=false,wclLinkIndicated=false;
++ uint32_t wclAssociatedBeacons=0;uint8_t joinBSSID[6]={1,2,3,4,5,6};int finished=0;
++ void completeWCLJoinIfReady();void handleWCLLink(bool);
++ void finishWCLJoin(int status,int,int rc){assert(!status&&!rc);++finished;joinPending=false;messages.push_back(AirportWCL::ConnectComplete);}
++ void updateWCLLinkQuality(bool){}
++};
++void Instance::postMessage(void*owner,AirportWCL::Message msg,const void*data,size_t,bool){
++ messages.push_back(msg);
++ if(msg==AirportWCL::LinkStatus&&static_cast<const AirportWCL::LinkStatusEvent*>(data)->up&&abortOnLink)
++  static_cast<AirportItlwmSkywalkInterface*>(owner)->joinPending=false;
++}
++void success(){assert((messages==std::vector<int>{AirportWCL::LinkStatus,AirportWCL::FirstBeacon,AirportWCL::ConnectComplete}));}
++'''
++post=r'''
++int main(){
++ {messages.clear();AirportItlwmSkywalkInterface f;
++  f.wclAssociatedBeacons=1;f.completeWCLJoinIfReady();assert(messages.empty()&&!f.firstBeaconNotified);
++  f.hal.ic.ic_state=IEEE80211_S_RUN;f.handleWCLLink(true);success();assert(f.finished==1);
++  f.handleWCLLink(true);f.completeWCLJoinIfReady();assert(messages.size()==3&&f.finished==1);}
++ {messages.clear();AirportItlwmSkywalkInterface f;f.hal.ic.ic_state=IEEE80211_S_RUN;
++  f.handleWCLLink(true);assert(messages.empty()); // A port alone / probe response is not a real beacon.
++  f.wclAssociatedBeacons=1;f.completeWCLJoinIfReady();success();}
++ {messages.clear();AirportItlwmSkywalkInterface f;f.wclAssociatedBeacons=1;
++  f.handleWCLLink(true);assert(messages.empty()); // Even an early UP callback must wait for RUN.
++  f.hal.ic.ic_state=IEEE80211_S_RUN;f.completeWCLJoinIfReady();success();}
++ {messages.clear();AirportItlwmSkywalkInterface f;f.wclAssociatedBeacons=1;f.completeWCLJoinIfReady();
++  f.joinPending=false;f.hal.ic.ic_state=IEEE80211_S_RUN;f.handleWCLLink(true);assert(messages.empty()&&!f.finished);}
++ {messages.clear();AirportItlwmSkywalkInterface f;f.wclAssociatedBeacons=1;f.hal.ic.ic_state=IEEE80211_S_RUN;
++  f.assocNotified=false;f.handleWCLLink(true);assert(messages.empty());f.assocNotified=true;
++  f.wclBssValid=false;f.completeWCLJoinIfReady();assert(messages.empty());f.wclBssValid=true;
++  f.wclStopping=true;f.completeWCLJoinIfReady();assert(messages.empty());}
++ {messages.clear();AirportItlwmSkywalkInterface f;f.wclAssociatedBeacons=1;f.hal.ic.ic_state=IEEE80211_S_RUN;
++  abortOnLink=true;f.handleWCLLink(true);assert(messages.size()==1&&messages[0]==AirportWCL::LinkStatus&&!f.finished);abortOnLink=false;}
++ {messages.clear();AirportItlwmSkywalkInterface f;f.wclLinkIndicated=true;f.handleWCLLink(false);
++  assert(!f.portAuthorized&&!f.wclLinkIndicated&&!f.wclBssValid&&messages.size()==1);}
++ {messages.clear();AirportItlwmSkywalkInterface f;f.wclAssociatedBeacons=1;f.hal.ic.ic_flags=IEEE80211_F_RSNON;
++  f.completeWCLJoinIfReady();assert(messages.empty()); // Protected networks also require real RUN.
++  f.hal.ic.ic_state=IEEE80211_S_RUN;f.completeWCLJoinIfReady();assert(messages.size()==2&&!f.finished);
++  f.handleWCLLink(true);success();assert(f.finished==1);}
++ puts("PASS actual readiness/link callbacks: beacon-before-RUN, port-before-beacon, early UP, real-frame requirement, exact event order/once, native cancel, invalid BSS/association/stop and link down.");
++}
++'''
++p=Path(__file__).with_suffix('.cpp');p.write_text(pre+ready+link+post,encoding='utf-8')
++exe=p.with_suffix('.exe' if os.name=='nt' else '')
++subprocess.run(shlex.split(os.environ.get('CXX','clang++'))+shlex.split(os.environ.get('TEST_CXXFLAGS','-std=c++17 -fsanitize=address,undefined'))+[str(p),'-o',str(exe)],check=True)
++subprocess.run([str(exe)],check=True,timeout=10)
+--- a/tools/capture_sp6.py
++++ b/tools/capture_sp6.py
+@@ -30,7 +30,7 @@
+         nodes=list(walk(plistlib.loads(raw)))
+         found=[n for n in nodes if 'SimpleMtkWlanLog' in n]
+         if not found:return {'error':'WL00 未发现驱动环形日志','raw_size':len(raw)}
+-        return {'nodes':[{k:v for k,v in n.items() if k=='SimpleMtkWlanLog' or k.startswith(('SP5','SP6'))} for n in found]}
++        return {'nodes':[{k:v for k,v in n.items() if k=='SimpleMtkWlanLog' or k.startswith(('SP5','SP6','SP7'))} for n in found]}
+     except Exception as e:return {'error':str(e),'raw_size':len(raw)}
+ def stamp():return datetime.datetime.now().astimezone().isoformat()
+ def snapshot(out):
+@@ -43,12 +43,12 @@
+     ring_data=ring()
+     (out/'driver-ring.json').write_text(json.dumps({'observed':stamp(),**ring_data},ensure_ascii=False,default=str),encoding='utf-8')
+     rows=[l for l in loaded.decode(errors='replace').splitlines() if re.search(r'com\.nullmoth\.AirportMtkWlan(?:\s|$)',l)]
+-    ok='nodes' in ring_data and rc==0 and len(rows)==1 and bool(re.search(r'\(0\.1\.6\)|\s0\.1\.6(?:\s|$)',rows[0]))
+-    (out/'check.txt').write_text('已确认加载 SP6 / 0.1.6。\n' if ok else '未确认 SP6 / 0.1.6 或驱动环形日志，保留诊断但不启动 watch。\n',encoding='utf-8')
++    ok='nodes' in ring_data and rc==0 and len(rows)==1 and bool(re.search(r'\(0\.1\.7\)|\s0\.1\.7(?:\s|$)',rows[0]))
++    (out/'check.txt').write_text('已确认加载 SP7 / 0.1.7。\n' if ok else '未确认 SP7 / 0.1.7 或驱动环形日志，保留诊断但不启动 watch。\n',encoding='utf-8')
+     print((out/'check.txt').read_text(encoding='utf-8').strip(),flush=True)
+     return ok
+ def bundle(base):
+-    result=base/('RZ616-SP6-Logs-'+time.strftime('%Y%m%d-%H%M%S')+'.zip')
++    result=base/('RZ616-SP7-Logs-'+time.strftime('%Y%m%d-%H%M%S')+'.zip')
+     with zipfile.ZipFile(result,'w',zipfile.ZIP_DEFLATED) as z:
+         for p in sorted(base.glob('session-*/*')):
+             if p.is_file():z.write(p,p.relative_to(base).as_posix())
+@@ -57,7 +57,7 @@
+                     if f.is_file():z.write(f,f.relative_to(base).as_posix())
+     print('请发回：'+str(result),flush=True)
+     return result
+-PRED='(process == "kernel" AND (eventMessage CONTAINS[c] "SP6" OR eventMessage CONTAINS[c] "SP5" OR eventMessage CONTAINS[c] "SimpleMtk" OR eventMessage CONTAINS[c] "wake" OR eventMessage CONTAINS[c] "sleep" OR eventMessage CONTAINS[c] "[RZWT]")) OR process == "powerd"'
++PRED='(process == "kernel" AND (eventMessage CONTAINS[c] "SP7" OR eventMessage CONTAINS[c] "SP5" OR eventMessage CONTAINS[c] "SimpleMtk" OR eventMessage CONTAINS[c] "wake" OR eventMessage CONTAINS[c] "sleep" OR eventMessage CONTAINS[c] "[RZWT]")) OR process == "powerd"'
+ WIFI='(process == "airportd" OR process == "wifid" OR process == "WiFiAgent") AND (eventMessage CONTAINS[c] "join" OR eventMessage CONTAINS[c] "assoc" OR eventMessage CONTAINS[c] "disconnect" OR eventMessage CONTAINS[c] "wake")'
+ def watch(session):
+     streams=[]
+@@ -90,7 +90,7 @@
+     if sys.platform!='darwin' or os.geteuid()!=0:raise ValueError('请在 macOS 用 sudo bash 抓日志.sh。')
+     mode=sys.argv[1] if len(sys.argv)==2 else 'collect'
+     if mode not in ('check','watch','collect'):raise ValueError('用法：sudo bash 抓日志.sh [check|watch|collect]')
+-    base=desktop()/'RZ616-SP6-Logs';session=base/('session-'+time.strftime('%Y%m%d-%H%M%S')+'-'+str(time.time_ns()));session.mkdir(parents=True)
++    base=desktop()/'RZ616-SP7-Logs';session=base/('session-'+time.strftime('%Y%m%d-%H%M%S')+'-'+str(time.time_ns()));session.mkdir(parents=True)
+     ok=snapshot(session/'before')
+     save(session,'pmset-settings',['/usr/bin/pmset','-g','custom'])
+     save(session,'pmset-scheduled',['/usr/bin/pmset','-g','sched'])
+--- a/tools/install_sp6.py
++++ b/tools/install_sp6.py
+@@ -37,7 +37,7 @@
+     return rel,p
+ def replace(dest,new,expected):
+     if tree_hash(dest)!=expected: raise ValueError('替换前驱动发生变化，停止。')
+-    suffix=str(time.time_ns());stage=dest.with_name('.sp6-new-'+suffix);old=dest.with_name('.sp6-previous-'+suffix)
++    suffix=str(time.time_ns());stage=dest.with_name('.sp7-new-'+suffix);old=dest.with_name('.sp7-previous-'+suffix)
+     shutil.copytree(new,stage)
+     if tree_hash(stage)!=tree_hash(new): raise ValueError('暂存驱动校验失败。')
+     os.rename(dest,old)
+@@ -49,9 +49,9 @@
+     return old
+ def install(target):
+     cfgs=configs(target);rel,dest=enabled_bundle(target,cfgs['config.plist'])
+-    if info(dest).get('CFBundleVersion')!='0.1.5': raise ValueError('当前启用驱动不是 SP5 / 0.1.5，停止。')
++    if info(dest).get('CFBundleVersion')!='0.1.6': raise ValueError('当前启用驱动不是 SP6 / 0.1.6，停止。')
+     new=ROOT/'build/Release/AirportMtkWlan.kext';meta=info(new)
+-    if meta.get('CFBundleIdentifier')!=ID or meta.get('CFBundleVersion')!='0.1.6': raise ValueError('请先构建 SP6 / 0.1.6。')
++    if meta.get('CFBundleIdentifier')!=ID or meta.get('CFBundleVersion')!='0.1.7': raise ValueError('请先构建 SP7 / 0.1.7。')
+     binary=new/'Contents/MacOS/AirportMtkWlan'
+     if struct.unpack_from('<4I',binary.read_bytes())[:4:3]!=(0xfeedfacf,11): raise ValueError('输出不是 Mach-O KEXT_BUNDLE。')
+     subprocess.run(['/usr/bin/codesign','--verify','--verbose=2',str(new)],check=True)
+@@ -77,7 +77,7 @@
+     rel,dest=enabled_bundle(target,cfgs['config.plist'])
+     if rel!=record['bundle'] or tree_hash(backup/'original.kext')!=record['before']: raise ValueError('备份内容不匹配。')
+     replace(dest,backup/'original.kext',record['after'])
+-    print('已恢复安装前的 SP5 驱动；config 和 ACPI 未改动。请自行重启。')
++    print('已恢复安装前的 SP6 驱动；config 和 ACPI 未改动。请自行重启。')
+ def main():
+     if sys.platform!='darwin' or os.geteuid()!=0: raise ValueError('请在 macOS 用 sudo bash 安装到测试EFI.sh。')
+     if len(sys.argv)==2: install(target_path(sys.argv[1]))
+--- a/一键构建.command
++++ b/一键构建.command
+@@ -17,7 +17,7 @@
+ fi
+ export JOBS=${JOBS:-4}
+ export CONFIG=Release
+-echo '开始构建 SleepProbe6 / 0.1.6。不会修改或挂载 EFI。'
++echo '开始构建 SleepProbe7 / 0.1.7。不会修改或挂载 EFI。'
+ bash build.sh native
+ KEXT=build/Release/AirportMtkWlan.kext
+ codesign --force --sign - "$KEXT"
+@@ -30,14 +30,14 @@
+ }
+ {
+     date '+%F %T %z'
+-    echo 'SleepProbe6-0.1.6 / CFBundleVersion 0.1.6'
+-    echo 'Source: lincyppq/AirportMtkWlan-RZ616 @ 4a66c7e5b3a65bd7315ac26e401ad718b0c29735 plus SleepProbe5.patch and SleepProbe6-from-SP5.patch'
++    echo 'SleepProbe7-0.1.7 / CFBundleVersion 0.1.7'
++    echo 'Source: lincyppq/AirportMtkWlan-RZ616 @ 4a66c7e5b3a65bd7315ac26e401ad718b0c29735 plus SleepProbe5.patch, SleepProbe6-from-SP5.patch and SleepProbe7-from-SP6.patch'
+     dwarfdump --uuid "$KEXT/Contents/MacOS/AirportMtkWlan"
+     shasum -a 256 "$KEXT/Contents/MacOS/AirportMtkWlan"
+ } | tee BUILD-INFO.txt
+ nm -n "$KEXT/Contents/MacOS/AirportMtkWlan" > diagnostics/AirportMtkWlan-symbols.txt
+ dsymutil "$KEXT/Contents/MacOS/AirportMtkWlan" -o build/Release/AirportMtkWlan.dSYM || true
+-ditto -c -k --sequesterRsrc --keepParent "$KEXT" build/Release/AirportMtkWlan-SleepProbe6.zip
++ditto -c -k --sequesterRsrc --keepParent "$KEXT" build/Release/AirportMtkWlan-SleepProbe7.zip
+ echo
+ echo "构建和签名成功：$PWD/$KEXT"
+ echo '先在可独立启动的 U 盘 EFI 测试，保留原有 v13 启动入口。'
+--- a/先看这里.md
++++ b/先看这里.md
+@@ -1,41 +1,35 @@
+-# SP6 / 0.1.6：唤醒后反复连接 WiFi 测试版
++# SP7 / 0.1.7：唤醒后连接通知顺序修正
+ 
+-本次日志确认：亮屏后仍出现 -3905 连接超时，21:24:58 亮屏后，首条成功加入记录在 21:26:22，约 85 秒。网络在失败时可见、信号约 -44 至 -46 dBm。不能把问题当成校园网页认证失败，也不能把全部失败归因于后台唤醒。
++本轮确认实际加载 SP6 / 0.1.6。扫描修正已经生效：原生请求对应 3/15 个频道，连接请求先扫描目标频道 36。连接请求本身成功耗时约 1.14 秒和 0.56 秒，但两次成功之间仍有一次 -3905 超时；不能说 SP6 已经完全修好。
+ 
+-SP6 修正源码中可确认的扫描范围丢失：原生扫描请求的频道位图传到适配层后，底层仍固定扫所有 41 个频道。现在按照原生请求扫描；接受新的连接请求后，若原生提供有效且可用的目标频道，先只扫描这个频道，找不到候选则回退到完整扫描。没有目标频道时维持完整扫描。认证、关联、真实 Beacon 和端口授权要求保留。
++失败的驱动记录与两次成功不同：关联响应成功之后，MCU 正在设置 RUN 阶段的 HT/peer，真实 Beacon 先到，驱动在 state=ASSOC(3)、port=0 时提前发送 LinkStatus/FirstBeacon。随后原生发出 leave，实际 LINK_STATE_IS_UP 反而更晚。两次成功的首个通知均在 RUN(4)、port=1。这是可确认的提前通知竞态，尚需实机验证是否解释全部失败。
+ 
+-取消旧扫描后可能迟到的完成通知，现在必须匹配当前序号和扫描状态，不能误取消新的扫描或在已连接后重新发起关联。睡眠恢复的硬件实现沿用 SP5。没有增加固件主动探测、放宽超时或伪造连接成功。
++SP7 缓存提前收到的真实 Beacon，等硬件完成 RUN 再通知；对这类开放网络同时等待真实链路 UP，随后按 LinkStatus、FirstBeacon、ConnectComplete 顺序各发送一次。若端口先就绪，等真实 Beacon 到来再完成。加密网络保留 RUN 后启动 802.1X/EAPOL 的通知能力，ConnectComplete 仍等真实端口授权，避免因等待授权而阻断认证。取消/离开、无真实 Beacon、停止或失效 BSS 都不能假报成功。
+ 
+-这是修正已发现缺陷的候选版，尚未在你的电脑上验证，不能保证一次就解决所有连接失败。自动唤醒仍未解决。当前计数探针睡眠后读取/解析失败；旧的零计数不可用于判断 GPE 没执行。本包不调整 ACPI 或电源设置，也不更新该探针。
++SP6 的扫描和硬件恢复实现保留。自动唤醒仍未解决，计数探针睡后仍读取/解析失败。本包不改变 ACPI、探针或电源设置。
+ 
+-## 在 macOS 构建与安装
++## 在 macOS 构建和安装
+ 
+-把整个 AirportMtkWlan-SleepProbe6 文件夹放到桌面。在终端运行：
++解压整个 AirportMtkWlan-SleepProbe7 文件夹到桌面：
+ 
+ ```bash
+-cd ~/Desktop/AirportMtkWlan-SleepProbe6
++cd ~/Desktop/AirportMtkWlan-SleepProbe7
+ bash 一键构建.command
+ sudo bash 安装到测试EFI.sh "/Volumes/NO NAME/EFI"
+ ```
+ 
+-只有实际测试 EFI 仍挂载为 `/Volumes/NO NAME/EFI` 时才使用上面的路径，否则换成实际路径。安装器识别 Kernel/Add 中唯一启用且标识符匹配的驱动，允许当前文件夹名是 AirportMtkWlan-SP5.kext；不依赖文件夹名字判断版本。要求当前启用版本为 0.1.5，新输出为 0.1.6，并验证签名。只替换该驱动目录，config.plist、config-SP5.plist、ACPI、蓝牙状态均保留原字节。两份 config 不一致会停止。
++卷名变化时使用实际测试 EFI 路径。安装器要求当前启用版本为 SP6 / 0.1.6，新输出为 0.1.7；识别当前启用的 BundleIdentifier，目录名可以继续是 AirportMtkWlan-SP5.kext。原驱动完整备份，打印精确回退命令。config.plist 和 config-SP5.plist 必须保持一致，安装中两份配置、ACPI 和蓝牙状态均保留原字节。
+ 
+-安装前完整备份到本包 diagnostics/EFI-backup-*，EFI 同时保留未引用的旧目录。安装器打印精确回退命令。出现问题时从保留的启动入口进入 macOS，按该命令恢复。没有自动挂载、重启或重置 NVRAM。
++Windows 已完成交叉编译与代码测试；最终链接和签名需要上面的 macOS 构建。本包不含已完成的可加载 kext。保留原有可启动入口。
+ 
+-Windows 验证只产生对象文件；最终链接、签名必须由上面的 macOS 构建完成。本包不含已完成的可加载 kext。
+-
+-## 这次只测一轮 WiFi 恢复
+-
+-重启，从刚修改的测试 EFI 启动，然后运行：
++## 重启后抓日志
+ 
+ ```bash
+-cd ~/Desktop/AirportMtkWlan-SleepProbe6
++cd ~/Desktop/AirportMtkWlan-SleepProbe7
+ sudo bash 抓日志.sh check
+ sudo bash 抓日志.sh watch
+ ```
+ 
+-检查应确认加载 0.1.6 且能读取驱动环形日志。先保持联网 30 秒，用苹果菜单睡眠。约 90 秒后用电源键唤醒；若提前自行亮屏，也继续记录，记下你看到的时间。亮屏后等 60 秒，让系统先自动加入；如果还没连上，只点一次网络，失败后等 15 秒再重试。连接成功后再等 30 秒，终端按 Ctrl-C。
++检查应显示实际加载 0.1.7 且能读取驱动日志。联网保持 30 秒，用苹果菜单睡眠，约 90 秒后用电源键唤醒。亮屏后先等 60 秒，让系统自动重试；若未连上，再点一次网络，失败后等 15 秒再重试。连上后等 30 秒，终端 Ctrl-C 自动补快照打包。
+ 
+-脚本自动补充快照、睡眠历史并打包。把桌面 RZ616-SP6-Logs 文件夹内最新的 RZ616-SP6-Logs-时间.zip 发回，同时告诉我手动点了几次才连接成功。它每约 2 秒保存实际驱动日志和 SP5/SP6 状态，包含取消连接时 assoc/beacon/port 三阶段，弥补上一轮平台抓日志缺少驱动环形日志的问题。采样时刻不是底层事件的精确发生时间。
+-
+-若 check 失败，运行 `sudo bash 抓日志.sh collect`，发回生成的 ZIP，不必继续睡眠测试。脚本只读，不会修改网络密码、首选网络、pmset 或 EFI。上网仍可能需要校园门户认证，WiFi 加入成功与网页认证成功分别观察。
++发回桌面 RZ616-SP7-Logs 内最新 ZIP，并说明是否需要手动选择网络。驱动日志会记录 `[SP7] real beacon cached; wait for RUN/port` 和 `[SP7] native link/beacon ready`。若 check 不通过，运行 `sudo bash 抓日志.sh collect`，发回 ZIP，先不做睡眠测试。
