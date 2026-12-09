@@ -596,6 +596,12 @@ private:
     void mtkHookWCLChannel();
     void mtkUnhookWCLChannel();
     static IOReturn wclCommand(OSObject *, void *, void *, void *, void *);
+    /*
+     * 0.6.45：闸门安全派发。27 可能在"已持有 commandGate"的 WCL 线程上调用
+     * 我们的取值虚函数（0x1b1 那条已实证）；此时再 runAction 同一把 gate
+     * 就是等自己 → 无日志整机卡死。已在闸门内就直接执行 gated 体。
+     */
+    IOReturn mtkGateRun(IOCommandGate::Action, void *, void *);
     struct CountryUpdate;
     static void wclCountryUpdateThread(void *, void *);
     static IOReturn wclCountryUpdateGated(OSObject *, void *, void *, void *, void *);

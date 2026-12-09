@@ -1510,7 +1510,7 @@ IOReturn AirportItlwmSkywalkInterface::
 setCIPHER_KEY(struct apple80211_key *key)
 {
 #ifdef AIRPORT_WCL
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(8), key);
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(8), key);
 #else
 
     XYLog("%s\n", __FUNCTION__);
@@ -2005,7 +2005,7 @@ IOReturn AirportItlwmSkywalkInterface::
 getRSN_IE(struct apple80211_rsn_ie_data *data)
 {
 #ifdef AIRPORT_WCL
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(10), data);
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(10), data);
 #elif defined(USE_APPLE_SUPPLICANT)
     struct ieee80211com *ic = fHalService->get80211Controller();
     if (ic->ic_bss == NULL || ic->ic_bss->ni_rsnie == NULL) {
@@ -2030,7 +2030,7 @@ IOReturn AirportItlwmSkywalkInterface::
 setRSN_IE(struct apple80211_rsn_ie_data *data)
 {
 #ifdef AIRPORT_WCL
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(9), data);
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(9), data);
 #elif defined(USE_APPLE_SUPPLICANT)
     struct ieee80211com *ic = fHalService->get80211Controller();
     if (!data)

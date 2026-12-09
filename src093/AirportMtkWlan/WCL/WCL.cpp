@@ -2816,10 +2816,26 @@ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *target, void *a0, vo
     return kIOReturnUnsupported;
 }
 
+IOReturn AirportItlwmSkywalkInterface::mtkGateRun(IOCommandGate::Action act,
+                                                  void *a0, void *a1)
+{
+    if (_fCommandGate == nullptr)
+        return kIOReturnNotReady;
+    auto q = instance ? instance->getWorkQueue() : nullptr;
+    if (q != nullptr && q->inGate()) {
+        /* 已经在这把闸门里（27 的 WCL 调用栈）—— 直接跑 gated 体，绝不再等自己 */
+        static unsigned long nInline;
+        if (++nInline <= 5 || (nInline & 0xff) == 0)
+            XYLog("[SP46] gate-inline #%lu\n", nInline);
+        return act(nullptr, this, a0, a1, nullptr);
+    }
+    return _fCommandGate->runAction(act, this, a0, a1);
+}
+
 IOReturn AirportItlwmSkywalkInterface::setWCL_SCAN_REQ(apple80211ScanRequest *request)
 {
     mtk_wcl_sreq_hits++;
-    IOReturn rv = _fCommandGate->runAction(wclCommand, this, nullptr, request);
+    IOReturn rv = mtkGateRun(wclCommand, nullptr, request);
     mtk_wcl_scan_start((int)rv);
     return rv;
 }
@@ -2829,7 +2845,7 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_SCAN_ABORT(void *)
     /* 0.5.52：27 每次准备 join 之前都会先中止扫描，这个计数能证明
      * "join 走到了中止扫描这一步"，从而判断它卡在中止之前还是之后。 */
     mtk_wcl_scan_aborts++;
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(4));
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(4), nullptr);
 }
 
 /*
@@ -2904,7 +2920,7 @@ IOReturn AirportItlwmSkywalkInterface::mtkWclOptAbort(unsigned slot)
 IOReturn AirportItlwmSkywalkInterface::setWCL_ASSOCIATE(apple80211AssocCandidates *request)
 {
     mtk_wcl_assoc_hits++;
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(1), request);
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(1), request);
 }
 
 #if __IO80211_TARGET == __MAC_15_2
@@ -2915,14 +2931,14 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_JOIN_ABORT(apple80211_wcl_abort_jo
 {
     mtk_opt_bump(606);
     mtk_opt_dump(this);
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(2));
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(2), nullptr);
 }
 
 IOReturn AirportItlwmSkywalkInterface::setWCL_LEAVE_NETWORK(apple80211_leave_network *)
 {
     mtk_opt_bump(597);
     mtk_opt_dump(this);
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(3));
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(3), nullptr);
 }
 
 IOReturn AirportItlwmSkywalkInterface::beginWCLScan(apple80211ScanRequest *request)
@@ -3523,7 +3539,7 @@ void AirportItlwmSkywalkInterface::clearWCLPMKSA()
 
 IOReturn AirportItlwmSkywalkInterface::setCLEAR_PMKSA_CACHE(void *)
 {
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(11));
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(11), nullptr);
 }
 
 IOReturn AirportItlwmSkywalkInterface::installWCLKey(apple80211_key *key)
@@ -5198,7 +5214,7 @@ IOReturn AirportItlwmSkywalkInterface::getWCL_EXTENDED_BSS_INFO(apple80211_exten
 {
     if (!data)
         return kIOReturnBadArgument;
-    IOReturn rv = _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(6), data);
+    IOReturn rv = mtkGateRun(wclCommand, reinterpret_cast<void *>(6), data);
     mtk_bssinfo_note(2, rv, data, 0x214);
     return rv;
 }
@@ -5299,7 +5315,7 @@ IOReturn AirportItlwmSkywalkInterface::getCHANNELS_INFO(apple80211_channels_info
         return kIOReturnBadArgument;
     if (!_fCommandGate)
         return kIOReturnNotReady;
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(13), data);
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(13), data);
 }
 
 /*
@@ -5353,7 +5369,7 @@ IOReturn AirportItlwmSkywalkInterface::getWCL_TRAFFIC_COUNTERS(apple80211_wcl_tr
         return kIOReturnBadArgument;
     if (!_fCommandGate)
         return kIOReturnNotReady;
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(14), data);
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(14), data);
 }
 
 IOReturn AirportItlwmSkywalkInterface::copyWCLTrafficCounters(void *data)
@@ -5373,7 +5389,7 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_SET_SCAN_HOME_AWAY_TIME(scanHomeAn
         return kIOReturnBadArgument;
     if (!_fCommandGate)
         return kIOReturnNotReady;
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(15), data);
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(15), data);
 }
 
 /*
@@ -5409,7 +5425,7 @@ IOReturn AirportItlwmSkywalkInterface::getBEACON_INFO(apple80211_beacon_info_t *
 {
     if (!_fCommandGate || !data)
         return kIOReturnNotReady;
-    return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(7), data);
+    return mtkGateRun(wclCommand, reinterpret_cast<void *>(7), data);
 }
 #endif
 
