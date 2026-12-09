@@ -350,3 +350,65 @@ boot-args 里删掉 `mtkvtrace=1`，保留 `mtkvt484=1`：
 1. 重启（trace 已关），再点一次网络。
 2. 若还卡：把 `Kernel:Add:49` 的 `Enabled` 改 false，确认机器稳定，
    然后在**没有驱动**的基线上继续离线分析（不占用户时间）。
+
+---
+
+## 十一、去掉 mtkvtrace 后仍然卡死 → 转向"闸门重入"死锁
+
+### 事实
+
+- 第三次重启后机器稳定 36 分钟（`n=2559` 采样、`stage=0 g=1`），但**点网络后再次整机卡死**。
+- 说明 `mtkvtrace=1` 的 783 个蹦床**不是**卡死主因（已移除，问题依旧）。
+- 卡死时 `beginWCLJoin` 仍未调用（`join=0`），所以不是关联代码本身。
+
+### 代码里找到的确定性死锁（0.6.44 修复）
+
+`updateWCLLinkQualityGated()` 第一句就要求：
+
+```c
+if (!queue || !queue->inGate()) return kIOReturnNotPermitted;
+```
+
+也就是说它**只能在闸门里跑**。可是 `updateWCLLinkQuality()` 的实现是：
+
+```c
+_fCommandGate->runAction(updateWCLLinkQualityGated, this, ...);
+```
+
+而它的调用者里有一批**本来就在闸门里**：
+
+| 调用点 | 进入闸门的路径 |
+|---|---|
+| `stopWCLGated()`（自己就在 gated 体里） | `stopWCL()` → `runAction(stopWCLGated)` |
+| `leaveWCLNetwork()` | `wclCommand` case 2/3 → `abortWCLJoin`/`setWCL_LEAVE_NETWORK` |
+| `abortWCLJoin()` | 同上 |
+| `setWCL_LINK_STATE_UPDATE()` 末尾 | 27 在 WCL 线程上调虚槽，通常持闸 |
+| `handleWCLEvent()` 的 DEAUTH / BEACON 分支 | 取决于 27 的调用线程 |
+
+在闸门里再 `runAction` 同一把 `IOCommandGate` = **等自己**。IOCommandGate
+不可重入，结果是整机静默冻住：没有 panic、没有日志、只能硬断电 —— 与实测现象一致。
+
+### 修复
+
+`updateWCLLinkQuality()` 与 `stopWCL()` 都加了 `inGate()` 判断：已经在闸门里
+就直接调用 gated 体，否则维持原来的异步派发。
+
+```c
+auto q = instance ? instance->getWorkQueue() : nullptr;
+if (q && q->inGate()) { (void)updateWCLLinkQualityGated(nullptr, this, force, ...); return; }
+_fCommandGate->runAction(updateWCLLinkQualityGated, this, force);
+```
+
+构建：414 / 958，3,196,608 字节，sha `90f2d3cb…`（**尚未装机**）。
+
+### 当前机器状态（安全）
+
+`Kernel:Add:49` 已置 `Enabled=false`（备份 `config.plist.bak-disable27-*`），
+下次启动**不会**加载驱动，机器可正常使用。要验证本修复需改回 `true`。
+
+### 待验证
+
+这个修复能解释"点网络 → 卡死"，但**没有运行期证据**。验证方法：
+重新启用驱动，点一次网络；若不再卡死，且 `SimpleMtkWlanGlue` 仍 `stage=0`，
+则基本可确认。若仍卡死，下一步应怀疑 477 起的虚表 +1 位移（`mtkvt484=1` 的
+lvl==1 分支），改为 `mtkvt484=2`（整表拷贝但不位移）做对照。

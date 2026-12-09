@@ -1051,8 +1051,23 @@ void AirportItlwmSkywalkInterface::disableDatapath(void)
 void AirportItlwmSkywalkInterface::stopWCL()
 {
     // Pending country tasks must observe shutdown under the same gate.
-    if (_fCommandGate)
-        _fCommandGate->runAction(stopWCLGated, this);
+    /*
+     * 0.6.44：闸门重入保护。
+     *
+     * stopWCLGated 内部会调 updateWCLLinkQuality(true)，而它又走
+     * _fCommandGate->runAction(...)。如果 stopWCL() 本来就已经在这个
+     * workloop 的闸门里（free()/睡眠/卸载路径都可能），那次 runAction
+     * 就是在等自己 —— 整机静默卡死，没有任何日志。
+     * 这里和 updateWCLLinkQuality 都加了 inGate() 判断，已经在闸门里
+     * 就直接调用 gated 体。
+     */
+    {
+        auto q0 = instance ? instance->getWorkQueue() : nullptr;
+        if (_fCommandGate && q0 && q0->inGate())
+            (void)stopWCLGated(nullptr, this, nullptr, nullptr, nullptr);
+        else if (_fCommandGate)
+            _fCommandGate->runAction(stopWCLGated, this);
+    }
     /* 先把挂到 27 命令表里的槽位收回来，再宣布停止。 */
     mtkUnhookWCLChannel();
     wclStopping = true;
@@ -1128,9 +1143,30 @@ IOReturn AirportItlwmSkywalkInterface::stopWCLGated(
 
 void AirportItlwmSkywalkInterface::updateWCLLinkQuality(bool force)
 {
-    if (_fCommandGate)
-        _fCommandGate->runAction(updateWCLLinkQualityGated, this,
-                                reinterpret_cast<void *>(uintptr_t(force)));
+    if (!_fCommandGate)
+        return;
+    /*
+     * 0.6.44：这是本项目最可能造成"点网络后整机卡死"的一处。
+     *
+     * updateWCLLinkQualityGated 的第一句就要求 queue->inGate()，也就是说
+     * 它本来就只能在闸门里跑。可是调用者里有一批**已经在闸门里**：
+     *   - stopWCLGated（自己就在闸门内）
+     *   - leaveWCLNetwork / abortWCLJoin（由 wclCommand 的 case 2/3 进入闸门）
+     *   - setWCL_LINK_STATE_UPDATE（27 在 WCL 线程上调，通常持闸）
+     *   - handleWCLEvent 的 DEAUTH / BEACON 分支（取决于 27 的调用线程）
+     * 这些路径再 runAction 就是"在闸门里等闸门"——IOCommandGate 不可重入，
+     * 于是整机静默冻住，既没有 panic 也没有日志，和实测现象完全一致。
+     *
+     * 已经在闸门里就直接调用 gated 体；否则保持原来的异步派发。
+     */
+    auto q = instance ? instance->getWorkQueue() : nullptr;
+    if (q && q->inGate()) {
+        (void)updateWCLLinkQualityGated(nullptr, this,
+                reinterpret_cast<void *>(uintptr_t(force)), nullptr, nullptr);
+        return;
+    }
+    _fCommandGate->runAction(updateWCLLinkQualityGated, this,
+                            reinterpret_cast<void *>(uintptr_t(force)));
 }
 
 IOReturn AirportItlwmSkywalkInterface::updateWCLLinkQualityGated(
