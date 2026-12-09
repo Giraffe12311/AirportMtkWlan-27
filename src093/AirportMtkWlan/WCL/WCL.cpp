@@ -169,20 +169,6 @@ static uint32_t mtk_wcl_cmd_hits[MTKWCL_CMD_SLOTS];
  */
 unsigned mtk_slot_last;
 unsigned long mtk_slot_seq;
-
-/*
- * 0.6.48：SSID 快照改为"闸门内只写内存、闸门外才发布"。
- *
- * mtk_publish_ssids 原来在 finishWCLScan 里直接 setProperty，而
- * finishWCLScan 是从 wclCommand case 4（= 27 的 setWCL_SCAN_ABORT）进来的，
- * **跑在持有 commandGate 的线程上**。setProperty 要拿注册表锁，
- * 0.6.17/0.6.18 已经记录过"在闸门上下文里写属性 → 与 configd/IOKit
- * 互相等锁 → 整机静默卡死"。
- *
- * 现在这里只填缓冲，由 watchdog 调用的 mtk_wcl_report 落地。
- */
-static char mtk_ssids_buf[700];
-static unsigned mtk_ssids_valid;
 static unsigned mtk_slot_hits[704];
 
 /* 0.6.46：点击后的快速发布窗口（200ms），由 watchdog 读取并递减 */
@@ -834,10 +820,6 @@ mtk_wcl_report(IOService *target, int state, unsigned nodes)
 				    "%d:%u,", k, mtk_slot_hits[k]);
 		target->setProperty("SimpleMtkWlanSlots", sbuf);
 	}
-	/* 0.6.48：SSID 快照在这里落地（watchdog 线程，不在闸门内） */
-	if (mtk_ssids_valid)
-		target->setProperty("SimpleMtkWlanSsids", mtk_ssids_buf);
-
 	target->setProperty("SimpleMtkWlanWcl", buf);
 
 	/*
@@ -3290,34 +3272,31 @@ mtk_publish_ssids(ieee80211com *ic, IOService *target)
         shown++;
     }
     snprintf(buf, sizeof(buf), "total=%d shown=%d %s", total, shown, body);
-    /*
-     * 0.6.48：只写内存，发布交给 watchdog 的 mtk_wcl_report。
-     * 本函数由 finishWCLScan 调用，跑在 commandGate 里，不能 setProperty。
-     */
-    memcpy(mtk_ssids_buf, buf, sizeof(mtk_ssids_buf));
-    mtk_ssids_buf[sizeof(mtk_ssids_buf) - 1] = 0;
-    mtk_ssids_valid = 1;
-    (void)target;
+    target->setProperty("SimpleMtkWlanSsids", buf);
 }
 
 void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)
 {
     /*
-     * 0.6.48：**这里不再调 mtk_mac_enforce()**。
+     * 0.6.48：**这里不再调 mtk_mac_enforce()**（只做这一处最小改动）。
      *
-     * 实测证据（analysis/freeze-trace.log，2026-12-10 00:12:17）：
-     * 27 第一次调用 setWCL_SCAN_ABORT(603) 的同一瞬间整机冻结
-     * —— cmdMask 0xb001 → 0xb011，603 命中 1 次，之后 seq 不再增长。
-     * 调用链是 setWCL_SCAN_ABORT → mtkGateRun(wclCommand,4) →
+     * 实测证据（analysis/freeze-trace-20261210-0012.log）：
+     * 27 第一次调用 setWCL_SCAN_ABORT(603) 的同一瞬间整机冻结 ——
+     * cmdMask 0xb001 → 0xb011、603 命中 1 次、之后 seq 停止增长。
+     * 调用链 setWCL_SCAN_ABORT → mtkGateRun(wclCommand,4) →
      * wclCommand case 4 → finishWCLScan()，**全程持有 commandGate**。
      *
-     * 而 mtk_mac_enforce() 走 ifnet_find_by_name / ifnet_set_lladdr，
+     * mtk_mac_enforce() 走 ifnet_find_by_name / ifnet_set_lladdr，
      * 两者都拿 ifnet 全局锁且可睡眠。MtkLog.cpp 早已写明这个死法：
-     * 我们持有 gate 去等 ifnet 锁，wifid/configd 持有 ifnet 锁等我们的
-     * gate（runAction）→ ABBA 死锁，无 panic、无日志、整机冻结。
+     * 我们持 gate 等 ifnet 锁，wifid/configd 持 ifnet 锁等我们的 gate
+     * → ABBA 死锁，无 panic、无日志、整机冻结。
      *
-     * 纠正 lladdr 这件事已经有一个独立的 1 秒定时器在做
-     * （MtkLog.cpp 的 gMtkMacTimer，它不在闸门里），这里没必要再冒一次险。
+     * lladdr 纠正已由 MtkLog.cpp 的独立 1 秒定时器（gMtkMacTimer，不在闸门里）
+     * 负责，这里没必要再冒一次险。
+     *
+     * 注意：0.6.48 还把 mtk_publish_ssids 的 setProperty 也移出了闸门，
+     * 那一处属于"理论高危"（注册表锁），实测未证实；本版**保留原样**，
+     * 以便把变量控制在一处。
      */
 
     mtk_sd_last_status = (int)status;
