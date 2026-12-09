@@ -412,3 +412,49 @@ _fCommandGate->runAction(updateWCLLinkQualityGated, this, force);
 重新启用驱动，点一次网络；若不再卡死，且 `SimpleMtkWlanGlue` 仍 `stage=0`，
 则基本可确认。若仍卡死，下一步应怀疑 477 起的虚表 +1 位移（`mtkvt484=1` 的
 lvl==1 分支），改为 `mtkvt484=2`（整表拷贝但不位移）做对照。
+
+---
+
+## 十二、第一段验证（0.6.47 + mtkprobe=0）：加载期安全 ✅
+
+### 结果
+
+```
+系统        macOS 27.2 (26B123)，正常进桌面
+kext        com.nullmoth.AirportMtkWlan27 (0.6.43)  ← 已加载，新 bundle id
+en1         不存在（预期：probe 被闸门跳过）
+SimpleMtkWlan* 属性  0 个（预期：控制器没启动）
+```
+
+**决定性证据** —— `IOKitDiagnostics` 的类实例计数：
+
+```
+"IOPCIEDeviceWrapper"=0   "AirportItlwm"=0   "AirportItlwmSkywalkInterface"=0
+"MtkMwx"=0                "MtkHalService"=0
+```
+
+我们的类**一个实例都没有**，但 kext 本身在 `kmutil showloaded` 里。
+这正是 `mtkprobe=0` 该有的效果：`probe()` 直接返回 NULL，一个字节都没碰硬件。
+
+### 结论
+
+1. **删掉 `OSBundleRequired=Network-Root` 有效** —— 加载失败/不匹配不再拖死 boot。
+2. **bundle id 改名有效** —— 与 `/Library/Extensions` 里 0.4.93 不再同 ID。
+3. **0.6.46 那次进不去系统，发生在 probe/start 阶段，不是加载期。**
+   加载期这条路径现在被证明是干净的。
+
+### 关于 SP47 日志
+
+`log show --predicate 'eventMessage CONTAINS "SP47"'` 和 `dmesg` 都查不到那两行。
+原因是 XYLog 走 IOLog，开机阶段的输出在统一日志里不一定留存。
+**但类实例计数已经足够定性**，不必依赖那两行。
+
+### 下一段（第二段）的风险说明
+
+第二段要放开 probe（`mtkprobe=1`），这是 0.6.46 挂掉的那一段。
+0.6.43/0.6.44/0.6.45 都用同一套 probe 代码正常开机过，0.6.46 的 diff 只有 76 行
+（槽位记账 + 200ms 快速发布），代码层面看不出会导致开不了机，
+所以更可能是**既有的死锁在开机早期被随机触发**。
+
+如果第二段又进不去：把 `mtkvt484` 改成 `0`（完全不做虚表替换）再试，
+就能把"虚表替换"这个变量排除掉。
