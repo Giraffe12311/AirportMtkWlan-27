@@ -22,6 +22,13 @@
 extern IOCommandGate *_fCommandGate;
 #endif
 
+/*
+ * 0.6.44：按名字修虚表的对照表。由 analysis/build_vtslots.py 从
+ * RTW89Wifi.kext 的 vtable 反推（它用真实 macOS 27 私有头编译，
+ * 槽位即权威值）。详见 analysis/RTW89-COMPARISON.md。
+ */
+#include "vtslots_gen.h"
+
 /* 0.5.14：接口入口账本（定义在 AirportItlwmV2.cpp 的 extern "C" 块里，
  * 随 SimpleMtkWlanRule 发布）。链接性必须和定义一致，否则 kxld 解析不到，
  * 整个 kext 装不进去（0.5.14 第一版就是这样开不了机的）。 */
@@ -1274,6 +1281,48 @@ vtswap_done:
                 if (base27 < 0 || base27 > 782)
                     base27 = 608;
                 if (lvl == 1) {
+                    /*
+                     * 0.6.44：按名字修表，取代 0.5.30 的常量位移。
+                     *
+                     * 常量位移治不好（2026-12-09 实测 + RTW89 真值反推）：
+                     * 我方手写头比 27 真实类少了若干方法，虚表被"压缩"，
+                     * 偏移在 -1..-4 之间漂移。点网络时 27 依次调
+                     *   setWCL_SCAN_ABORT(603) / getWCL_CHANNELS_INFO(535) /
+                     *   getHW_SUPPORTED_CHANNELS(503) / setCIPHER_KEY(556)
+                     * 全部落到签名不同的邻居函数上，按错误结构写调用者缓冲，
+                     * 内核态无日志冻结。
+                     *
+                     * 修法：先 1:1 拷贝（<477 与 >=621 这两段本来是对的），
+                     * 再按 kMtkVtSlotFix[] 把"27 的槽 R"改指"我方同名方法"，
+                     * 最后把压缩区里我方确实没有的槽（500-502/532/553-555）
+                     * 指向 mtk_vt_stub —— 它只返回 kIOReturnUnsupported，
+                     * 绝不触碰任何缓冲。
+                     */
+                    memcpy(nb + 2, ovt, cp * sizeof(uintptr_t));
+                    unsigned fixedN = 0, stubN = 0;
+                    const size_t nfix = sizeof(kMtkVtSlotFix) / sizeof(kMtkVtSlotFix[0]);
+                    for (size_t k = 0; k < nfix; ++k) {
+                        unsigned R = kMtkVtSlotFix[k].realSlot;
+                        unsigned O = kMtkVtSlotFix[k].ourSlot;
+                        if (R < cp && O < vtwords) {
+                            nb[2 + R] = ovt[O];
+                            ++fixedN;
+                        }
+                    }
+                    const size_t nstub = sizeof(kMtkVtStubSlots) / sizeof(kMtkVtStubSlots[0]);
+                    for (size_t k = 0; k < nstub; ++k) {
+                        unsigned R = kMtkVtStubSlots[k];
+                        if (R != 0 && R < cp) {
+                            nb[2 + R] = (uintptr_t)mtk_vt_stub;
+                            ++stubN;
+                        }
+                    }
+                    XYLog("[SPV29] name-based vtswap fixed=%u stubbed=%u cp=%zu\n",
+                          fixedN, stubN, cp);
+                    setProperty("SPV29Fixed", (UInt64)fixedN, 32);
+                    setProperty("SPV29Stubbed", (UInt64)stubN, 32);
+                } else if (lvl == 4) {
+                    /* 0.5.30 的旧做法（常量位移），仅留作对照/回退 */
                     for (size_t i = 0; i < cp; ++i) {
                         size_t src;
                         if (i >= (size_t)shiftAt && (base27 == 0 || i < (size_t)base27))
@@ -1308,7 +1357,10 @@ vtswap_done:
                  *
                  * 只改这一格：其余位移保持原样，避免牵动 484（信道，已实测有效）。
                  */
-                if (cp > 531)
+                /* 0.6.44：这条只对旧的常量位移档（lvl==4）有意义。
+                 * lvl==1 是按名字修表，531 已经被 kMtkVtSlotFix 正确指到
+                 * 我方 getWCL_BSS_INFO(530)，这里再强制 ovt[531] 会把它改坏。 */
+                if (lvl == 4 && cp > 531)
                     nb[2 + 531] = ovt[531];
                 XYLog("[SPV27] lvl=%d shiftAt=%d base=%d v484=%p -> %p v608=%p -> %p\n",
                       lvl, shiftAt, base27, (void *)ovt[484], (void *)nb[2 + 484],
