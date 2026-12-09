@@ -410,7 +410,20 @@ void AirportItlwm::watchdogAction(IOTimerEventSource *timer)
     }
 #endif
 
-    watchdogTimer->setTimeoutMS(kWatchDogTimerPeriod);
+    /*
+     * 0.6.46：点击后 mtk_fastpub_ticks>0，把 watchdog 从 1s 降到 200ms，
+     * 让 SimpleMtkWlanSlots 的 last 字段尽量逼近"冻死前最后进入的槽"。
+     * 150 次 × 200ms ≈ 30 秒后自动恢复 1s。
+     */
+    {
+        extern unsigned long mtk_fastpub_ticks;
+        if (mtk_fastpub_ticks > 0) {
+            --mtk_fastpub_ticks;
+            watchdogTimer->setTimeoutMS(200);
+        } else {
+            watchdogTimer->setTimeoutMS(kWatchDogTimerPeriod);
+        }
+    }
 }
 
 void AirportItlwm::fakeScanDone(OSObject *owner, IOTimerEventSource *sender)

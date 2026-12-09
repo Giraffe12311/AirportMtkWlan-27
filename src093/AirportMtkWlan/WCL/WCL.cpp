@@ -155,6 +155,34 @@ static void mtk_bssinfo_note(int tag, IOReturn rv, const void *buf, size_t len)
  */
 #define MTKWCL_CMD_SLOTS	32
 static uint32_t mtk_wcl_cmd_hits[MTKWCL_CMD_SLOTS];
+
+/*
+ * 0.6.46：槽位记账（P0 探针）。
+ *
+ * 死锁时 watchdog 也会停摆，所以只能靠"进入方法就先记账、由 watchdog 每秒
+ * 发布"的方式留下最后痕迹。cmdMask 只覆盖走 wclCommand 的调用，
+ * getWCL_BSS_INFO / getWCL_CHANNELS_INFO 等纯内存 getter 完全看不到；
+ * 这里在**每个 27 可达方法入口**都记一笔，并单独发布 SimpleMtkWlanSlots。
+ *
+ *   last = 最后进入的槽号    seq = 累计进入次数
+ * 看点：卡死后 last 指向的就是"进去就死"的那个槽。
+ */
+unsigned mtk_slot_last;
+unsigned long mtk_slot_seq;
+static unsigned mtk_slot_hits[704];
+
+/* 0.6.46：点击后的快速发布窗口（200ms），由 watchdog 读取并递减 */
+unsigned long mtk_fastpub_ticks;
+
+void mtk_slot_note(unsigned slot)
+{
+	if (slot < 704) {
+		mtk_slot_hits[slot]++;
+		mtk_slot_last = slot;
+		mtk_slot_seq++;
+	}
+}
+
 static uint32_t mtk_wcl_scan_req, mtk_wcl_scan_decode_fail;
 static uint32_t mtk_wcl_join_req, mtk_wcl_join_decode_fail;
 static uint32_t mtk_wcl_beacons, mtk_wcl_scandone;
@@ -778,6 +806,20 @@ mtk_wcl_report(IOService *target, int state, unsigned nodes)
 		    mtk_sel_rssi, mtk_sel_desreq, mtk_sel_deschan, mtk_sel_dessid,
 		    mtk_sel_desbssid[0], mtk_sel_desbssid[1], mtk_sel_desbssid[2],
 		    mtk_sel_desbssid[3], mtk_sel_desbssid[4], mtk_sel_desbssid[5]);
+	/*
+	 * 0.6.46：槽位记账快照。last 是最后进入的槽 —— 卡死时它就是元凶。
+	 * 只列 460..703 里命中过的，够看且不会把属性撑爆。
+	 */
+	{
+		char sbuf[640]; size_t so = 0; int k;
+		so += (size_t)snprintf(sbuf + so, sizeof(sbuf) - so,
+		    "last=%u seq=%lu n=", mtk_slot_last, mtk_slot_seq);
+		for (k = 460; k < 704 && so + 24 < sizeof(sbuf); k++)
+			if (mtk_slot_hits[k])
+				so += (size_t)snprintf(sbuf + so, sizeof(sbuf) - so,
+				    "%d:%u,", k, mtk_slot_hits[k]);
+		target->setProperty("SimpleMtkWlanSlots", sbuf);
+	}
 	target->setProperty("SimpleMtkWlanWcl", buf);
 
 	/*
@@ -2834,6 +2876,7 @@ IOReturn AirportItlwmSkywalkInterface::mtkGateRun(IOCommandGate::Action act,
 
 IOReturn AirportItlwmSkywalkInterface::setWCL_SCAN_REQ(apple80211ScanRequest *request)
 {
+	mtk_slot_note(608);
     mtk_wcl_sreq_hits++;
     IOReturn rv = mtkGateRun(wclCommand, nullptr, request);
     mtk_wcl_scan_start((int)rv);
@@ -2842,6 +2885,8 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_SCAN_REQ(apple80211ScanRequest *re
 
 IOReturn AirportItlwmSkywalkInterface::setWCL_SCAN_ABORT(void *)
 {
+	mtk_slot_note(603);
+	mtk_fastpub_ticks = 150;
     /* 0.5.52：27 每次准备 join 之前都会先中止扫描，这个计数能证明
      * "join 走到了中止扫描这一步"，从而判断它卡在中止之前还是之后。 */
     mtk_wcl_scan_aborts++;
@@ -2919,6 +2964,8 @@ IOReturn AirportItlwmSkywalkInterface::mtkWclOptAbort(unsigned slot)
 
 IOReturn AirportItlwmSkywalkInterface::setWCL_ASSOCIATE(apple80211AssocCandidates *request)
 {
+	mtk_slot_note(609);
+	mtk_fastpub_ticks = 150;
     mtk_wcl_assoc_hits++;
     return mtkGateRun(wclCommand, reinterpret_cast<void *>(1), request);
 }
@@ -2930,12 +2977,14 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_JOIN_ABORT(apple80211_wcl_abort_jo
 #endif
 {
     mtk_opt_bump(606);
+    mtk_slot_note(606);
     mtk_opt_dump(this);
     return mtkGateRun(wclCommand, reinterpret_cast<void *>(2), nullptr);
 }
 
 IOReturn AirportItlwmSkywalkInterface::setWCL_LEAVE_NETWORK(apple80211_leave_network *)
 {
+	mtk_slot_note(597);
     mtk_opt_bump(597);
     mtk_opt_dump(this);
     return mtkGateRun(wclCommand, reinterpret_cast<void *>(3), nullptr);
@@ -5194,6 +5243,7 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_LINK_STATE_UPDATE(apple80211_wcl_u
 
 IOReturn AirportItlwmSkywalkInterface::getWCL_BSS_INFO(apple80211_beacon_msg *data)
 {
+	mtk_slot_note(531);
     mtk_bssinfo_hits[5]++;   /* 0.5.59：确认 27 到底有没有走这条 */
     if (!data)
         return kIOReturnBadArgument;
@@ -5212,6 +5262,7 @@ IOReturn AirportItlwmSkywalkInterface::getWCL_BSS_INFO(apple80211_beacon_msg *da
 
 IOReturn AirportItlwmSkywalkInterface::getWCL_EXTENDED_BSS_INFO(apple80211_extended_bss_info *data)
 {
+	mtk_slot_note(538);
     if (!data)
         return kIOReturnBadArgument;
     IOReturn rv = mtkGateRun(wclCommand, reinterpret_cast<void *>(6), data);
@@ -5283,6 +5334,7 @@ IOReturn AirportItlwmSkywalkInterface::getWCL_LOW_LATENCY_INFO(apple80211_low_la
 
 IOReturn AirportItlwmSkywalkInterface::getWCL_CHANNELS_INFO(apple80211ChannelInfo *data)
 {
+	mtk_slot_note(535);
     mtk_ch_wcl_calls++;
     if (!data)
         return kIOReturnBadArgument;
@@ -5310,6 +5362,7 @@ IOReturn AirportItlwmSkywalkInterface::getWCL_CHANNELS_INFO(apple80211ChannelInf
 
 IOReturn AirportItlwmSkywalkInterface::getCHANNELS_INFO(apple80211_channels_info *data)
 {
+	mtk_slot_note(490);
     mtk_ch_info_calls++;
     if (!data)
         return kIOReturnBadArgument;
@@ -5328,6 +5381,7 @@ IOReturn AirportItlwmSkywalkInterface::getCHANNELS_INFO(apple80211_channels_info
  */
 IOReturn AirportItlwmSkywalkInterface::getCOUNTRY_CHANNELS_INFO(apple80211_channels_info *data)
 {
+	mtk_slot_note(526);
     mtk_ch_ctry_calls++;
     if (!data)
         mtk_ch_ctry_null++;
@@ -5385,6 +5439,7 @@ IOReturn AirportItlwmSkywalkInterface::copyWCLTrafficCounters(void *data)
 
 IOReturn AirportItlwmSkywalkInterface::setWCL_SET_SCAN_HOME_AWAY_TIME(scanHomeAndAwayTime *data)
 {
+	mtk_slot_note(612);
     if (!data)
         return kIOReturnBadArgument;
     if (!_fCommandGate)
@@ -5423,6 +5478,7 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_CONFIG_BG_PARAMS(apple80211_bg_par
 #ifdef AIRPORT_WCL
 IOReturn AirportItlwmSkywalkInterface::getBEACON_INFO(apple80211_beacon_info_t *data)
 {
+	mtk_slot_note(515);
     if (!_fCommandGate || !data)
         return kIOReturnNotReady;
     return mtkGateRun(wclCommand, reinterpret_cast<void *>(7), data);

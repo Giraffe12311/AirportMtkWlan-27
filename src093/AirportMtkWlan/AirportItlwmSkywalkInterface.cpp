@@ -29,6 +29,9 @@ extern IOCommandGate *_fCommandGate;
  */
 #include "vtslots_gen.h"
 
+/* 0.6.46：槽位记账（定义在 WCL/WCL.cpp），用于卡死后定位"最后进入的槽"。 */
+void mtk_slot_note(unsigned slot);
+
 /* 0.5.14：接口入口账本（定义在 AirportItlwmV2.cpp 的 extern "C" 块里，
  * 随 SimpleMtkWlanRule 发布）。链接性必须和定义一致，否则 kxld 解析不到，
  * 整个 kext 装不进去（0.5.14 第一版就是这样开不了机的）。 */
@@ -1509,6 +1512,7 @@ setAUTH_TYPE(struct apple80211_authtype_data *ad)
 IOReturn AirportItlwmSkywalkInterface::
 setCIPHER_KEY(struct apple80211_key *key)
 {
+	mtk_slot_note(556);
 #ifdef AIRPORT_WCL
     return mtkGateRun(wclCommand, reinterpret_cast<void *>(8), key);
 #else
@@ -2004,6 +2008,7 @@ getRSSI(struct apple80211_rssi_data *rd)
 IOReturn AirportItlwmSkywalkInterface::
 getRSN_IE(struct apple80211_rsn_ie_data *data)
 {
+	mtk_slot_note(536);
 #ifdef AIRPORT_WCL
     return mtkGateRun(wclCommand, reinterpret_cast<void *>(10), data);
 #elif defined(USE_APPLE_SUPPLICANT)
@@ -2029,6 +2034,7 @@ getRSN_IE(struct apple80211_rsn_ie_data *data)
 IOReturn AirportItlwmSkywalkInterface::
 setRSN_IE(struct apple80211_rsn_ie_data *data)
 {
+	mtk_slot_note(614);
 #ifdef AIRPORT_WCL
     return mtkGateRun(wclCommand, reinterpret_cast<void *>(9), data);
 #elif defined(USE_APPLE_SUPPLICANT)
