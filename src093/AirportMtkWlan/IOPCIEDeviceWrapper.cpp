@@ -11,6 +11,7 @@
 #include "Apple80211.h"
 
 #include "MtkMwx.hpp"
+#include <pexpert/pexpert.h>   /* 0.6.47：mtkprobe 闸门 */
 
 void smtw_log_init(void);
 
@@ -63,6 +64,32 @@ probe(IOService *provider, SInt32 *score)
 {
     smtw_log_init();
     XYLog("%s\n", __PRETTY_FUNCTION__);
+    /*
+     * 0.6.47：probe 闸门（boot-arg mtkprobe=0）。
+     *
+     * 背景：这台机器是 A2X/Liberator 平台，`kmutil load` 拒绝为 x86_64
+     * 建运行时集合（实测 "unsupported arch: x86_64 / Unsupported
+     * collection kind"），所以**没有"运行时加载测试"这条路**，只能开机注入。
+     * 而开机注入一旦在 probe 里挂住就是进不去系统。
+     *
+     * 这个闸门把风险切成两段：
+     *   mtkprobe=0  kext 照常加载、注册表里能看到，但**一个字节都不碰硬件**
+     *               （不 mwx_match、不开 MSI）。用来验证"加载本身"安不安全。
+     *   mtkprobe=1  完整 probe（默认行为）。
+     * 两段分开验，挂了也知道是加载期还是 probe 期。
+     */
+    {
+        static int probeGate = -1;
+        if (probeGate < 0) {
+            int v = 1;
+            probeGate = (PE_parse_boot_argn("mtkprobe", &v, sizeof(v)) && v == 0) ? 0 : 1;
+            XYLog("[SP47] mtkprobe=%d\n", probeGate);
+        }
+        if (probeGate == 0) {
+            XYLog("[SP47] probe skipped by boot-arg, hardware untouched\n");
+            return NULL;
+        }
+    }
     bool isMatch = false;
     super::probe(provider, score);
     UInt8 msiCap;

@@ -74,7 +74,14 @@
 		<key>com.apple.kpi.mach</key>
 		<string>16.7</string>
 	</dict>
-	<key>OSBundleRequired</key>
-	<string>Network-Root</string>
+	<!--
+	  0.6.47：**故意删掉 OSBundleRequired = Network-Root**。
+
+	  第三方 Wi-Fi kext 不需要它。带着这一项时，kext 会在根文件系统挂载
+	  之前就被要求可用：只要我们 probe 失败（甚至只是慢一点），整个 boot
+	  就会被它拖死 —— 表现就是"进不去系统"，而且盘上没有任何可查的日志。
+	  删掉之后最坏情况只是"驱动不加载、Wi-Fi 不可用"，系统照常进桌面，
+	  还能 `log show` 看原因。这一条是血换来的，别再随手加回去。
+	-->
 </dict>
 </plist>

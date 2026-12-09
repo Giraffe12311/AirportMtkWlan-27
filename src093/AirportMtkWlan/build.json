@@ -1,7 +1,7 @@
 {
  "_modification_notice": "Modified by the RZ616/Tahoe derivative on 2026-10-22; see MODIFICATIONS.md.",
  "product": "AirportMtkWlan",
- "module": "com.nullmoth.AirportMtkWlan",
+ "module": "com.nullmoth.AirportMtkWlan27",
  "version": "0.6.43",
  "deployment_target": "26.0",
  "prefix_header": "AirportMtkWlan/PrivateSPI.pch",
