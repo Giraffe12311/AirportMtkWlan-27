@@ -60,7 +60,7 @@ for s in "Rebuilt-0.6.43-glue" "SimpleMtkWlanGlue" "mtkglue"; do
   fi
 done
 NM="${DEVELOPER_DIR:-/Library/Developer/CommandLineTools}/usr/bin/llvm-nm"
-[ -x "$NM" ] || NM=/Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin/llvm-nm
+[ -x "$NM" ] || NM="${CLT_ROOT:-/Library/Developer/CommandLineTools}/usr/bin/llvm-nm"
 if [ -x "$NM" ]; then
   ND=$("$NM" "$BIN" 2>/dev/null | grep -c " [Tt] .*ieee80211_")
   NU=$("$NM" "$BIN" 2>/dev/null | grep -c "^ *U ")

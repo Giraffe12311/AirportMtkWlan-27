@@ -9,8 +9,8 @@
 
 依赖：
   /tmp/io_text.bin /tmp/io_syms.json  （由 kc_dump.py 生成）
-  /Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin/llvm-objdump
-  /Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin/llvm-cxxfilt
+  $CLT_ROOT/usr/bin/llvm-objdump   （CLT_ROOT 默认 /Library/Developer/CommandLineTools）
+  $CLT_ROOT/usr/bin/llvm-cxxfilt
 
 设计说明：
   - __TEXT 里有大量内部函数没有符号。反汇编时用 "下一个符号的地址" 当上界，
@@ -25,7 +25,8 @@ import struct
 import subprocess
 import sys
 
-TC = "/Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin"
+TC = (os.environ.get("CLT_ROOT") or
+      "/Library/Developer/CommandLineTools") + "/usr/bin"
 OBJDUMP = os.path.join(TC, "llvm-objdump")
 CXXFILT = os.path.join(TC, "llvm-cxxfilt")
 SYMS = "/tmp/io_syms.json"

@@ -13,7 +13,7 @@
 |---|---|
 | 系统 | macOS 27.2 (26B123)，Darwin 27.2.0，x86_64 |
 | 本机 swift/CLT | `/Library/Developer/CommandLineTools` **不存在**（`xcode-select` 报错） |
-| 可用工具链 | `/Volumes/Tahoe/Library/Developer/CommandLineTools`（Apple clang 21.0.0，SDKs 里有 `MacOSX.sdk`） |
+| 可用工具链 | `$DEVELOPER_DIR`（Apple clang 21.0.0，SDKs 里有 `MacOSX.sdk`） |
 | 内核集合 | `/System/Library/KernelCollections/BootKernelExtensions.kc`（可读，含 `com.apple.iokit.IO80211Family` 全部符号，18762 个） |
 | 全量构建 | `bash build_gate_full.sh` ✅ 15 个 TU 全过，链接 rc=0，产物 2,874,616 字节 |
 
@@ -92,7 +92,7 @@ postMessage(msg,data,len,sync)
 ### 2.3 工具（本次新增，放在 `analysis/`）
 
 ```bash
-OBJ=/Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin/llvm-objdump
+OBJ=$DEVELOPER_DIR/usr/bin/llvm-objdump
 python3 analysis/kc_dump.py --entry com.apple.iokit.IO80211Family \
         --text-out /tmp/io_text.bin --syms-json /tmp/io_syms.json
 python3 analysis/mk_seg.py /tmp/io_text.bin /tmp/io.elf 0xffffff8001e80000

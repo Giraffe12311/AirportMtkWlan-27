@@ -5,7 +5,7 @@
 
 之后：
 
-    OBJDUMP=/Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin/llvm-objdump
+    OBJDUMP=${CLT_ROOT:-/Library/Developer/CommandLineTools}/usr/bin/llvm-objdump
     $OBJDUMP -d --start-address=0xffffff8001e91ab6 \\
                     --stop-address=0xffffff8001e91b60 /tmp/io_text.elf
 

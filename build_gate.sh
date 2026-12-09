@@ -4,10 +4,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/src093" || exit 1
 ROOT=$(pwd)
-# CLT 不一定在 /Volumes/Tahoe（卷名会随挂载变化），按顺序探测
+# CLT 不一定在默认位置（也可能挂在别的卷上），按顺序探测
 CLTROOT=""
 for c in /Library/Developer/CommandLineTools \
-         "/Volumes/Tahoe/Library/Developer/CommandLineTools" \
          /Volumes/*/Library/Developer/CommandLineTools; do
   if [ -x "$c/usr/bin/clang" ] && "$c/usr/bin/clang" --version 2>/dev/null | grep -q "Apple clang"; then
     CLTROOT="$c"; break

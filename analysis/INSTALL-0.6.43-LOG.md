@@ -31,7 +31,7 @@ XTools 不在 `/Library/Developer/CommandLineTools`，而在 Tahoe 卷上，必�
 ```bash
 cd src093
 export PATH="$HOME/.local/bin:$PATH"
-export DEVELOPER_DIR=/Volumes/Tahoe/Library/Developer/CommandLineTools
+export DEVELOPER_DIR=$DEVELOPER_DIR
 bash build.sh          # 58 sources -> build/Release/AirportMtkWlan.kext，自动 ad-hoc 签名
 ```
 

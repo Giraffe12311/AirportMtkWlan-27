@@ -20,8 +20,9 @@ import sys
 BASE = 0xFFFFFF8001E80000
 TEXT = "/tmp/io_text.bin"
 SYMS = "/tmp/io_syms.json"
-OBJDUMP = "/Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin/llvm-objdump"
-CXXFILT = "/Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin/llvm-cxxfilt"
+CLT = (os.environ.get("CLT_ROOT") or "/Library/Developer/CommandLineTools")
+OBJDUMP = CLT + "/usr/bin/llvm-objdump"
+CXXFILT = CLT + "/usr/bin/llvm-cxxfilt"
 
 text = open(TEXT, "rb").read()
 raw_syms = json.load(open(SYMS))

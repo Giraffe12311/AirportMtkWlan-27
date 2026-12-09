@@ -43,7 +43,7 @@ kext 链接允许未解析符号，所以它的 `rc=0` 什么都证明不了。
 ```bash
 cd src093
 export PATH="$HOME/.local/bin:$PATH"                       # 需要 python3
-export DEVELOPER_DIR=/Volumes/Tahoe/Library/Developer/CommandLineTools  # 本机 CLT 在 Tahoe 卷
+export DEVELOPER_DIR=$DEVELOPER_DIR  # 若 CLT 不在默认位置，用 `DEVELOPER_DIR` 指定
 bash build.sh
 ```
 
@@ -52,7 +52,7 @@ bash build.sh
 自检（必须是 414 / 958，`ieee80211_input` 必须是 `T`）：
 
 ```bash
-NM=/Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin/llvm-nm
+NM=$DEVELOPER_DIR/usr/bin/llvm-nm
 $NM build/Release/AirportMtkWlan.kext/Contents/MacOS/AirportMtkWlan | grep -c " [Tt] .*ieee80211_"
 $NM build/Release/AirportMtkWlan.kext/Contents/MacOS/AirportMtkWlan | grep -c "^ *U "
 ```

@@ -17,7 +17,6 @@ cd "$(dirname "$0")/src093" || exit 1
 # CLT 不一定在 /Library/Developer/CommandLineTools；本机在 Tahoe 卷上。
 CLTROOT=""
 for c in /Library/Developer/CommandLineTools \
-         "/Volumes/Tahoe/Library/Developer/CommandLineTools" \
          /Volumes/*/Library/Developer/CommandLineTools; do
   if [ -x "$c/usr/bin/clang" ] && "$c/usr/bin/clang" --version 2>/dev/null | grep -q "Apple clang"; then
     CLTROOT="$c"; break

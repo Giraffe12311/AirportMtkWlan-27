@@ -12,7 +12,7 @@
     27 上 IIO80211Family 的静态基址是 0xffffff8001e80000（与 26 的
     0x...0c00000 不同），KASLR slide 之后才是运行地址。
   - 本机没有 capstone/keystone，反汇编请用
-      /Volumes/Tahoe/Library/Developer/CommandLineTools/usr/bin/llvm-objdump
+      $DEVELOPER_DIR/usr/bin/llvm-objdump
     （先按 KC 里的原样品段写成一份最小 Mach-O，见 mk_seg.py）。
 """
 
