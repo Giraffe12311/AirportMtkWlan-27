@@ -2386,3 +2386,31 @@ set_bit(...); call __rtw89_pci_tx_kick_off
 
 ## 下一步（推荐路径 A 的具体执行）
 用 lldb/反汇编对照 rtw89d 的 TX 环初始化与 kick 时序，找出我们缺失的步骤。
+
+---
+
+# 澄清：rtw89d 是 Realtek 芯片驱动，不能作为 MT7922 的寄存器参考（2026-12-11 08:3x）
+
+## 反汇编结果
+`_rtw89_pci_ops_tx_kick_off` → `set_bit` + `__rtw89_pci_tx_kick_off`；
+后者调用 **`_rtw89_write16`** 写索引（Realtek 的环索引是 16 位寄存器）。
+
+## 关键澄清
+`rtw89d` 是 **RTL8922AE（Realtek 芯片）** 的驱动，**不是 MT7922**。
+→ 它只能提供"守护架构"参考，**不能**提供 MT7922 的寄存器/SD 语义参考。
+（MT7922 的环索引是 32 位 `MT_DMA_CPU_IDX`，与 rtw89 不同。）
+
+## 对照 HAL(MT7922 同芯片源码) 的结果
+```
+HAL mwx_dma_txwi_enqueue / tx enqueue: 写 MT_DMA_CPU_IDX = mq_prod  (32 位)
+我们的实现:                            写 0xd4300+8 = cidx        (32 位)
+→ 完全一致
+```
+加上此前 TXWI 全字段与 mt76 一致、TX_DMA_EN=1、描述符被消费但无 TXS/无空口信号。
+
+## 结论
+MT7922 的 TX 未发射问题，**在本机已无可用的参考实现**（HAL 源码与我们实现一致；
+Realtek 驱动是别的芯片）。要突破只剩两条路：
+1. **空口抓包**（需第二台设备/Linux monitor 网卡）—— 确认到底有没有发出去；
+2. **逐字节移植 HAL 的完整 TX 路径**（queue_alloc + txwi 池 + descriptor 生命周期），
+   工作量大，且我们已比对的字段都一致，收益不确定。
