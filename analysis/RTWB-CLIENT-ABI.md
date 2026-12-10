@@ -672,3 +672,31 @@ chunk0 (TXD, cid=0xee, 4032B) -> DIDX 卡在 1 达 1.5s              ❌ 未被�
 - 数据片很可能要 **raw（不带 TXD）** —— 与 HAL 对 `FW_SCATTER` 跳过 TXD 构造一致；
 - 需**重启后单次运行 raw 模式**验证：init(TXD) DIDX=1 → raw chunk DIDX=2 即证明格式对；
 - 若 raw 也被拒，则考虑 chunk 需按 4KB 对齐/不同长度或 FWDL 有自己的头。
+
+---
+
+# 干净 raw 单片测试（重启后单次）：raw 数据片同样被拒
+
+```
+mode=raw fwlen=137632
+ring CNT=16 CIDX=0 DIDX=0
+init(TXD) -> DIDX=1  HOST=0x04000000        ✅
+chunk0(raw, 4032B) -> DIDX 停在 1（1s+）     ❌
+```
+
+## 定论
+
+- **init_download 命令一定能进**（DIDX=1）；
+- **数据片无论 TXD 还是 raw 都不被取**（DIDX 保持 1）；
+- 说明固件数据不是"简单往 ring16 塞 4032 字节"就能下载——ROM 的 FWDL 协议还有
+  我们没复现的细节（环号/头/节奏/状态轮询）。
+
+## 建议（停止盲试，转正确方法）
+
+用我们**自己的 HAL 源码**（`MtkMwx.cpp` 的 `mwx_dma_tx_enqueue`/`mwx_mcu_send_mbuf`
+FW_SCATTER 分支/`mwx_queue_*`）逐行对照，把 FWDL 队列的：
+descriptor 打包、CIDX/DIDX 语义、分段数与 LAST_SEC、以及 ROM 侧的启动/状态轮询
+完整移植，而不是近似猜测。
+
+这已超出"几个常量补丁"的范畴，属于守护的核心驱动开发。当前已验证到的边界是：
+**桥 + 用户态 BAR0/DMA + WFSYS + 芯片ID + ring16 命令入固件 —— 全通；固件数据下载未通。**
