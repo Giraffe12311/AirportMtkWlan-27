@@ -137,7 +137,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    uint32_t req[3]={addr,len,mode}; mcu(cid,req,12,"init");
    scatter(pf+offs,len,"scatter");
  }
- mcu(0x07,(uint8_t[4]){0,0,0,0},4,"patch_finish");
+ mcu(0x07,(uint8_t[4]){0,0,0,0},4,"patch_finish"); printf("  MISC after patch = 0x%08x\n",rgr(0x7c0600f0));
  {uint32_t op=0; mcu(0x10,&op,4,"patch_sem_rel");}
  /* RAM: trailer 36 at end, regions 40 before it */
  const uint8_t*tr=rf+rl-36; uint32_t rn=tr[2]; printf("ram regions=%u\n",rn);
@@ -151,7 +151,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    scatter(rf+off,len,"scatter"); off+=len;
  }
  if(argc>4&&strcmp(argv[4],"noover")==0){override=0;option=0;} else { if(override) option|=1u; }
- printf("ram start override=0x%x option=0x%x\n",override,option);
+ printf("  MISC after ram = 0x%08x\n",rgr(0x7c0600f0)); printf("ram start override=0x%x option=0x%x\n",override,option);
  {uint32_t req[2]={option,override}; mcu(0x02,req,8,"fw_start");}
  {int rd=0;for(int t=0;t<1000;t++){uint32_t v=rgr(0x7c0600f0);if((v&3)==3){rd=1;printf("N9_RDY=1 at %dms reg=0x%08x\n",t*10,v);break;}usleep(10000);} if(!rd)printf("N9 timeout reg(0x7c0600f0)=0x%08x\n",rgr(0x7c0600f0));} 
  printf("final HOST=0x%08x\n",rr(0xd4200));
