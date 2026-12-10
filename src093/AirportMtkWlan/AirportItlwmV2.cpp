@@ -403,6 +403,20 @@ void AirportItlwm::watchdogAction(IOTimerEventSource *timer)
      */
     if (fNetIf) {
         auto skywalk = static_cast<AirportItlwmSkywalkInterface *>(fNetIf);
+        /*
+         * 0.6.50：boot-arg mtkfake603=N（秒）时，周期性走一遍 603 路径，
+         * 让"点网络就冻"变成"到点就冻"，二分只靠改 boot-arg、不必点击。
+         */
+        {
+            extern int mtkFake603();
+            static unsigned fakeTick;
+            int period = mtkFake603();
+            if (period > 0 && ++fakeTick >= (unsigned)period) {
+                fakeTick = 0;
+                XYLog("[SP50] watchdog fake 603\n");
+                skywalk->mtkFakeScanAbort();
+            }
+        }
         /* 0.5.23：agent 是 27 在上电之后挂上去的，可能被重建，每秒复查一次。 */
         skywalk->mtkMaybeDetachWCL();
         skywalk->notifyBackgroundWCLScan();

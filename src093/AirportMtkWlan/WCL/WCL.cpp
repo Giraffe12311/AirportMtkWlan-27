@@ -169,6 +169,89 @@ static uint32_t mtk_wcl_cmd_hits[MTKWCL_CMD_SLOTS];
  */
 unsigned mtk_slot_last;
 unsigned long mtk_slot_seq;
+
+/*
+ * 0.6.51：SSID 快照改"闸门内只写内存，闸门外再 setProperty"。
+ *
+ * 二分证据（analysis/freeze-trace*.log，2026-12-10）：
+ *   - 点网络 → 603 → wclCommand case 4 → finishWCLScan → mtk_publish_ssids
+ *     → setProperty  ............ 必冻（603 首次命中即断）
+ *   - 同一路径跳过 publish_ssids（lvl=3）... 45 秒 / 603 命中 28 次，不冻
+ *   - 完全没点网络、603 一次未调（01:00-01:01）... 照样挂
+ *     ↑ 说明还有第二个触发点：watchdog → notifyBackgroundWCLScan
+ *       → finishWCLScan → 同一句 setProperty
+ *
+ * 两处共用同一个根因：**闸门上下文里 setProperty 要拿注册表锁**，
+ * 而点击/扫描时 airportd 正在遍历注册表 → 互相等 → 无 panic 整机挂死
+ * （0.6.17/0.6.18 已记录过同一死法）。
+ *
+ * 所以这里只落地数据，由 watchdog 的 mtk_wcl_report（不在闸门里）发布。
+ */
+static char mtk_ssids_buf[700];
+static volatile unsigned mtk_ssids_pending;
+
+/*
+ * 0.6.50：603(setWCL_SCAN_ABORT) 冻结的二分工具。
+ *
+ * 实测（analysis/freeze-trace.log，两次一致）：27 第一次调用 603 的同一瞬间
+ * 整机冻结，cmdMask 0xb001→0xb011、603 命中 1 次、之后 seq 停止增长。
+ * 0.6.49 已移除 finishWCLScan 里的 mtk_mac_enforce()（ifnet 全局锁），
+ * **冻结依旧** → 元凶在 603 路径的别处。
+ *
+ * 603 的完整路径：
+ *   setWCL_SCAN_ABORT → mtkGateRun(wclCommand,4) → wclCommand case 4
+ *                     → finishWCLScan()  [闸门内]
+ *
+ * 用 boot-arg mtkstub603=N 逐级切断（默认 0 = 不干预）：
+ *   1  连闸门都不取，直接返回成功      → 区分"取闸门"与"闸门内"
+ *   2  取闸门，但 case 4 不调 finishWCLScan → 区分"闸门内分发"与"finishWCLScan 体"
+ *   3  调 finishWCLScan，但跳过 mtk_publish_ssids（闸门内 setProperty）
+ *
+ * 另加 boot-arg mtkfake603=N（秒）：让 watchdog 每 N 秒自己走一遍 603 路径，
+ * 这样**不用点网络也能复现**，可以纯靠 boot-arg 二分。
+ */
+static int mtk_stub603 = -1;
+static int mtk_fake603 = -1;
+
+static inline int mtkStub603()
+{
+    if (mtk_stub603 < 0) {
+        int v = 0;
+        mtk_stub603 = (PE_parse_boot_argn("mtkstub603", &v, sizeof(v)) && v > 0) ? v : 0;
+        XYLog("[SP50] mtkstub603=%d\n", mtk_stub603);
+    }
+    return mtk_stub603;
+}
+
+static int mtk_cur_level = -1;
+static int mtk_cycle603 = -1;
+unsigned mtk_slot_level;   /* 当前生效的 stub 级别，随 SimpleMtkWlanSlots 发布 */
+
+int mtkCycle603()
+{
+    if (mtk_cycle603 < 0) {
+        int v = 0;
+        mtk_cycle603 = (PE_parse_boot_argn("mtkcycle603", &v, sizeof(v)) && v > 0) ? v : 0;
+        XYLog("[SP50] mtkcycle603=%d\n", mtk_cycle603);
+    }
+    return mtk_cycle603;
+}
+
+/* 手动级别（mtkstub603）优先；fake 循环开启时用动态级别 */
+static inline int mtkLevel603()
+{
+    return mtk_cur_level >= 0 ? mtk_cur_level : mtkStub603();
+}
+
+int mtkFake603()
+{
+    if (mtk_fake603 < 0) {
+        int v = 0;
+        mtk_fake603 = (PE_parse_boot_argn("mtkfake603", &v, sizeof(v)) && v > 0) ? v : 0;
+        XYLog("[SP50] mtkfake603=%d\n", mtk_fake603);
+    }
+    return mtk_fake603;
+}
 static unsigned mtk_slot_hits[704];
 
 /* 0.6.46：点击后的快速发布窗口（200ms），由 watchdog 读取并递减 */
@@ -813,13 +896,19 @@ mtk_wcl_report(IOService *target, int state, unsigned nodes)
 	{
 		char sbuf[640]; size_t so = 0; int k;
 		so += (size_t)snprintf(sbuf + so, sizeof(sbuf) - so,
-		    "last=%u seq=%lu n=", mtk_slot_last, mtk_slot_seq);
+		    "last=%u seq=%lu lvl=%u n=", mtk_slot_last, mtk_slot_seq, mtk_slot_level);
 		for (k = 460; k < 704 && so + 24 < sizeof(sbuf); k++)
 			if (mtk_slot_hits[k])
 				so += (size_t)snprintf(sbuf + so, sizeof(sbuf) - so,
 				    "%d:%u,", k, mtk_slot_hits[k]);
 		target->setProperty("SimpleMtkWlanSlots", sbuf);
 	}
+	/* 0.6.51：SSID 快照在这里落地（watchdog 线程，不在 commandGate 内） */
+	if (mtk_ssids_pending) {
+		mtk_ssids_pending = 0;
+		target->setProperty("SimpleMtkWlanSsids", mtk_ssids_buf);
+	}
+
 	target->setProperty("SimpleMtkWlanWcl", buf);
 
 	/*
@@ -2852,6 +2941,11 @@ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *target, void *a0, vo
                 bzero(a2, 0x38);
             return kIOReturnSuccess;
         case 4:
+            if (mtkLevel603() == 2) {
+                /* 0.6.50：取了闸门但不进 finishWCLScan */
+                XYLog("[SP50] 603 stub=2 (gate, no finishWCLScan)\n");
+                return kIOReturnSuccess;
+            }
             self->finishWCLScan(kIOReturnAborted);
             return kIOReturnSuccess;
     }
@@ -2890,7 +2984,43 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_SCAN_ABORT(void *)
     /* 0.5.52：27 每次准备 join 之前都会先中止扫描，这个计数能证明
      * "join 走到了中止扫描这一步"，从而判断它卡在中止之前还是之后。 */
     mtk_wcl_scan_aborts++;
+    if (mtkLevel603() == 1) {
+        /* 0.6.50：连闸门都不取 —— 用来区分"取闸门时卡住"与"闸门内卡住" */
+        XYLog("[SP50] 603 stub=1 (no gate)\n");
+        return kIOReturnSuccess;
+    }
     return mtkGateRun(wclCommand, reinterpret_cast<void *>(4), nullptr);
+}
+
+/*
+ * 0.6.50：由 watchdog 定时触发，走与 setWCL_SCAN_ABORT 完全相同的路径。
+ * 这样不点网络也能复现冻结，二分只靠改 boot-arg。
+ */
+void AirportItlwmSkywalkInterface::mtkFakeScanAbort()
+{
+    static unsigned cyc;
+    int level;
+    if (mtkCycle603() > 0) {
+        /*
+         * 每次 fake 推进一级：1 → 2 → 3，循环。
+         * **故意不含 0（完整路径）** —— 那一级已知必冻（实测两次），
+         * 放进来只会让机器白冻一次。三级都跑完还不冻，
+         * 就能反推元凶是 level 3 相比 level 0 唯一多出来的那一步：
+         * mtk_publish_ssids() 的闸门内 setProperty。
+         */
+        level = (int)(cyc++ % 3) + 1;
+    } else {
+        level = mtkStub603();
+    }
+    mtk_cur_level = level;
+    mtk_slot_level = (unsigned)level;
+    mtk_slot_note(603);
+    mtk_fastpub_ticks = 150;
+    mtk_wcl_scan_aborts++;
+    XYLog("[SP50] fake 603 level=%d\n", level);
+    if (level == 1)
+        return;                     /* 连闸门都不取 */
+    (void)mtkGateRun(wclCommand, reinterpret_cast<void *>(4), nullptr);
 }
 
 /*
@@ -3272,7 +3402,11 @@ mtk_publish_ssids(ieee80211com *ic, IOService *target)
         shown++;
     }
     snprintf(buf, sizeof(buf), "total=%d shown=%d %s", total, shown, body);
-    target->setProperty("SimpleMtkWlanSsids", buf);
+    /* 0.6.51：只写内存（本函数在闸门内被调用），发布交给 mtk_wcl_report */
+    memcpy(mtk_ssids_buf, buf, sizeof(mtk_ssids_buf));
+    mtk_ssids_buf[sizeof(mtk_ssids_buf) - 1] = 0;
+    mtk_ssids_pending = 1;
+    (void)target;
 }
 
 void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)
@@ -3307,7 +3441,12 @@ void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)
         mtk_sd_start_ns = 0;
     }
     mtk_wcl_scandone_hit((int)status);
-    mtk_publish_ssids(fHalService->get80211Controller(), this);
+    if (mtkLevel603() == 3) {
+        /* 0.6.50：跳过闸门内的 setProperty（注册表锁） */
+        XYLog("[SP50] 603 stub=3 (skip publish_ssids)\n");
+    } else {
+        mtk_publish_ssids(fHalService->get80211Controller(), this);
+    }
     if (!scanPending) {
         /*
          * macOS 27's airportd never issues beginWCLScan -- its command bitmap

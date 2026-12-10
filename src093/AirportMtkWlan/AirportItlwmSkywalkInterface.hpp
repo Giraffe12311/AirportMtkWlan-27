@@ -582,6 +582,8 @@ public:
     void notifyBackgroundWCLScan();
     void reannounceWCLDriver();
     void mtkMaybeDetachWCL();   /* 0.5.23：boot-arg mtknowcl=1 时摘掉 WCL 派发对象 */
+    /* 0.6.50：由 watchdog 定时走一遍 603(setWCL_SCAN_ABORT) 路径，用于免点击复现冻结 */
+    void mtkFakeScanAbort();
     /*
      * 0.5.83：27 的 WCLNetManager::updateBss 只从它自己的命令通道（0x1b1）
      * 取当前 BSS，从不问驱动要（0.5.71 的运行时计数器已证死）。所以在
