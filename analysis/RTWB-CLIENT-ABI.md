@@ -320,3 +320,39 @@ mwx_mcu_start_patch()
   DMA 缓冲物理地址填描述符，否则设备会 DMA 到别处。
 - 下一步：把 WFDMA0 MCU TX/RX 环 + `mwx_mcu_txd` 移植进工具，先发一条
   `TARGET_ADDRESS_LEN_REQ` 看 MCU 是否回应，再走 FW_SCATTER。
+
+---
+
+# M1 第一阶段：WFDMA 环寄存器普查（2026-12-10 23:5x）
+
+工具：`analysis/a2x-src/rtwbdma.c`（arm64）。
+
+```
+GLO_CFG(0xd4208) = 0x1010b870   (TX_DMA_EN=0, RX_DMA_EN=0 → 引擎关)
+INT_STA(0xd4200) = 0x00000000
+INT_ENA(0xd4204) = 0x00000000
+
+环寄存器布局确认（BASE/CNT/CIDX/DIDX 各 4 字节，间隔 0x10）：
+  TX_DATA @0xd4300  BASE=0 CNT=0x200 CIDX=0 DIDX=0
+  TX_FWDL @0xd4400  BASE=0 CNT=0x200 CIDX=0 DIDX=0
+  TX_MCU  @0xd4410  BASE=0 CNT=0x200 CIDX=0 DIDX=0   ← MCU 命令环
+  RX_DATA @0xd4520  BASE=0 CNT=0x200 CIDX=0 DIDX=0
+  RX_FWDL @0xd4500  BASE=0 CNT=0x200 CIDX=0 DIDX=0
+  RX_MCU  @0xd4540  BASE=0 CNT=0x200 CIDX=0 DIDX=0   ← MCU 响应环
+CONN_INFRA(0xf0140)=0x00000011 (WFSYS 已复位)
+```
+
+结论：**WFDMA 地址块读得到、环寄存器布局确认、引擎处于关闭的 ROM 初始态。**
+这是编程环的必要前提。
+
+## M1 第二阶段（下一步，需谨慎）
+
+1. `dmaAlloc` 两块缓冲：一块做 TX_MCU 环描述符表（16B/项），一块做 RX_MCU 环描述符表，
+   再各配数据缓冲；描述符 `mwx_desc{buf0,ctrl,buf1,info}`；
+2. 写 TX_MCU/RX_MCU 的 BASE=缓冲物理地址、CNT、CIDX/DIDX=0；
+3. 置 `GLO_CFG.TX_DMA_EN|RX_DMA_EN`；
+4. 组装 `mwx_mcu_txd`(48B)+`TARGET_ADDRESS_LEN_REQ` 负载，写进 TX 缓冲，更新 CIDX；
+5. 轮询 TX DIDX 前进（设备已取）与 RX DIDX（有响应），读 RX 描述符内容。
+
+> 风险：必须只用桥 `dmaAlloc` 给的物理地址填 BASE 与 buf0，否则设备 DMA 会写到别处。
+> 建议先**重启一次**清掉我们之前写的 SRAM 测试图样，再做第二阶段。
