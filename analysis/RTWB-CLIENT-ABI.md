@@ -1206,3 +1206,26 @@ ctrl=0xc02c0000（有效长度 0x2c=44B）
 ## 修复要点（重要，写入 ABI 笔记）
 > **connac2 `mt76_connac2_mcu_uni_txd` 的 txd[0..1]（硬件描述符）必须为 0**；
 > 命令信息只放在 DW1..DW4（len/cid/pkt_type/seq/checksum/s2d/option）。
+
+---
+
+# MAC 已获（HAL参考）+ 用户态业务命令仍未回（2026-12-11 02:0x）
+
+## HAL 参考（gate=45 日志，已存档 analysis/hal-log-g45.txt）
+```
+mcu tx cmd=0x0004008a seq=11 len=0 txd_len=64 q_reg=0x000d4410
+mwx0: address 00:41:0e:9f:94:f5        ← 本机 MAC
+mwx0: MCU init NIC capability ok
+```
+→ **本机 MT7922 MAC = 00:41:0e:9f:94:f5**；GET_NIC_CAPAB 命令号/长度与用户态一致。
+
+## 用户态复刻结果
+- 用 HAL 同款：mcu_txd(txd[0]/[1]=TYPE_CMD|Q_IDX)、RX ring0(0xd4500,8)、排空启动事件；
+- 发 GET_NIC/EEPROM 仍**收不到业务响应**（RX DIDX 不动）。
+- 说明还差 TXD 内部字段/队列选择等极细节，需**对 HAL 的 DMA 描述符(txd 64B)做逐字节 trace**。
+
+## 结论
+- 固件启动(N9=0x3)：✅
+- MAC（系统层，经 HAL）：✅ 00:41:0e:9f:94:f5
+- 用户态业务命令/扫描：❌ 仍差 TXD 字节级对齐
+下一阶段：instrument `mwx_dma_tx_enqueue` 把 64B txd 内容记录并落盘，逐字节复制。
