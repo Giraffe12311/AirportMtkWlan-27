@@ -1011,3 +1011,42 @@ N9 10s 内 = 0x00000001            ← bit1 N9_ON 始终不置
 之后。若驱动能走到 gate 44 并 bail，说明 **HAL 的固件加载（含 N9=0x3 轮询）返回成功**
 → 证明 MT7922 硬件/固件本身能启动，问题在我们用户态序列的某处细节。
 判读：开机后 `ioreg -r -n WL00` 的 `SimpleMtkWlanSlots` 里 `gc=` 阶段号。
+
+---
+
+# 方案A 结论：HAL 在本机 MT7922 上"固件加载成功"，用户态仍 N9=0x1（2026-12-11 01:2x）
+
+## 决定性证据（受控原生驱动日志，gate=44）
+
+```
+mwx0: firmware load start hwtype=MT7922
+mwx0: patch region index=0 addr=0x00900000 len=137472 mode=0x80000009 sec=0x01000000
+mwx0: MCU patch response cmd=0x00000010 seq=1 status=0x2
+mwx0: patch start ok
+mwx0: firmware start ok override=0x0091b000 option=0x00000001
+mwx0: firmware loaded and ready      ← ★ N9 成功
+MTK27GATE bail before after firmware load (gate=44)
+mwx0: firmware N9_RDY=0x00000003 ... ← N9=0x3
+```
+
+**结论：硬件/固件本身完全能启动；问题在我们用户态序列与 HAL 的细微差异。**
+
+## 已对齐但仍未成功的项
+
+- patch/ram 数据（4032 或 4096 片）、AES mode 0x80000009、override=0x91b000/option=1、
+  driver-own(BAND0)、LPCTL fw_own→drv_own、ring16+TXD 逐片 —— 全对齐，数据全 ok 全 ACK；
+- 仍 `MISC=0x1`（N9_ON 不置）。
+
+## 新的关键疑点
+
+**每次命令的 ACK 负载都是同一串 `24 00 00 38`**，且 RX DIDX 到 3 后不再前进 ——
+很可能是**我们在读同一个陈旧 RX 描述符**（RX 事件环的回卷/CPU_IDX 发布不对），
+即"ACK 是假的"。这会让"命令被消费"成立，但**响应处理链路其实是坏的**，可能连带
+影响固件启动握手的判定。
+
+## 下一步（真正能定论的）
+
+**给 HAL 加寄存器/DMA trace**：把 `mwx_write/read` 与 ring 操作记录到 RAM 环形缓冲，
+并在 ioreg 暴露（`SimpleMtkWlanTrace`），受控启用后在 gate=44 前 dump 出来，
+逐条与我们的用户态序列 diff。这需要改 kext+重签+注入（我们已有成熟流程），
+但这是唯一能"确定"差异的办法，避免继续盲试。
