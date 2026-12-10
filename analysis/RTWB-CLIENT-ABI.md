@@ -356,3 +356,25 @@ CONN_INFRA(0xf0140)=0x00000011 (WFSYS 已复位)
 
 > 风险：必须只用桥 `dmaAlloc` 给的物理地址填 BASE 与 buf0，否则设备 DMA 会写到别处。
 > 建议先**重启一次**清掉我们之前写的 SRAM 测试图样，再做第二阶段。
+
+---
+
+# M1 第二阶段（a）：环编程工具就绪，遇到 DMA 分配异常
+
+工具：`analysis/a2x-src/rtwbm1a.c`（arm64），流程：
+`dmaAlloc(4KiB/4KiB/32KiB)` → 写 TX_MCU(0xd4410)/RX_MCU(0xd4540) 的
+BASE=phys、CNT=16、CIDX/DIDX=0 → 置/清 GLO_CFG 的 TX|RX DMA EN → 读回 → 释放。
+
+## 阻塞点
+
+- 早先 `dmaAlloc(0x1000)` 成功（idx=1, phys=0xacae0000）。
+- 在做过 WFSYS 复位 + SRAM 测试写入之后，`dmaAlloc` 开始返回
+  **`0xE00002E1`（kIOReturnNoResources）**。
+- 估计是桥/设备的 DMA 池或已分配表处于脏状态（之前多次超时/被杀的工具
+  可能留下未释放的分配），或设备被我们写到非初始态导致桥侧分配失败。
+
+## 结论
+
+需要**重启一次**（同时清掉我们写进 MCU SRAM 的测试图样），再跑
+`rtwbm1a` 验证：环 BASE/CNT/CIDX/DIDX 是否被接受、GLO_CFG 的 TX/RX EN 能否置位。
+这是编程环的第一道真实性检查；通关后再进"发 TARGET_ADDRESS_LEN_REQ"。
