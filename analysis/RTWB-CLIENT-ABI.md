@@ -1075,3 +1075,33 @@ N9=0x1
 - 用户态已对齐所有协议参数仍 0x1，且 RX 响应链路不完整。
 - 下一步必须做 **HAL 寄存器/DMA 全量 trace 对照**（改 kext 暴露 trace 到 ioreg），
   或取 A2X 的 MTK 守护实现；纯用户态盲试到此为止。
+
+---
+
+# RX16/INT掩码 修正后真实 ACK（2026-12-11 01:4x）
+
+```
+LPCTL fw_own=1 / drv_own=1
+nic_power_ctrl ack didx=1
+FW_PWR_ON=1
+patch_sem_get ack didx=2 ; init ack didx=3
+patch_finish 无响应 ; sem_rel 无响应
+ram init(后3区) ack didx=5,6,7 ; 前几区 init 部分无响应
+MISC after patch/ram = 0x1
+fw_start 无响应
+N9=0x1
+```
+真实 ACK 负载 d0 恒为 `24000038`（这是 RX 帧公共前缀，非陈旧数据）。
+
+## 结论
+
+- RX 环 16 槽 + INT 掩码修正**没有改变 N9**；
+- patch_finish/sem_rel/fw_start 在 ROM 侧确实**不回应**（mt76 里它们 wait=true，但本 ROM 可能对部分命令不回）；
+- HAL trace 证明它能跑到 `firmware loaded and ready`，但 trace 只保留了最后 128 条（总 3141 条），
+  **关键的中段（ram 各 region 的 init/scatter/DMA descriptor 细节）没抓到**。
+
+## 下一步（若要继续）
+
+需要**完整 trace 落盘**：重新启用带 trace 的 HAL（gate=44），把 `ioreg` 的
+`SimpleMtkWlanBoot` 整段**保存到仓库文件**（避免重启丢失），再离线逐条 diff。
+另外要扩大 trace 环形缓冲/分段（例如只在 ram 阶段开始记录，保留全部 region/DMA 写）。
