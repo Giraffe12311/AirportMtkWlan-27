@@ -681,14 +681,55 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc);
        if((t%10)==0) printf("    rxdata poll t=%d didx=%u HOST=0x%08x\n",t,dd2,rr(0xd4200));
        if(dd2){
-         static uint32_t rd4 = 0; static int inited=0;
-         if(!inited){ rd4 = dd2 - 1; inited=1; }
+         /* 不回写 CPU_IDX（观察：写回后 RX 会停），按 DIDX 增量逐帧解析 */
+         static uint32_t parsed = 0; static int pinited=0;
+         if(!pinited){ parsed = (dd2>4)? dd2-4 : 0; pinited=1; }
          int nb=0,na=0,ns=0,nd=0,no=0, total=0;
-         uint32_t before = rd4;
-         rx_consume(0xd4520, DDATA, DATAV, DATAP, 256, &rd4, &nb,&na,&ns,&nd,&no);
-         total = rd4 - before;
+         while (parsed < dd2 && total < 200) {
+           uint32_t idx = parsed % 256; parsed++; total++;
+           uint32_t c = DDATA[idx*4+1];
+           uint8_t *b = DATAV + idx*2048;
+           uint32_t L = (c>>16)&0x3fff; if(L>2048) L=2048;
+           if (L < 30) { no++; continue; }
+           uint32_t r1 = *(uint32_t*)(b+4), r2 = *(uint32_t*)(b+8);
+           int nr = 6;
+           if(r1&(1u<<14)) nr+=4;
+           if(r1&(1u<<11)) nr+=4;
+           if(r1&(1u<<12)) nr+=2;
+           if(r1&(1u<<13)) nr+=2;
+           if(r1&(1u<<15)) nr+=18;
+           int pad = (r2>>14)&3;
+           int gap = nr*4 + 2*pad;
+           if (total<=4) {
+             printf("      [probe idx=%u L=%u nr=%d pad=%d gap=%d] cands:",idx,L,nr,pad,gap);
+             int shown=0;
+             for(int o=36;o<120 && o+24<=(int)L && shown<3;o++){
+               uint8_t g0=b[o], g1=b[o+1];
+               if((g0&0x03)!=0) continue;
+               int gy=(g0>>2)&3, gs=(g0>>4)&0xf;
+               if(!((gy==0&&(gs==0x8||gs==0x5||gs==0xb||gs==0x1))||(gy==2&&(gs==0||gs==8)))) continue;
+               int z=0; for(int i2=0;i2<6;i2++) if(b[o+10+i2]==0) z++;
+               if(z==6) continue;
+               printf(" %d:fc=%02x%02x",o,g0,g1); shown++;
+             }
+             printf("\n");
+           }
+           if ((uint32_t)gap + 24 > L) { no++; continue; }
+           uint8_t *f = b + gap;
+           uint8_t f0=f[0], f1=f[1];
+           if ((f0 & 0x03) != 0) { no++; continue; }
+           int ty=(f0>>2)&3, st=(f0>>4)&0xf;
+           if (ty==0 && (st==0x8||st==0x5)) nb++;
+           else if (ty==0 && st==0xb) { na++;
+             printf("      *** AUTH resp: fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x algo=%u seq=%u status=%u\n",
+               f0,f1, f[4],f[5],f[6],f[7],f[8],f[9], f[10],f[11],f[12],f[13],f[14],f[15],
+               f[24]|(f[25]<<8), f[26]|(f[27]<<8), f[28]|(f[29]<<8)); }
+           else if (ty==0 && st==0x1) { ns++; printf("      *** ASSOC RESP status=%u\n", f[28]|(f[29]<<8)); }
+           else if (ty==2) { nd++;
+             if(nd<=2) printf("      DATA fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x\n",f0,f1,f[4],f[5],f[6],f[7],f[8],f[9]); }
+           else no++;
+         }
          if(total) printf("    RX总=%d beacon=%d auth=%d assoc=%d data=%d other=%d (didx=%u)\n", total,nb,na,ns,nd,no,dd2);
-         wr(0xd4520+8, rd4);
        }
        } usleep(50000);} } }
  { uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
