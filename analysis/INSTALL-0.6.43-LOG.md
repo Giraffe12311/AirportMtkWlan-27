@@ -507,3 +507,37 @@ bash analysis/nvram-bc.sh --clear    # 清除
   - 停在 `9002` → 卡在 `publish_ssids`
   - 停在 `9004` → 卡在 `postMessage(ScanDone)`
   - 停在 `603` → 卡在 `setWCL_SCAN_ABORT` 入口
+
+## 十四、0.6.53 注入失败 → 0.6.54 改回零新增符号
+
+### 现场
+
+重启后驱动没加载。OpenCore 日志给出直接原因：
+
+```
+opencore-2026-12-10-133212.txt:85
+OC: Prelinked injection AirportMtkWlan27.kext (...) - Invalid Parameter
+```
+
+对比：0.6.52 的符号集（958 未定义）能正常注入；0.6.53 变成 960，
+多出来的正是 `_PEWriteNVRAMProperty`（weak_import）等。**结论：
+OpenCore 的预链接不接受这个新符号，整份 kext 被拒。**
+
+教训：**这个 kext 不能新增任何外部未定义符号**，否则 OC 直接不注入。
+（`nm -u` 的数量必须和可用基线完全一致。）
+
+### 0.6.54 的做法：零新增符号
+
+代码点只写 RAM（`mtk_step_code`），随 `SimpleMtkWlanSlots` 的 `gc=` 字段
+一起发布，再由用户态落盘轮询器每 2~3 秒写盘。冻死重启后读
+`analysis/freeze-trace.log` 最后一行即可。
+
+- 未定义符号：**958**（与 0.6.52 完全对齐，`comm -3` 无差异）
+- 新增发布字段：`gc=<代码点> gs=<序号>`
+- 代码点表见上一节
+
+### 另一处坑（已修）
+
+0.6.53 的替换脚本误删了 `mtk_slot_note()` 的定义，导致它变成未定义符号
+（`__Z13mtk_slot_notej`）——同样会让 OC 拒绝。0.6.54 已恢复定义，
+并把 `mtk_nv_mark` 改成 `extern "C"` 与调用方声明一致。

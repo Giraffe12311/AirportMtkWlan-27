@@ -38,6 +38,8 @@ while true; do
 
     SLOTS=$(grep -m1 '"SimpleMtkWlanSlots"' "$TMP" |
             sed 's/^.*= "//; s/"$//')
+    # 0.6.54：单独提取细粒度代码点 gc=（打点），便于快速判读
+    GC=$(printf '%s' "$SLOTS" | grep -o 'gc=[0-9]*')
     WCL=$(grep -m1 '"SimpleMtkWlanWcl"' "$TMP" |
           grep -o 'cmdMask=[^ ]*\|c0=[0-9]*\|join=[0-9]*\|assoc=[0-9]*\|bcnIn=[0-9]*' |
           tr '\n' ' ')
@@ -45,7 +47,7 @@ while true; do
            grep -o 'stage=[0-9]*\|g=[0-9]\|bad=[0-9]*' | tr '\n' ' ')
 
     printf '%s | up=%-5s | %s | %s| %s\n' \
-        "$TS" "$UPT" "${SLOTS:-<无>}" "${WCL:-<无>}" "${GLUE:-<无>}" >> "$OUT"
+        "$TS" "$UPT" "${GC:-gc=?} ${SLOTS:-<无>}" "${WCL:-<无>}" "${GLUE:-<无>}" >> "$OUT"
 
     sleep "$GAP"
 done

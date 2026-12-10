@@ -277,78 +277,47 @@ static unsigned mtk_slot_hits[704];
 unsigned long mtk_fastpub_ticks;
 
 /*
- * 0.6.53：NVRAM 面包屑。
+ * 0.6.54：细粒度"代码点"，只记内存、不写 NVRAM。
  *
- * 为什么需要：硬重启后，kext 里的静态计数器全部归零，冻死那一刻的
- * SimpleMtkWlanSlots 读不到。而 shutdown_stall 文件是 Apple 私有格式，
- * macOS 27 已不提供 spindump(1) 去解码（试过 zlib/gzip/bz2/lzma/LZFSE 全部失败）。
+ * 放弃 NVRAM 的原因（实测）：用 weak_import 引用 PEWriteNVRAMProperty 后，
+ * OpenCore 的 Prelinked injection 直接报 "Invalid Parameter"，kext 装不进去
+ * （opencore-2026-12-10-133212.txt:85）。而 0.6.52 的符号集是完全能注入的，
+ * 差别只有这一个新符号 —— 所以任何新增外部符号都可能让 OC 拒绝。
  *
- * 所以把"最后进入的代码点"写进 NVRAM：NVRAM 掉电不丢，硬重启后
- * 用 `nvram -p | grep mtkWclBc` 就能看到。
+ * 因此改成：代码点只写 RAM 的 mtk_step_code，由 watchdog 的
+ * mtk_wcl_report 发布到 ioreg 的 SimpleMtkWlanSlots（gc= 字段），
+ * 再由用户态落盘轮询器（analysis/freeze_poller.sh）每 2~3 秒落盘。
+ * 这样冻死后重启，读 freeze-trace.log 最后一行即有 gc 值。
  *
- * 用 PEWriteNVRAMProperty（平台专家导出函数）。**弱引用**：
- * 万一这个符号在 27 上没导出，驱动照常加载，只是面包屑静默失效，
- * 不会变成"装不上驱动"的失败模式。
+ * 零新增符号：不引入任何新的未定义符号，保证 OC 能注入。
  *
  * 编码：
- *   490/531/535/603/608/609/612… = 直接是 27 的虚表槽号
+ *   490/531/535/603/608/609/612… = 27 的虚表槽号
  *   9001.. = finishWCLScan 内部步骤
  *   9010.. = wclCommand 内部分支
- *   9020/9021 = mtkGateRun 走 runAction / 走内联
- *   9101.. = probe / start 等启动阶段
- *
- * 写盘节流：普通槽位最多 1 秒一次；关键码（>=9000 或 595..620）立即写。
+ *   9020/9021/9022 = mtkGateRun 走判断 / runAction / 返回
+ *   9101.. = probe / start 启动阶段
  */
-extern "C" {
-typedef unsigned int mtk_boolean_t;
-extern mtk_boolean_t PEWriteNVRAMProperty(const char *symbol, const void *value,
-                                          const unsigned int len)
-    __attribute__((weak_import));
-}
-
-static unsigned long mtk_nv_seq_base;      /* 上次写 NVRAM 时的 seq */
-static uint64_t      mtk_nv_last_ns;
-static unsigned      mtk_nv_last_code = 0xffffffffu;
-static volatile unsigned long mtk_nv_writes;
+volatile unsigned mtk_step_code;    /* 最后进入的代码点 */
+volatile unsigned long mtk_step_seq;
 
 static void mtk_nv_bc(unsigned code)
 {
-    if (PEWriteNVRAMProperty == 0)
-        return;
-    uint64_t now = 0;
-    clock_get_uptime(&now);
-    const bool critical = (code >= 9000) || (code >= 595 && code <= 620);
-    /* 非关键码：同一码 1 秒内不重复写，避免 NVRAM 抖动 */
-    if (!critical && code == mtk_nv_last_code &&
-        (now - mtk_nv_last_ns) < 1000000000ULL)
-        return;
-    mtk_nv_last_code = code;
-    mtk_nv_last_ns = now;
-    char buf[64];
-    int n = snprintf(buf, sizeof(buf), "c=%u s=%lu t=%llu w=%lu",
-                     code, mtk_slot_seq,
-                     (unsigned long long)(now / 1000000ULL),
-                     mtk_nv_writes + 1);
-    if (n <= 0)
-        return;
-    if ((unsigned)n >= sizeof(buf))
-        n = (int)sizeof(buf) - 1;
-    if (PEWriteNVRAMProperty("mtkWclBc", buf, (unsigned)n + 1))
-        ++mtk_nv_writes;
+    mtk_step_code = code;
+    ++mtk_step_seq;
 }
 
 void mtk_slot_note(unsigned slot)
 {
-	if (slot < 704) {
-		mtk_slot_hits[slot]++;
-		mtk_slot_last = slot;
-		mtk_slot_seq++;
-		mtk_nv_bc(slot);
-	}
+    if (slot < 704) {
+        mtk_slot_hits[slot]++;
+        mtk_slot_last = slot;
+        mtk_slot_seq++;
+        mtk_nv_bc(slot);
+    }
 }
 
-/* 供其它文件/内部步骤调用 */
-void mtk_nv_mark(unsigned code) { mtk_nv_bc(code); }
+extern "C" void mtk_nv_mark(unsigned code) { mtk_nv_bc(code); }
 
 static uint32_t mtk_wcl_scan_req, mtk_wcl_scan_decode_fail;
 static uint32_t mtk_wcl_join_req, mtk_wcl_join_decode_fail;
@@ -980,7 +949,9 @@ mtk_wcl_report(IOService *target, int state, unsigned nodes)
 	{
 		char sbuf[640]; size_t so = 0; int k;
 		so += (size_t)snprintf(sbuf + so, sizeof(sbuf) - so,
-		    "last=%u seq=%lu lvl=%u n=", mtk_slot_last, mtk_slot_seq, mtk_slot_level);
+		    "last=%u seq=%lu lvl=%u gc=%u gs=%lu n=",
+		    mtk_slot_last, mtk_slot_seq, mtk_slot_level,
+		    mtk_step_code, mtk_step_seq);
 		for (k = 460; k < 704 && so + 24 < sizeof(sbuf); k++)
 			if (mtk_slot_hits[k])
 				so += (size_t)snprintf(sbuf + so, sizeof(sbuf) - so,
