@@ -29,6 +29,8 @@ public:
                                               void *       parameter ) override;
     
     virtual bool initWithSkywalkInterfaceAndProvider(IONetworkController *controller, IO80211SkywalkInterface *interface);
+    /* 0.6.59：防止 en1 在控制器已释放后启动 → IOSkywalkNetworkBSDClient::start+0x31d 空指针 */
+    virtual bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
     
     virtual bool setLinkState(IO80211LinkState state);
     

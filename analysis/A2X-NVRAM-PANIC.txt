@@ -102,3 +102,28 @@ startupComplete=false），而已注册的接口随后仍会被 config 线程 st
 `AirportItlwm::mtkInterfaceStartAllowed()`（startupComplete && !cleanupStarted），
 不满足则干净返回 false，不进 Apple 的解引用路径。boot-arg `mtkallowstart=1`
 可强制放行。面包屑 9040/9041/9042。
+
+---
+
+## 0.6.58 实测：panic 仍在（同一指令）
+
+重启后仍偶发进不去系统。再解 NVRAM：
+
+```
+panic(cpu 18 ...): Kernel trap, type=14, CR2=0x0
+RIP = IOSkywalkNetworkBSDClient::start + 0x31d
+Backtrace: IOSkywalkNetworkBSDClient::start -> IOService::startCandidate
+```
+
+说明 0.6.57 的守卫（只挡 cleanupStarted）**没有覆盖到这个对象**。
+核查：IONetworkingFamily 的 OSBundleLibraries 不含 IOSkywalkFamily
+→ `IOEthernetInterface`/`IONetworkInterface` 并非 IOSkywalkNetworkBSDClient 子类，
+所以 en1 不是元凶（0.6.59 仍给它加了同样的守卫，作为无害的保险）。
+
+崩的对象是 IOSkywalkFamily 里的某类（我们覆写了 start 的
+AirportItlwmSkywalkInterface 是其一，但守卫未生效 → 很可能是
+provider 的 +0xc8 在"控制器从未成功 start"时就是 NULL，而 cleanupStarted 仍为 false，
+于是守卫放行后照样崩），或 Apple 自己创建的虚拟接口（我们无法覆盖）。
+
+待续：需要在崩溃对象类型上再确认（下一步方向：让 releaseAll 里
+对已注册接口做 terminate/detach，避免任何接口在失败后仍被 start）。

@@ -316,7 +316,22 @@ public:
      * 会无判空解引用 provider+0xc8，即 IONetworkController::init 清零、start 里
      * IOLockAlloc 填上、free 又清零的那把内部锁）。
      */
-    bool mtkInterfaceStartAllowed() const { return startupComplete && !cleanupStarted; }
+    bool mtkInterfaceStartAllowed() const
+    {
+        /*
+         * 0.6.58 收紧：只用 cleanupStarted 判断，不再要求 startupComplete。
+         *
+         * 原因：接口（fNetIf）在 start 过程中（gate 11 附近）就已 registerService，
+         * 而 startupComplete 要到 start 末尾（gate 14 之后）才置真。若用
+         * "startupComplete && !cleanupStarted"，config 线程在此期间启动接口会被
+         * 误拒 → 正常开机也可能丢 Wi-Fi（回归风险）。
+         *
+         * 而 panic 的真实成因是"控制器已被 releaseAll/free 拆掉"——那时
+         * cleanupStarted 一定为 true。只判这一项即可挡住 panic，
+         * 且对正常启动零影响。
+         */
+        return !cleanupStarted;
+    }
     bool cleanupStarted = false;
     bool startupComplete = false;
     IOTimerEventSource *pollTimer = nullptr;

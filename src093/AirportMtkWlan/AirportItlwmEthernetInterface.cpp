@@ -7,6 +7,9 @@
 //
 
 #include "AirportItlwmEthernetInterface.hpp"
+#include "AirportItlwmV2.hpp"   /* 0.6.59：取 AirportItlwm::mtkInterfaceStartAllowed */
+#include <pexpert/pexpert.h>
+extern "C" void mtk_nv_mark(unsigned code);
 
 #include <sys/_if_ether.h>
 #include <net80211/ieee80211_var.h>
@@ -17,6 +20,27 @@ extern IOCommandGate *_fCommandGate;
 
 #define super IOEthernetInterface
 OSDefineMetaClassAndStructors(AirportItlwmEthernetInterface, IOEthernetInterface);
+
+/*
+ * 0.6.59：en1（BSD 接口）同样继承 IOSkywalkNetworkBSDClient。它没有覆写 start，
+ * 所以 panic(cpu N) 在 IOSkywalkNetworkBSDClient::start+0x31d 时，崩的可能就是
+ * 它——其 provider(控制器) 的 +0xc8 内部锁在控制器 releaseAll/free 后会是 NULL。
+ * 与 skywalk 接口同样加一道守卫：控制器正在拆除就拒绝启动。
+ */
+bool AirportItlwmEthernetInterface::start(IOService *provider)
+{
+    mtk_nv_mark(9050);
+    int allow = 0;
+    PE_parse_boot_argn("mtkallowstart", &allow, sizeof(allow));
+    AirportItlwm *ctl = OSDynamicCast(AirportItlwm, this->getController());
+    if (!allow && ctl != nullptr && !ctl->mtkInterfaceStartAllowed()) {
+        XYLog("[SP57] en1 start refused: controller tearing down (avoid +0xc8 NULL panic)\n");
+        mtk_nv_mark(9052);
+        return false;
+    }
+    mtk_nv_mark(9051);
+    return IOEthernetInterface::start(provider);
+}
 
 bool AirportItlwmEthernetInterface::
 initWithSkywalkInterfaceAndProvider(IONetworkController *controller, IO80211SkywalkInterface *interface)

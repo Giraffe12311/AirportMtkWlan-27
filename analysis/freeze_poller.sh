@@ -34,7 +34,10 @@ fi
 } >> "$OUT"
 
 while true; do
-    ioreg -l -w0 > "$TMP" 2>/dev/null
+    # 0.6.59：只 dump WL00 子树（~0.05s，全量要 ~1.1s）→ 采样间隔可接近 1 秒，
+    # 才能抓住"点击后瞬间冻结"那一刻的 gc=。
+    ioreg -l -w0 -r -n WL00 > "$TMP" 2>/dev/null
+    [ -s "$TMP" ] || ioreg -l -w0 > "$TMP" 2>/dev/null   # 兜底：万一 -n 取不到
 
     TS=$(date '+%H:%M:%S')
     UPT=$(uptime | sed -n 's/.*up \([0-9][0-9]*\):\([0-9][0-9]*\).*/\1m\2s/p')
