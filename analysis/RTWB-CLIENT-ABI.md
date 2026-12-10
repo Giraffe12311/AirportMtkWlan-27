@@ -2032,3 +2032,25 @@ B 路线"收 802.11 帧"这一步，**必须先完成关联状态机**（auth→
 ## 后续方案（需决策）
 1. 继续补齐关联状态机（STA_REC_UPDATE / 密钥 / bss_pm / RLM），工作量大；
 2. 或接受当前成果（固件下载+启动+读MAC+扫描+TX），把"关联/数据面"作为独立阶段。
+
+---
+
+# 关联状态机 1/4：STA_REC_UPDATE 已实现并被固件接受（2026-12-11 06:1x）
+
+按 HAL `mt7921_mcu_set_associated_peer()` 实现：
+```
+sta_req_hdr(8B: bss_idx=0, wlan_idx_lo=0, tlv_num=2, is_tlv_append=1)
++ sta_rec_basic(20B: tag=0, len=16, conn_type=0x00010001, conn_state=1, qos=0, aid=1, peer=bssid, extra_info=3)
++ sta_rec_state(12B: tag=7, len=8, flags=0, state=1)
+→ STA_REC_UPDATE(0x00020003) rc=0   ✅ 固件接受
+```
+
+## 但发现新问题：目标 BSSID 选错了
+本次输出 `BSSID=09:00:00:08:00:00`（非法 MAC）→ 说明扫描帧的 BSSID 提取**退化了**：
+我在 WA 环用"全帧扫描 80 00"的宽松匹配，会命中 RXD 内的假模式；
+而**已知正确做法是固定偏移 56**（此前的实现验证过）。
+
+## 下一步（两件事）
+1. 把 BSSID 提取改回 **固定偏移 56 + IE 遍历**（不再宽松扫描）；
+2. 目标 BSSID 合法后，依次发 BSS_INFO(conn_state) + STA_REC + AUTH，
+   观察 RX 数据环是否出现 `0xb0` auth response。

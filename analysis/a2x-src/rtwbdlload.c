@@ -466,6 +466,31 @@ static int bss_connect(const uint8_t *bssid, int ch, int band){
   printf("  bss_connect rc=%d\n",rc);
   return rc;
 }
+
+/* HAL mt7921_mcu_set_associated_peer: STA_REC_UPDATE(hdr + basic TLV + state TLV) */
+#pragma pack(push,1)
+struct sta_req_hdr_t { uint8_t bss_idx, wlan_idx_lo; uint16_t tlv_num; uint8_t is_tlv_append, muar_idx, wlan_idx_hi, rsv; };
+struct sta_rec_basic_t { uint16_t tag, len; uint32_t conn_type; uint8_t conn_state, qos; uint16_t aid; uint8_t peer[6]; uint16_t extra_info; };
+struct sta_rec_state_t { uint16_t tag, len; uint32_t flags; uint8_t state, vht_opmode, action, rsv; };
+#pragma pack(pop)
+static int sta_rec_peer(const uint8_t *bssid){
+  struct sta_req_hdr_t h; memset(&h,0,sizeof h);
+  h.bss_idx=0; h.wlan_idx_lo=0; h.tlv_num=2; h.is_tlv_append=1;
+  struct sta_rec_basic_t b; memset(&b,0,sizeof b);
+  b.tag=0; b.len=(uint16_t)(sizeof b -4); b.conn_type=0x00010001u; b.conn_state=1; b.qos=0; b.aid=1;
+  memcpy(b.peer,bssid,6); b.extra_info=0x0003;
+  struct sta_rec_state_t st; memset(&st,0,sizeof st);
+  st.tag=7; st.len=(uint16_t)(sizeof st -4); st.flags=0; st.state=1; st.vht_opmode=0; st.action=0;
+  uint8_t buf[64]; uint32_t o=0;
+  memcpy(buf+o,&h,sizeof h); o+=sizeof h;
+  memcpy(buf+o,&b,sizeof b); o+=sizeof b;
+  memcpy(buf+o,&st,sizeof st); o+=sizeof st;
+  printf("== STA_REC_UPDATE peer=%02x:%02x:%02x:%02x:%02x:%02x len=%u (hdr%zu+basic%zu+state%zu) ==\n",
+         bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],o,sizeof h,sizeof b,sizeof st);
+  int rc=mcu_uni2(0x00020003u,7,buf,o,"sta_rec");
+  printf("  sta_rec rc=%d\n",rc);
+  return rc;
+}
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
   uint8_t f[64]; memset(f,0,sizeof f);
   f[0]=0xb0; f[1]=0x00;                      /* mgmt / auth */
@@ -677,7 +702,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
    if(g_first_bssid[0]){ set_channel(g_first_chan,1);
    { int seen=0; for(int t=0;t<60;t++){ uint32_t d=rr(0xd4520+0xc); if(d){seen=1;printf("   BEACON-SNIFF rxdata didx=%u at %dms\n",d,t*50);break;} usleep(50000);} if(!seen) printf("   BEACON-SNIFF: 3s on ch%d 无任何 RX 数据帧（RX路径未工作）\n",g_first_chan); }
-   bss_connect(g_first_bssid,g_first_chan,1); do_auth(g_first_bssid,1);
+   bss_connect(g_first_bssid,g_first_chan,1); sta_rec_peer(g_first_bssid); do_auth(g_first_bssid,1);
      for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc);
        if((t%10)==0) printf("    rxdata poll t=%d didx=%u HOST=0x%08x\n",t,dd2,rr(0xd4200));
        if(dd2){
