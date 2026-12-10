@@ -1303,3 +1303,37 @@ HAL 收到 536B 响应后立刻打印 `address 00:41:0e:9f:94:f5`。
 在用户态 WA 缓冲（1MB）里**全文搜索签名 `18 02 00 38`**，命中即 536B 能力响应；
 再按 TLV（hdr: n_elements u16 + pad u16；tlv: type u32 + len u32）解析，
 取 `MT_NIC_CAP_MAC_ADDR(type=7)` 的 6 字节，应等于 `00:41:0e:9f:94:f5`。
+
+---
+
+# 🎉 用户态成功读出 MAC（与 HAL 一致）2026-12-11 03:1x
+
+## 结果
+```
+N9_RDY=1 reg=0x3
+SIG18 capab in BIG at 0x7b800
+  try hdr@36 n_elements=22
+    tlv04 type=7 len=8 data=00410e9f94f50000
+    *** MAC = 00:41:0e:9f:94:f5 ***      ← 与 HAL 打印完全一致
+```
+
+## 关键结论（补齐最后一环）
+
+1. **GET_NIC_CAPAB 的响应走 RX 事件环 0xD4500（ring0）**，不是 WA 环 0xD4540
+   ——之前一直读错环；
+2. 能力帧**首 4 字节签名 `18 02 00 38`**，长度 536；
+3. **解析格式确认**：
+   - connac2 mcu_rxd 头 = 24B(rxd[6]) + 12B(len/pkt_type_id/eid/seq/option/rsv/ext_eid/rsv1/s2d) = **36B**；
+   - 偏移 36：`n_elements` (u16) + pad (u16)；
+   - 之后逐个 TLV：`type`(u32) + `len`(u32) + data；
+   - **`type=7` = MT_NIC_CAP_MAC_ADDR**，data 前 6 字节即 MAC（len=8，含 2 字节填充）。
+4. TLV 列表（22 个）还包含 phy(type=8/9)、hw/sw ver(16/17)、chip cap(20) 等，
+   后续守护可直接解析这些能力。
+
+## 至此 B 路线里程碑
+- 桥 + 用户态 BAR0/DMA/环/MCU 命令 ✅
+- 完整固件下载（1.16MB 逐片全 ACK）✅
+- 固件启动 N9=0x3 ✅
+- **业务命令 GET_NIC_CAPAB + 响应 TLV 解析 + 读出 MAC** ✅ ← 本轮
+
+下一步：发 `SCAN_REQ`(UNI) 触发扫描并解析 scan-done 事件。
