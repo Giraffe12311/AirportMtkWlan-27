@@ -1167,3 +1167,18 @@ ctrl=0xc02c0000（有效长度 0x2c=44B）
 ## 附：当前已确证
 
 固件启动（N9=0x3）、MCU 命令发送、**启动后响应走 0xd4540** —— 全部打通。
+
+---
+
+# GET_NIC_CAPAB 编码试验（opt 7/5/1）2026-12-11 02:1x
+
+- opt=7 (ACK|UNI|SET)：命令被消费，ring4 回一个 44B 事件，内容形如
+  `... 0c 00 07 00 01 00 00 00 fe ...`（像 UNI_EVENT_CMD_RESULT，**status=0xfe 失败**），
+  没有真正的能力 TLV；
+- opt=5 / opt=1：无新响应。
+
+结论：**MT7922 固件对当前 CE/UNI 编码的 GET_NIC_CAPAB 返回失败**。
+后续两条更稳的取 MAC 路线：
+1. **EEPROM/EFUSE 读**命令（`mt7921_mcu_get_eeprom`，读 MT_EE_MAC_ADDR=0x004）；
+2. 查 mt7922 专用 `MT_NIC_CAP` 查询 UNI 命令实现（可能 CE 已废弃）。
+拿到 MAC 后，再发 `SCAN_REQ`(UNI) 触发扫描。

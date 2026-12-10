@@ -37,7 +37,7 @@ static volatile uint32_t *D17,*D16,*DRX,*DRX2; static uint8_t*BIG; static uint64
 static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
-static int last_rx=0, last_rx2=0; static uint32_t last_slot=0,last_off=0;
+static int last_rx=0, last_rx2=0; static int ce_opt=7; static uint32_t last_slot=0,last_off=0;
 static int drain_ack(const char*tag,int ms){ uint32_t d1=0,d2=0; int hit=0;
   for(int t=0;t<ms;t++){ d1=rr(RXR+0xc); d2=rr(0xd4540+0xc); if((int)d1!=last_rx){hit=1;break;} if((int)d2!=last_rx2){hit=2;break;} usleep(1000);} 
   if(!hit){printf("  [%s] no-new-ack (d0=%d d2=%d)\n",tag,last_rx,last_rx2);return -1;}
@@ -105,7 +105,7 @@ static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
   uint16_t cid=(uint16_t)(cmd & 0xffff);
   *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=cid;
   va[36]=0; va[37]=0xa0; va[38]=0; va[39]=(uint8_t)((p17&0xf)+1);
-  *(uint16_t*)(va+40)=0; va[42]=0; va[43]=7; /* ACK|UNI|SET */
+  *(uint16_t*)(va+40)=0; va[42]=0; va[43]=(uint8_t)ce_opt;
   memcpy(va+64,payload,len); __sync_synchronize();
   uint32_t idx=p17%256; D17[idx*4]=(uint32_t)(BIGP+TXDOFF);D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
   p17++; wr(R17+8,p17&255);
@@ -186,7 +186,8 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  {int rd=0;for(int t=0;t<1000;t++){uint32_t v=rgr(0x7c0600f0);if((v&3)==3){rd=1;printf("N9_RDY=1 at %dms reg=0x%08x\n",t*10,v);break;}usleep(10000);} if(!rd)printf("N9 timeout reg(0x7c0600f0)=0x%08x\n",rgr(0x7c0600f0));} 
  printf("final HOST=0x%08x\n",rr(0xd4200));
  /* ---- business channel: GET_NIC_CAPAB -> read MAC ---- */
- printf("== GET_NIC_CAPAB ==\n"); int rc1=mcu_ce(0x0004008au,NULL,0,"get_nic_capab"); printf("  capab rc=%d R17DIDX=%u HOST=0x%08x\n",rc1,rr(R17+0xc),rr(0xd4200));
+ printf("== GET_NIC_CAPAB options ==\n");
+ { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=BIG+last_off+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } }
  { uint8_t*b=BIG+last_off+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
  rmw(GLO,0,0x5u);buslead(0);dmfree(a4);dmfree(a3);dmfree(a2);dmfree(a1);
  IOServiceClose(C);IOObjectRelease(svc);return 0;}
