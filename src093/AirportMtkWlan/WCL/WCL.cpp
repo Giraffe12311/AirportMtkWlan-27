@@ -2949,8 +2949,11 @@ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *target, void *a0, vo
      * 那个 ctx 的直接证据（纯指针比较，不读对方内存）。
      */
     mtk_wcl_disp_ctx = target;
+    mtk_nv_bc(9091);   /* wclCommand 入口(已过 self 校验) */
     self->mtkHookWCLChannel();
+    mtk_nv_bc(9092);   /* mtkHookWCLChannel 返回 */
     mtk_wcl_cmd_seen(uintptr_t(a1));
+    mtk_nv_bc(9093);   /* 即将 dispatch, cmd=a1 */
     switch (uintptr_t(a1)) {
         case 13: return self->copyWCLChannels(a2);
         case 14: return self->copyWCLTrafficCounters(a2);
@@ -3084,6 +3087,7 @@ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *target, void *a0, vo
 IOReturn AirportItlwmSkywalkInterface::mtkGateRun(IOCommandGate::Action act,
                                                   void *a0, void *a1)
 {
+    mtk_nv_bc(9023);   /* mtkGateRun 入口 */
     if (_fCommandGate == nullptr)
         return kIOReturnNotReady;
     auto q = instance ? instance->getWorkQueue() : nullptr;
@@ -3226,9 +3230,13 @@ IOReturn AirportItlwmSkywalkInterface::mtkWclOptAbort(unsigned slot)
 IOReturn AirportItlwmSkywalkInterface::setWCL_ASSOCIATE(apple80211AssocCandidates *request)
 {
 	mtk_slot_note(609);
+	mtk_nv_bc(9081);   /* setWCL_ASSOCIATE 入口 */
 	mtk_fastpub_ticks = 150;
     mtk_wcl_assoc_hits++;
-    return mtkGateRun(wclCommand, reinterpret_cast<void *>(1), request);
+    mtk_nv_bc(9082);   /* 即将 mtkGateRun(assoc) */
+    IOReturn rvA = mtkGateRun(wclCommand, reinterpret_cast<void *>(1), request);
+    mtk_nv_bc(9083);   /* mtkGateRun(assoc) 返回 */
+    return rvA;
 }
 
 #if __IO80211_TARGET == __MAC_15_2
@@ -3961,9 +3969,12 @@ IOReturn AirportItlwmSkywalkInterface::accessWCLRSN(apple80211_rsn_ie_data *data
 
 IOReturn AirportItlwmSkywalkInterface::beginWCLJoin(apple80211AssocCandidates *request)
 {
+    mtk_nv_bc(9095);   /* beginWCLJoin 入口 */
     AirportWCL::JoinRequest join;
     bool decoded = AirportWCL::decodeJoin(request, 0x2cc, join);
+    mtk_nv_bc(9096);   /* decodeJoin 返回 */
     mtk_wcl_join_result(decoded, request, 0x2cc);
+    mtk_nv_bc(9097);   /* mtk_wcl_join_result 返回 */
     /*
      * 0.5.75：把候选区原始字节留一份（0x200..0x240），一次启动就能确认
      * 27 到底把 bssid 放在 0x21c 还是别处。只在第一次关联时抓取。
