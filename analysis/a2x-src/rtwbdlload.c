@@ -42,7 +42,23 @@ static int mcu(uint32_t cid,const void*payload,uint32_t len,const char*tag){
   for(int t=0;t<1000;t++){if(rr(R17+0xc)>=p17)break;usleep(1000);} 
   return drain_ack(tag,800);
 }
+static int SCAT17=0;
+static int scatter17(const uint8_t*data,long len,const char*tag){
+  long off=0; uint32_t total=0; const int MAXSLOT=8;
+  while(off<len){ uint32_t slot=0;
+    while(slot<MAXSLOT && off<len){ long n=len-off; if(n>4032)n=4032; uint8_t*va=BIG+slot*4096; memset(va,0,4096);
+      uint32_t tot=64+(uint32_t)n; uint32_t*w=(uint32_t*)va; w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
+      *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=(uint16_t)((1u<<15)|(0x20u<<10)); va[36]=0xee;va[37]=0xa0;va[38]=3;va[39]=(uint8_t)((p17&0xf)+1);
+      memcpy(va+64,data+off,n); __sync_synchronize();
+      uint32_t di=(p17+slot)%256; D17[di*4]=(uint32_t)(BIGP+slot*4096); D17[di*4+1]=((tot&0x3fff)<<16)|(1u<<30); D17[di*4+2]=0; D17[di*4+3]=0; __sync_synchronize();
+      slot++; off+=n; }
+    p17+=slot; total+=slot; wr(R17+8,p17);
+    int ok=0; for(int t=0;t<8000;t++){ uint32_t d=rr(R17+0xc); if(d==p17 || ((d&255)==(p17&255))){ok=1;break;} usleep(1000);} 
+    if(!ok){printf("  [%s] scatter17 TIMEOUT didx=%u\n",tag,rr(R17+0xc));return -1;} }
+  printf("  [%s] scatter17 %u chunks ok\n",tag,total); return 0;
+}
 static int scatter(const uint8_t*data,long len,const char*tag){
+  if(SCAT17) return scatter17(data,len,tag);
   long off=0; uint32_t total=0; const int MAXSLOT=120;
   while(off<len){ uint32_t slot=0;
     while(slot<MAXSLOT && off<len){ long n=len-off; if(n>4032)n=4032; memcpy(BIG+slot*4096,data+off,n); __sync_synchronize();
@@ -57,7 +73,7 @@ static uint32_t gen_mode(uint8_t fs,int is_wa){ uint32_t m=0; if(fs&1)m|=1u|8u; 
 int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  const char*pp="/Users/macos/Documents/deepseek-harness/default-workspace/AirportMtkWlan-handover/analysis/a2x-src/fw/mwx_mt7922_patch_mcu_1_1_hdr.bin";
  const char*rp="/Users/macos/Documents/deepseek-harness/default-workspace/AirportMtkWlan-handover/analysis/a2x-src/fw/mwx_mt7922_ram_code_1.bin";
- if(argc>1)pp=argv[1]; if(argc>2)rp=argv[2];
+ if(argc>1)pp=argv[1]; if(argc>2)rp=argv[2]; if(argc>3&&strcmp(argv[3],"r17")==0)SCAT17=1;
  FILE*f=fopen(pp,"rb"); if(!f){printf("no patch\n");return 1;} fseek(f,0,SEEK_END); long pl=ftell(f); fseek(f,0,SEEK_SET); uint8_t*pf=malloc(pl); fread(pf,1,pl,f); fclose(f);
  FILE*g=fopen(rp,"rb"); if(!g){printf("no ram\n");return 1;} fseek(g,0,SEEK_END); long rl=ftell(g); fseek(g,0,SEEK_SET); uint8_t*rf=malloc(rl); fread(rf,1,rl,g); fclose(g);
  printf("patch=%ld ram=%ld\n",pl,rl);
@@ -74,7 +90,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  rmw(0xf0140,0,1u); usleep(50000); rmw(0xf0140,1u,1u); for(int i=0;i<50;i++){if(rr(0xf0140)&0x10)break;usleep(100000);} 
  (void)l1rr(0x18060010); l1wr(0x18060010,0x2); {int ok=0;for(int i=0;i<500;i++){if((l1rr(0x18060010)&1)==0){ok=1;break;}usleep(10000);} printf("drv-own=%d\n",ok);} 
  wr(0x10194,rr(0x10194)|0x100u);
- for(int i=0;i<256;i++)D17[i*4+1]=0x80000000u; for(int i=0;i<128;i++)D16[i*4+1]=0x80000000u;
+ for(int i=0;i<256;i++)D17[i*4+1]=0u; for(int i=0;i<128;i++)D16[i*4+1]=0u;
  wr(R17,(uint32_t)P17);wr(R17+4,256);wr(R17+8,0);wr(R17+0xc,0);
  wr(R16,(uint32_t)P16);wr(R16+4,128);wr(R16+8,0);wr(R16+0xc,0);
  for(int i=0;i<8;i++){DRX[i*4]=(uint32_t)(BIGP+RXOFF+i*2048);DRX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX[i*4+2]=0;DRX[i*4+3]=0;}
