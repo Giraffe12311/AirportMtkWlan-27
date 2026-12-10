@@ -2414,3 +2414,31 @@ Realtek 驱动是别的芯片）。要突破只剩两条路：
 1. **空口抓包**（需第二台设备/Linux monitor 网卡）—— 确认到底有没有发出去；
 2. **逐字节移植 HAL 的完整 TX 路径**（queue_alloc + txwi 池 + descriptor 生命周期），
    工作量大，且我们已比对的字段都一致，收益不确定。
+
+---
+
+# 补 WTBL_HDR_TRANS TLV（仍无 TX）（2026-12-11 08:4x）
+
+按 HAL `mt7921_mac_sta_update()` 补上：
+```
+STA_REC_UPDATE = sta_req_hdr + basic + state + STA_REC_WTBL(tag=0x0d,
+   operation=RESET_AND_SET, tlv_num=2, 内含:
+     wtbl_generic(tag=0, peer=bssid)
+     wtbl_hdr_trans(tag=6, to_ds=0, from_ds=0, no_rx_trans=0))
+```
+命令被接受；但**广播 probe request 依然无响应**（probe 不依赖 wcid，属最底层发射测试）。
+
+## 结论
+补 WTBL 对"最底层发射"无效。结合前面所有证据，问题不在：
+- ❌ 关联 MCU 命令（全 rc=0）
+- ❌ TXWI 字段（与 mt76/HAL 一致）
+- ❌ TX 使能（TX_DMA_EN=1）
+- ❌ WTBL/wcid（补了仍不发）
+
+## 唯一剩下的解释
+**用户态写进 TX DMA 缓冲的内容，设备侧看不到**（桥的 DMA 映射对 CPU→设备方向不一致），
+或桥的 TX 通道根本不是给用户态这样用的。这已是桥的能力边界。
+
+## 建议
+1. **收档**：把全部成果与结论固化；
+2. 若将来具备 monitor 抓包条件，再回来做决定性验证。

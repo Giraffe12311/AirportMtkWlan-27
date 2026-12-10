@@ -476,21 +476,28 @@ struct sta_rec_basic_t { uint16_t tag, len; uint32_t conn_type; uint8_t conn_sta
 struct sta_rec_state_t { uint16_t tag, len; uint32_t flags; uint8_t state, vht_opmode, action, rsv; };
 #pragma pack(pop)
 static int sta_rec_peer(const uint8_t *bssid){
-  struct sta_req_hdr_t h; memset(&h,0,sizeof h);
-  h.bss_idx=0; h.wlan_idx_lo=0; h.tlv_num=2; h.is_tlv_append=1;
-  struct sta_rec_basic_t b; memset(&b,0,sizeof b);
-  b.tag=0; b.len=(uint16_t)(sizeof b -4); b.conn_type=0x00010001u; b.conn_state=1; b.qos=0; b.aid=1;
-  memcpy(b.peer,bssid,6); b.extra_info=0x0003;
-  struct sta_rec_state_t st; memset(&st,0,sizeof st);
-  st.tag=7; st.len=(uint16_t)(sizeof st -4); st.flags=0; st.state=1; st.vht_opmode=0; st.action=0;
-  uint8_t buf[64]; uint32_t o=0;
-  memcpy(buf+o,&h,sizeof h); o+=sizeof h;
-  memcpy(buf+o,&b,sizeof b); o+=sizeof b;
-  memcpy(buf+o,&st,sizeof st); o+=sizeof st;
-  printf("== STA_REC_UPDATE peer=%02x:%02x:%02x:%02x:%02x:%02x len=%u (hdr%zu+basic%zu+state%zu) ==\n",
-         bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],o,sizeof h,sizeof b,sizeof st);
+  uint8_t buf[128]; memset(buf,0,sizeof buf); int o=0;
+  /* sta_req_hdr */
+  buf[o]=0; buf[o+1]=0; *(uint16_t*)(buf+o+2)=3; buf[o+4]=1; buf[o+5]=0; buf[o+6]=0; buf[o+7]=0; o+=8;
+  /* sta_rec_basic */
+  { uint16_t*t=(uint16_t*)(buf+o); t[0]=0; t[1]=16; uint32_t*t32=(uint32_t*)(buf+o+4); *t32=0x00010001u;
+    buf[o+8]=1; buf[o+9]=0; *(uint16_t*)(buf+o+10)=1; memcpy(buf+o+12,bssid,6); *(uint16_t*)(buf+o+18)=0x0003; o+=20; }
+  /* sta_rec_state */
+  { uint16_t*t=(uint16_t*)(buf+o); t[0]=7; t[1]=8; *(uint32_t*)(buf+o+4)=0; buf[o+8]=1; buf[o+9]=0; buf[o+10]=0; buf[o+11]=0; o+=12; }
+  /* sta_rec_wtbl (含嵌套 generic + hdr_trans) */
+  int wt=o; o+=12;                      /* 先留 12 字节头 */
+  { uint16_t*t=(uint16_t*)(buf+o); t[0]=0; t[1]=16; memcpy(buf+o+4,bssid,6);
+    buf[o+10]=0; buf[o+11]=0; buf[o+12]=0; buf[o+13]=0; buf[o+14]=0; buf[o+15]=0;
+    *(uint16_t*)(buf+o+16)=0; buf[o+18]=0; buf[o+19]=0; o+=20; }
+  { uint16_t*t=(uint16_t*)(buf+o); t[0]=6; t[1]=4; buf[o+4]=0; buf[o+5]=0; buf[o+6]=0; buf[o+7]=0; o+=8; }
+  { uint16_t*t=(uint16_t*)(buf+wt); t[0]=0x0d; t[1]=(uint16_t)(o-wt-4);
+    buf[wt+4]=0; buf[wt+5]=1; /* wlan_idx_lo=0, operation=WTBL_RESET_AND_SET */
+    *(uint16_t*)(buf+wt+6)=2; /* tlv_num=2 */
+    buf[wt+8]=0; buf[wt+9]=0; buf[wt+10]=0; buf[wt+11]=0; }
+  printf("== STA_REC_UPDATE+WTBL(hdr_trans) peer=%02x:%02x:%02x:%02x:%02x:%02x len=%d ==\n",
+         bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],o);
   int rc=mcu_uni2(0x00020003u,7,buf,o,"sta_rec");
-  printf("  sta_rec rc=%d\n",rc);
+  printf("  sta_rec+wtbl rc=%d\n",rc);
   return rc;
 }
 
