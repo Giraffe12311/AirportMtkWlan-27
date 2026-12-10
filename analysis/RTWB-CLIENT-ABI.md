@@ -651,3 +651,24 @@ WFSYS 复位并不清除该状态，重复 init 被忽略。
    - 可能 FWDL 环每片要 raw（HAL 对 FW_SCATTER 跳过了 TXD 构造）；
    - 也可能是我的 DIDX 等待/环 wrap 逻辑问题（设备 DIDX 未必按 N 取模）；
 3. 下一步：重启后单次干净运行，先只发 **1 片**观察 DIDX，再逐步加多片。
+
+---
+
+# 干净单片测试（重启后）：init 被消费，TXD 数据片被拒
+
+`rtwbone.c`（重启后单次运行）：
+```
+ring CNT=16 CIDX=0 DIDX=0 GLO=0x5030b875
+init(addr=0x200000,len=137632) -> DIDX=1  HOST=0x04000000   ✅ 消费
+chunk0 (TXD, cid=0xee, 4032B) -> DIDX 卡在 1 达 1.5s              ❌ 未被取
+```
+→ **init 命令（带 TXD）被消费；带 TXD 的数据片不被取**。
+
+随后同机再跑 raw 模式：连 init 都 DIDX=0（设备已处于 download 态，重复运行互相污染）
+→ 再次确认：**每次尝试必须重启**。
+
+## 推断与下一步
+
+- 数据片很可能要 **raw（不带 TXD）** —— 与 HAL 对 `FW_SCATTER` 跳过 TXD 构造一致；
+- 需**重启后单次运行 raw 模式**验证：init(TXD) DIDX=1 → raw chunk DIDX=2 即证明格式对；
+- 若 raw 也被拒，则考虑 chunk 需按 4KB 对齐/不同长度或 FWDL 有自己的头。
