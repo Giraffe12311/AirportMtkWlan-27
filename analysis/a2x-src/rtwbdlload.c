@@ -48,7 +48,7 @@ static int drain_ack(const char*tag,int ms){ uint32_t d1=0,d2=0; int hit=0;
   printf("  [%s] ack ring%u didx=%u slot=%u ctrl=0x%08x d0=%02x%02x%02x%02x\n",tag,hit==1?0:4,hit==1?d1:d2,idx,c,b[0],b[1],b[2],b[3]); wr(base+8,hit==1?d1:d2); return 0; }
 static int mcu(uint32_t cid,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
-  w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
+  w[0]=0; w[1]=0;
   *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=(uint16_t)((1u<<15)|(0x20u<<10));
   va[36]=(uint8_t)cid;va[37]=0xa0;va[38]=3;va[39]=(uint8_t)((p17&0xf)+1); memcpy(va+64,payload,len); __sync_synchronize();
   uint32_t idx=p17%256; D17[idx*4]=(uint32_t)(BIGP+TXDOFF);D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
@@ -101,11 +101,22 @@ static int scatter(const uint8_t*data,long len,const char*tag){
 static uint32_t gen_mode(uint8_t fs,int is_wa){ uint32_t m=0; if(fs&1)m|=1u|8u; m|=(uint32_t)((fs>>1)&3)<<1; m|=0x80000000u; if(is_wa)m|=0x10u; return m; }
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
-  w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
+  w[0]=0; w[1]=0;
   uint16_t cid=(uint16_t)(cmd & 0xffff);
   *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=cid;
   va[36]=0; va[37]=0xa0; va[38]=0; va[39]=(uint8_t)((p17&0xf)+1);
   *(uint16_t*)(va+40)=0; va[42]=0; va[43]=(uint8_t)ce_opt;
+  memcpy(va+64,payload,len); __sync_synchronize();
+  uint32_t idx=p17%256; D17[idx*4]=(uint32_t)(BIGP+TXDOFF);D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
+  p17++; wr(R17+8,p17&255);
+  for(int t=0;t<1000;t++){if(rr(R17+0xc)>=p17)break;usleep(1000);} 
+  return drain_ack(tag,1500);
+}
+static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag){
+  uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
+  w[0]=0; w[1]=0;
+  *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=(uint16_t)(cmd & 0xffff);
+  va[36]=0; va[37]=0xa0; va[38]=0; va[39]=(uint8_t)((p17&0xf)+1); *(uint16_t*)(va+40)=0; va[42]=0; va[43]=(uint8_t)(option&0xff);
   memcpy(va+64,payload,len); __sync_synchronize();
   uint32_t idx=p17%256; D17[idx*4]=(uint32_t)(BIGP+TXDOFF);D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
   p17++; wr(R17+8,p17&255);
@@ -185,6 +196,9 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  {uint32_t req[2]={option,override}; mcu(0x02,req,8,"fw_start");}
  {int rd=0;for(int t=0;t<1000;t++){uint32_t v=rgr(0x7c0600f0);if((v&3)==3){rd=1;printf("N9_RDY=1 at %dms reg=0x%08x\n",t*10,v);break;}usleep(10000);} if(!rd)printf("N9 timeout reg(0x7c0600f0)=0x%08x\n",rgr(0x7c0600f0));} 
  printf("final HOST=0x%08x\n",rr(0xd4200));
+ /* ---- EEPROM read: MCU_EXT_QUERY(EFUSE_ACCESS=0x01), addr=0x000 (covers 0x004 MAC) ---- */
+ printf("== EEPROM read block0 (MAC@0x004) ==\n");
+ { uint32_t addr=0; int rc=mcu_uniq(0x000101edu,3,&addr,4,"eeprom"); printf("  eeprom rc=%d didx2=%u\n",rc,rr(0xd4540+0xc)); uint8_t*b=BIG+last_off+last_slot*2048; printf("  eeprom data:"); for(int i=0;i<96;i++)printf("%02x",b[i]); printf("\n"); }
  /* ---- business channel: GET_NIC_CAPAB -> read MAC ---- */
  printf("== GET_NIC_CAPAB options ==\n");
  { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=BIG+last_off+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } }

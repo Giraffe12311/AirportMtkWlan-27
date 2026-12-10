@@ -1182,3 +1182,27 @@ ctrl=0xc02c0000（有效长度 0x2c=44B）
 1. **EEPROM/EFUSE 读**命令（`mt7921_mcu_get_eeprom`，读 MT_EE_MAC_ADDR=0x004）；
 2. 查 mt7922 专用 `MT_NIC_CAP` 查询 UNI 命令实现（可能 CE 已废弃）。
 拿到 MAC 后，再发 `SCAN_REQ`(UNI) 触发扫描。
+
+---
+
+# 关键修正：uni_txd 的 txd[0]/txd[1] 必须清零（2026-12-11 02:2x）
+
+发现此前给 connac2 uni_txd 也写入了硬件 txd[0]/txd[1]（`TYPE_CMD|Q_IDX` 等），导致
+固件把命令判为非法（统一回 status=0xfe）。**把这两个 word 清零后，命令开始被真正解析**：
+
+- GET_NIC_CAPAB opt=7/5/1 现在分别返回**不同**的响应事件（此前全一样）：
+  ```
+  opt5 data: ... 0c000700 04 02 0000 02000000 ...  (eid=4,seq=2,...)
+  opt1 data: ... 0c000700 01 03 0000 00000000 ...
+  ```
+- EEPROM(EFUSE_ACCESS) 也有响应（ring4）。
+
+## 现状
+- 命令已被固件接受/解析（不再是 0xfe 统一拒绝）；
+- 但返回的是短事件（len≈12），尚未拿到 NIC_CAP 的 TLV/EEPROM data[16]；
+- 下一步：解析 UNI_EVENT_CMD_RESULT 结构，确认是"成功但无TLV"还是命令/索引不对；
+  必要时改用正确 UNI 命令与 eid/TLV 解析；之后即可读 MAC、发 SCAN_REQ。
+
+## 修复要点（重要，写入 ABI 笔记）
+> **connac2 `mt76_connac2_mcu_uni_txd` 的 txd[0..1]（硬件描述符）必须为 0**；
+> 命令信息只放在 DW1..DW4（len/cid/pkt_type/seq/checksum/s2d/option）。
