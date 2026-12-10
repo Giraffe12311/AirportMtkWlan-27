@@ -97,7 +97,8 @@ static void buslead(uint64_t on){uint64_t in[1]={on},o[1]={0};uint32_t oc=0;IOCo
 #define RXOFF  0x79000u
 #define RX2OFF 0x81000u
 #define WA_CPU_OFF 0x0u   /* 试探：CPU 偏移可能为 0 */
-static volatile uint32_t *D17,*D16,*DRX,*DRX2,*DDATA,*DTX; static uint8_t*TXWIV,*TXPAY; static uint64_t PTX,PTXWI,PTXPAY; static uint32_t txprod=0; static uint8_t g_first_bssid[6]; static int g_first_chan=0; static uint8_t g_ssid[32]; static int g_ssid_len=0; static uint8_t*DATAV; static uint64_t PDATA,DATAP; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
+static volatile uint32_t *D17,*D16,*DRX,*DRX2,*DDATA,*DTX; static uint8_t*TXWIV,*TXPAY; static uint64_t PTX,PTXWI,PTXPAY; static uint32_t txprod=0; static uint8_t g_first_bssid[6]; static int g_first_chan=0; static uint8_t g_ssid[32]; static int g_ssid_len=0;
+static char g_target[33]; static uint8_t g_tbssid[6]; static int g_tchan=0; static uint8_t*DATAV; static uint64_t PDATA,DATAP; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
 static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
@@ -685,6 +686,7 @@ static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len
   return drain_ack(tag,1500);
 }
 int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
+ if(argc>5){ snprintf(g_target,sizeof g_target,"%s",argv[5]); printf("target SSID = %s\n", g_target); }
  const char*pp="/Users/macos/Documents/deepseek-harness/default-workspace/AirportMtkWlan-handover/analysis/a2x-src/fw/mwx_mt7922_patch_mcu_1_1_hdr.bin";
  const char*rp="/Users/macos/Documents/deepseek-harness/default-workspace/AirportMtkWlan-handover/analysis/a2x-src/fw/mwx_mt7922_ram_code_1.bin";
  if(argc>1)pp=argv[1]; if(argc>2)rp=argv[2]; if(argc>3&&strcmp(argv[3],"r17")==0)SCAT17=1; if(argc>3&&strcmp(argv[3],"r16txd")==0)SCAT16T=1;
@@ -784,6 +786,9 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
         for(int q=0;q<6;q++) if(cand[q]==0x00||cand[q]==0xff) ok=0;
         if(cand[0]&1) ok=0;
         int ch=0; int sl=0; { uint32_t p=56+36; while(p+2<L){ uint8_t t=b[p],l=b[p+1]; if(p+2u+l>L)break; if(t==3&&l>=1)ch=b[p+2]; if(t==0&&l<=32&&!sl){ memcpy(g_ssid,b+p+2,l); g_ssid_len=l; sl=1; } p+=2+l; } }
+        if(ok && g_target[0] && g_ssid_len==(int)strlen(g_target) && memcmp(g_ssid,g_target,g_ssid_len)==0 && !g_tbssid[0]){
+          g_tchan=(ch>=1&&ch<=14)?ch:1; memcpy(g_tbssid,cand,6);
+          printf("    TARGET SSID '%s' -> %02x:%02x:%02x:%02x:%02x:%02x ch=%d\n",g_target,g_tbssid[0],g_tbssid[1],g_tbssid[2],g_tbssid[3],g_tbssid[4],g_tbssid[5],g_tchan); }
         if(ok && !g_first_bssid[0]){ g_first_chan=(ch>=1&&ch<=14)?ch:1; memcpy(g_first_bssid,cand,6);
           printf("    FIRST BSSID %02x:%02x:%02x:%02x:%02x:%02x ch=%d\n",g_first_bssid[0],g_first_bssid[1],g_first_bssid[2],g_first_bssid[3],g_first_bssid[4],g_first_bssid[5],g_first_chan); }
       }
@@ -791,6 +796,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
     usleep(100000);} 
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
+   if(g_tbssid[0]){ memcpy(g_first_bssid,g_tbssid,6); g_first_chan=g_tchan; }
    if(g_first_bssid[0]){ set_channel(g_first_chan,1);
      /* 正确时序：先 AUTH，收到 auth resp 再 ASSOC，成功后才做 BSS/RLM/PM/STA_REC */
      do_auth(g_first_bssid,1);
