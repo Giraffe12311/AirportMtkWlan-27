@@ -191,6 +191,25 @@ static char mtk_ssids_buf[700];
 static volatile unsigned mtk_ssids_pending;
 
 /*
+ * 0.6.52：SP75Opt 同样改为"闸门/虚函数内只写内存，watchdog 再发布"。
+ *
+ * 风险来源（2026-12-10 审计）：mtk_opt_dump 的调用者全是 **27 直接调的虚槽**，
+ * 不需要点网络、也不经过我们的闸门：
+ *   591 setROAM_CACHE_UPDATE / 592 setPM_MODE / 594 setREALTIME_QOS_MSCS
+ *   595 setSENSING_ENABLE    / 596 setSENSING_DISABLE / 598 setWCL_REASSOC
+ *   599..602 漫游相关        / 604 setWCL_REAL_TIME_MODE  …约 24 个槽
+ * 27 在 Wi-Fi 开启时会周期性调它们（漫游/省电/感知），每次都
+ * setProperty → 拿注册表锁。与 airportd 的注册表遍历互等即可整机挂死，
+ * **完全匹配"开着 Wi-Fi 过一会就死机"**（无需任何点击）。
+ *
+ * 顺带修好一个老问题：原来 setProperty 的目标是接口对象 `this`，
+ * 而它没有 IORegistry 节点（0.4.98 已记录），属性根本读不到；
+ * 改由 mtk_wcl_report 发到 pciNub 之后，ioreg 才真能看见。
+ */
+static char mtk_opt_buf[360];
+static volatile unsigned mtk_opt_pending;
+
+/*
  * 0.6.50：603(setWCL_SCAN_ABORT) 冻结的二分工具。
  *
  * 实测（analysis/freeze-trace.log，两次一致）：27 第一次调用 603 的同一瞬间
@@ -907,6 +926,12 @@ mtk_wcl_report(IOService *target, int state, unsigned nodes)
 	if (mtk_ssids_pending) {
 		mtk_ssids_pending = 0;
 		target->setProperty("SimpleMtkWlanSsids", mtk_ssids_buf);
+	}
+
+	/* 0.6.52：SP75Opt 同理（原来发到无注册表节点的接口对象，ioreg 读不到） */
+	if (mtk_opt_pending) {
+		mtk_opt_pending = 0;
+		target->setProperty("SP75Opt", mtk_opt_buf);
 	}
 
 	target->setProperty("SimpleMtkWlanWcl", buf);
@@ -3043,8 +3068,6 @@ static void mtk_opt_bump(unsigned slot)
 
 static void mtk_opt_dump(IORegistryEntry *target)
 {
-    if (!target)
-        return;
     char b[360];
     int n = 0;
     for (unsigned i = 0; i < 24 && n < (int)sizeof(b) - 16; ++i) {
@@ -3054,11 +3077,11 @@ static void mtk_opt_dump(IORegistryEntry *target)
     }
     if (n <= 0)
         snprintf(b, sizeof(b), "none");
-    OSString *s = OSString::withCString(b);
-    if (s) {
-        target->setProperty("SP75Opt", s);
-        s->release();
-    }
+    /* 0.6.52：只写内存，不 setProperty（调用者是 27 直接调的虚槽） */
+    memcpy(mtk_opt_buf, b, sizeof(mtk_opt_buf));
+    mtk_opt_buf[sizeof(mtk_opt_buf) - 1] = 0;
+    mtk_opt_pending = 1;
+    (void)target;
 }
 
 IOReturn AirportItlwmSkywalkInterface::mtkWclOptNoop(unsigned slot)
