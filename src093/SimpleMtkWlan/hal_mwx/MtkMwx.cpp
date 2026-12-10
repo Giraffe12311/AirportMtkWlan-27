@@ -6243,11 +6243,11 @@ mwx_dma_tx_enqueue(struct mwx_softc *sc, struct mwx_queue *q, struct mbuf *m)
 
 	nsegs = md->md_map->dm_nsegs;
 
-	if (q == &sc->sc_txmcuq || q == &sc->sc_txq) {
+	if (q == &sc->sc_txmcuq) {
 		uint32_t *tp = mtod(m, uint32_t *);
 		int ml = mbuf_pkthdr_len(m);
-		MWX_DEV_LOG(sc, "TXDUMP q=%s len=%d w0..w15: %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x bw0=%u/%u\n",
-		    (q == &sc->sc_txmcuq) ? "mcu" : "data", ml, tp[0],tp[1],tp[2],tp[3],tp[4],tp[5],tp[6],tp[7],
+		MWX_DEV_LOG(sc, "TXDUMP len=%d w0..w15: %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x bw0=%u/%u\n",
+		    ml, tp[0],tp[1],tp[2],tp[3],tp[4],tp[5],tp[6],tp[7],
 		    tp[8],tp[9],tp[10],tp[11],tp[12],tp[13],tp[14],tp[15],
 		    (unsigned)sizeof(struct mwx_mcu_txd), (unsigned)ml);
 	}
