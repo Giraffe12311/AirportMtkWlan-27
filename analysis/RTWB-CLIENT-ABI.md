@@ -190,3 +190,50 @@ dmaFree         kr=0x0
    按 MT7922 手册做 PM/复位；
 2. 读芯片 ID（上电后读 BAR0 的 HW 寄存器）验证固件可下载；
 3. 接 LKPI + mt76 做固件下载/MCU。
+
+---
+
+# 实测进阶：上电 + 从 BAR0 读出真实 MT7922 芯片 ID（2026-12-10 23:3x）
+
+工具：`analysis/a2x-src/rtwbpower.c`（arm64）。
+
+## 配置空间（读出来的真实值）
+
+```
+0x00 vendor/device = 0x061614c3      (vendor 14c3 / device 0616)
+0x04 command/status= 0x00100402      (memory space 已开，bus master 关)
+0x08 class/rev     = 0x02800000
+0x10/0x14 BAR0     = 0x2020000c / 0x00000100  → 64bit 可预取 mem, 1 MiB
+0x34 cap ptr = 0x80；PM cap=0xF8，PCIe cap=0x80
+PMCSR = 0x8（state=0，已在 D0）
+```
+
+## BAR0 扫描（未做固件下载，但寄存器已在响应）
+
+```
+0x00000..0x02000 = 0x00000000
+0x08000 = 0xfff00004
+0x10000 = 0x00511163
+0x80000 = 0x16006004
+```
+
+## 芯片 ID（用 MT7921 L1 窗口重映射读 0x70010200）
+
+按 `if_mwxreg.h`：`MT7921_HIF_REMAP_L1=0xfe24c`，`BASE_L1=0x40000`，
+`base=(reg>>16)&0xffff`、`off=reg&0xffff`：
+
+```
+MT_HW_CHIPID(0x70010200) = 0x00007922  → chip = 0x7922   ★ MT7922
+MT_HW_REV  (0x70010204) = 0x00008a10  → rev  = 0x10
+```
+
+**结论：用户态客户端已经能真正"上电并识别 MT7922"。**
+从 open → info → map BAR0 → cfgRead/cfgWrite → DMA → L1 窗口 → 读 chip id，
+整条用户态访问链全部打通，且不崩机。
+
+## 守护的下一步
+
+1. **固件下载**：MT7922 需要 `WIFI_RAM_CODE_MT7922_1.bin` 等，
+   通过 MCU/DMA 写入 WF_MCU_SYSRAM（`0x00400000↔BAR 0x80000`）；
+2. **MCU 命令通道**（mt76 的 `mt76_mcu`，走 WFDMA/PCIe0 MCU DMA）；
+3. 接 LKPI 的 `lkpi_host_*` 与 mt7921 驱动状态机。
