@@ -6,6 +6,10 @@
 #include <unistd.h>
 #include <mach/mach.h>
 #include <IOKit/IOKitLib.h>
+static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
+static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag);
+static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len,const char*tag);
+static int drain_ack(const char*tag,int ms);
 static io_connect_t C; static volatile uint8_t*BAR;
 static uint32_t rr(uint32_t o){return *(volatile uint32_t*)(BAR+o);} 
 static void wr(uint32_t o,uint32_t v){*(volatile uint32_t*)(BAR+o)=v;(void)rr(o);} 
@@ -147,6 +151,27 @@ static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len
   for(int t=0;t<1000;t++){if(rr(R17+0xc)>=p17)break;usleep(1000);} 
   return drain_ack(tag,1500);
 }
+
+/* HAL mt7921_mcu_set_channel_domain: hdr(12B) + n_2ch + n_5ch 条 {u16 hw_value,u16 pad,u32 flags} */
+struct cdom_hdr2 { uint8_t alpha2[4]; uint8_t bw_2g,bw_5g,bw_6g,pad,n_2ch,n_5ch,n_6ch,pad2; };
+static void chan_domain_full(void){
+  struct cdom_hdr2 h; memset(&h,0,sizeof h);
+  h.alpha2[0]='0'; h.alpha2[1]='0'; h.alpha2[2]=0; h.alpha2[3]=0;
+  h.bw_2g=0; h.bw_5g=3; h.bw_6g=0; h.pad=0;
+  uint8_t buf[12+64*8]; memset(buf,0,sizeof buf);
+  memcpy(buf,&h,12);
+  int n2=0,n5=0; uint8_t*e=buf+12;
+  static const uint8_t ch2g[]={1,2,3,4,5,6,7,8,9,10,11,12,13};
+  static const uint8_t ch5g[]={36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
+  for(unsigned i=0;i<sizeof ch2g;i++){ e[n2*8]=(uint8_t)ch2g[i]; e[n2*8+1]=0; e[n2*8+2]=0; e[n2*8+3]=0; n2++; }
+  for(unsigned i=0;i<sizeof ch5g;i++){ uint8_t*q=e+(n2+n5)*8; q[0]=(uint8_t)ch5g[i]; q[1]=0; q[2]=0; q[3]=0; n5++; }
+  struct cdom_hdr2 *hh=(struct cdom_hdr2*)buf;
+  hh->n_2ch=(uint8_t)n2; hh->n_5ch=(uint8_t)n5; hh->n_6ch=0;
+  uint32_t len=12+(uint32_t)(n2+n5)*8;
+  printf("== SET_CHAN_DOMAIN full n_2ch=%d n_5ch=%d len=%u ==\n",n2,n5,len);
+  int rc=mcu_ce(0x0004000fu,buf,len,"chan_domain_full");
+  printf("  chan_domain_full rc=%d\n",rc);
+}
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
 static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag);
 
@@ -163,13 +188,13 @@ static void scan_prereq(void){
   struct cdom_hdr h; memset(&h,0,sizeof h);
   h.alpha2[0]='0'; h.alpha2[1]='0'; h.bw_2g=0; h.bw_5g=3; h.bw_6g=0;
   h.n_2ch=0; h.n_5ch=0; h.n_6ch=0;
-  printf("== SET_CHAN_DOMAIN(CE 0x0f) hdr only sizeof=%zu ==\n",sizeof h);
-  rc=mcu_ce(0x0004000fu,&h,sizeof h,"chan_domain");
-  printf("  chan_domain rc=%d\n",rc);
+  chan_domain_full();
 }
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
 static int keep_full_power(void);
 static void scan_prereq(void);
+static int keep_full_power(void);
+static void chan_domain_full(void);
 static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len,const char*tag);
 static void scanall(const char*tag){
   const uint8_t *bufs[2]={WAV,BIG}; const char*nm[2]={"WAV","BIG"}; int sz[2]={0x100000,0xC0000};
@@ -215,6 +240,7 @@ struct sc_req {
 };
 #pragma pack(pop)
 static int do_scan(uint8_t seq){
+  scan_prereq(); keep_full_power(); usleep(100000);
   struct sc_req r; memset(&r,0,sizeof r);
   /* mt76_connac_mcu_hw_scan (connac2) 逐字段复刻 */
   r.seq_num = seq;            /* seq | band_idx<<7 */

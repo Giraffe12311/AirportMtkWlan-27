@@ -1457,3 +1457,32 @@ MYUNITXD start_hw_scan len=1234 w8=000304b2 ...
 ## 里程碑
 用户态已可：固件下载 → N9=0x3 → 读 MAC → EFUSE 模式 → **按 mt76 格式发 START_HW_SCAN**。
 扫描结果仍需补齐 MAC 初始化与通道域。
+
+---
+
+# 扫描：补齐 EFUSE/完整通道域/KeepFullPwr 后仍未出结果（2026-12-11 04:4x）
+
+现在扫描前的所有**MCU 命令类**前置都已发送并被接受：
+```
+N9_RDY=1 reg=0x3
+MAC = 00:41:0e:9f:94:f5
+EFUSE_BUFFER_MODE(EXT 0x21ed)        → ACK(len44) ✅
+SET_CHAN_DOMAIN(CE 0x0f) 完整数组    → 13×2.4G + 25×5G = 316B（HAL 同样不等响应）
+CHIP_CONFIG "KeepFullPwr 1"          → 已发（HAL 不等响应）
+START_HW_SCAN(CE 0x03, version=1, split_scan, ch1/6/11) → 已发
+等待 20s：ring0=0 ring4=5 RXDATA=0 HOST=0x0c500001 → 仍无 SCAN_DONE / 无 beacon
+```
+
+## 剩余缺口（寄存器类，非 MCU 命令）
+
+1. **`mwx_mac_init()` / `mwx_mac_init_band()`** 的**寄存器**初始化：
+   MDP_DCR0/DCR1(0x820cd000/4)、WTBL_UPDATE(0x820d4230, idx 0..19)、
+   TMAC_CTCR0 / RMAC_MIB_TIME0 / RMAC_MIB_AIRTIME0 / MIB_SCR1 / DMA_DCR0 / WTBLOFF_TOP_RSCR
+   （band 基址 0x820f0000 - band*0x10000）；
+   ⚠️ 这些地址多数**不在 HAL fixed_map 覆盖内**，需先确认寄存器→BAR 映射方式。
+2. **BSS/接口建立**：`MCU_UNI_CMD_BSS_INFO_UPDATE`（bss_idx=0 需要真实 BSS）、
+   radio/band 使能、可能的 `PROTECT_CTRL`/RTS 阈值、SKU 功率限制。
+
+## 结论
+用户态已完成：固件下载 → 启动 N9=0x3 → 读 MAC → EFUSE/通道域/满功率 → **按 mt76 格式发 START_HW_SCAN**。
+扫描要真正出结果，还需 MAC 寄存器初始化与 BSS/接口建立（属驱动 MAC 层工作）。
