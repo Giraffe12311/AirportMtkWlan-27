@@ -2352,3 +2352,37 @@ Probe Request 是**最纯粹的发射测试**：广播、无需任何 peer/BSS �
 ## 阶段结论（给用户）
 B 路线已完成：固件下载/启动/读MAC/扫描(真实SSID)/RX收帧/TX环提交。
 **TX 实际发射是当前唯一硬阻塞**，且已缩小到"DMA 缓冲可见性/桥能力"这一层。
+
+---
+
+# 逆向参考实现 rtw89d（Realtek 守护，带符号）2026-12-11 08:2x
+
+## 可用素材（重大发现）
+`/Library/NullMoth/wifi/rtw89d`（1.5MB，**含 5057 个符号，未 strip**）+ `rtw89-bringup.sh`。
+
+关键符号：
+```
+_rtw89_core_tx_kick_off / _rtw89_core_tx_kick_off_and_wait
+_rtw89_hci_tx_kick_off
+_rtw89_pci_ops_tx_kick_off
+__rtw89_pci_tx_kick_off / _rtw89_pci_tx_kick_off_pending
+_rtw89_mac_ctrl_hci_dma_tx
+__rtw89_ops_bss_assoc / __rtw89_ops_bss_link_assoc / __rtw89_ops_sta_assoc
+_RTW89_SET_FWCMD_CXROLE_ACT_CONNECTED(_V2)
+```
+
+反汇编 `_rtw89_pci_ops_tx_kick_off`：
+```
+set_bit(...); call __rtw89_pci_tx_kick_off
+→ 本质仍是"置位 + 写环索引"，与我们做法同类（非神秘 ABI）
+```
+
+## 意义
+**我们终于有了"参考实现"**：真实可用的驱动（rtw89d）就在本机、带完整符号。
+后续可以：
+1. 反汇编 `__rtw89_pci_tx_kick_off` 与 ring 初始化，逐条对照我们的 TX 环/描述符；
+2. 反汇编 `__rtw89_ops_bss_assoc` 看关联时调用的固件命令序列；
+3. 甚至用 `lldb` 附加 rtw89d，在真实连接时打印其寄存器/命令流（**不需要原生 kext，无 boot 风险**）。
+
+## 下一步（推荐路径 A 的具体执行）
+用 lldb/反汇编对照 rtw89d 的 TX 环初始化与 kick 时序，找出我们缺失的步骤。
