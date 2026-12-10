@@ -12,6 +12,11 @@ static void wr(uint32_t o,uint32_t v){*(volatile uint32_t*)(BAR+o)=v;(void)rr(o)
 static void rmw(uint32_t o,uint32_t v,uint32_t m){uint32_t x=rr(o);wr(o,(x&~m)|(v&m));}
 static uint32_t l1rr(uint32_t reg){uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu;rmw(0xfe24c,base,0xffffu);return rr(0x40000u+off);}
 static void l1wr(uint32_t reg,uint32_t v){uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu;rmw(0xfe24c,base,0xffffu);wr(0x40000u+off,v);} 
+struct fx{uint32_t p,m,sz;};
+static const struct fx FX[]={{0x00400000,0x80000,0x10000},{0x7c000000,0xf0000,0x10000},{0x7c020000,0xd0000,0x10000},{0x7c060000,0xe0000,0x10000},{0x80020000,0xb0000,0x10000},{0x81020000,0xc0000,0x10000}};
+static uint32_t rg(uint32_t reg){ if(reg<0x100000)return reg; for(unsigned i=0;i<sizeof(FX)/sizeof(FX[0]);i++){ if(reg>=FX[i].p && reg-FX[i].p<=FX[i].sz) return FX[i].m+(reg-FX[i].p);} 
+  uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu; rmw(0xfe24c,base,0xffffu); return 0x40000u+off; }
+static uint32_t rgr(uint32_t reg){ return rr(rg(reg)); }
 static int dmalloc(uint64_t sz,uint64_t*idx,uint64_t*phys,void**va){
   uint64_t in[1]={sz},out[3]={0};kern_return_t k=1;
   for(int t=0;t<60;t++){uint32_t oc=3;out[0]=out[1]=out[2]=0;k=IOConnectCallScalarMethod(C,4,in,1,out,&oc);if(!k)break;usleep(3000);}
@@ -116,13 +121,17 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  uint32_t mm=0x40000000u|0x10000000u|0x00200000u|0x00008000u|0x00002000u|0x00001000u|0x00000800u|0x00000030u|0x00000040u;
  wr(GLO,rr(GLO)|mm); wr(GLO,rr(GLO)|0x5u); wr(0x2120,rr(0x2120)|2u); wr(0xd41f4,rr(0xd41f4)|1u); wr(0xd4204,0xffffffffu);
  printf("GLO=0x%08x\n",rr(GLO));
+ /* MT76: mt76_connac_mcu_restart -> NIC_POWER_CTRL(0x04){power_mode=1}, then poll FW_PWR_ON */
+ {uint8_t pw[4]={1,0,0,0}; mcu(0x04,pw,4,"nic_power_ctrl");}
+ {int ok=0;for(int t=0;t<1000;t++){uint32_t v=rgr(0x7c0600f0)&7;if(v==1){ok=1;break;}usleep(1000);} printf("FW_PWR_ON=%d reg=0x%08x\n",ok,rgr(0x7c0600f0));}
  /* PATCH SEM GET */
  {uint32_t op=1; mcu(0x10,&op,4,"patch_sem_get");}
  /* PATCH: header 96, sec 64 */
  uint32_t nreg=rd_be(pf+44); printf("patch regions=%u\n",nreg);
  for(uint32_t i=0;i<nreg;i++){ const uint8_t*sec=pf+96+i*64; uint32_t type=rd_be(sec); uint32_t offs=rd_be(sec+4); uint32_t addr=rd_be(sec+12); uint32_t len=rd_be(sec+16); uint32_t keyidx=rd_be(sec+20);
    if((type&0xffff)!=0x2){printf("  sec%u bad type %x\n",i,type);continue;}
-   uint32_t mode=0x80000000u; /* plaintext NEED_RSP */
+   uint32_t mode=0x80000000u; /* NEED_RSP */
+   if(keyidx!=0xffffffffu){ uint32_t enc=(keyidx>>24)&0xff; if(enc==1){ mode|=1u|8u; mode|=(keyidx<<1)&0x6u; } else if(enc==2){ mode|=1u|0x40u|8u; } }
    printf(" patch sec%u addr=0x%x len=%u mode=0x%x\n",i,addr,len,mode);
    uint32_t cid = (addr==0x200000u||addr==0x900000u)?0x05u:0x01u;
    uint32_t req[3]={addr,len,mode}; mcu(cid,req,12,"init");
@@ -141,9 +150,10 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    uint32_t cid=(addr==0x200000u||addr==0x900000u)?0x05u:0x01u; uint32_t req[3]={addr,len,mode}; mcu(cid,req,12,"init");
    scatter(rf+off,len,"scatter"); off+=len;
  }
+ if(override) option |= 1u; /* FW_START_OVERRIDE */
  printf("ram start override=0x%x option=0x%x\n",override,option);
  {uint32_t req[2]={option,override}; mcu(0x02,req,8,"fw_start");}
- {int rd=0;for(int t=0;t<800;t++){uint32_t v=l1rr(0x7c0600f0);if((v&3)==3){rd=1;printf("N9_RDY=1 at %dms reg=0x%08x\n",t*10,v);break;}usleep(10000);} if(!rd)printf("N9 timeout reg=0x%08x\n",l1rr(0x7c0600f0));}
+ {int rd=0;for(int t=0;t<1000;t++){uint32_t v=rgr(0x7c0600f0);if((v&3)==3){rd=1;printf("N9_RDY=1 at %dms reg=0x%08x\n",t*10,v);break;}usleep(10000);} if(!rd)printf("N9 timeout reg(0x7c0600f0)=0x%08x\n",rgr(0x7c0600f0));} 
  printf("final HOST=0x%08x\n",rr(0xd4200));
  rmw(GLO,0,0x5u);buslead(0);dmfree(a4);dmfree(a3);dmfree(a2);dmfree(a1);
  IOServiceClose(C);IOObjectRelease(svc);return 0;}

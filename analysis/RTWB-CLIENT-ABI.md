@@ -885,3 +885,30 @@ N9_RDY timeout (CONN_ON_MISC=0)
 - fw_start 的 **option** 位（`FW_START_WORKING_PDA_CR4`=BIT2 / `FW_START_OVERRIDE`=BIT0）；
 - MT7921/22 可能需要 **WA 固件**（`mt7921_run_firmware` 同时 load WM+WA）；
 - 或 N9 需要更长启动时间/额外 `fw mode` 寄存。
+
+---
+
+# N9 攻坚：patch AES 模式 + MCU restart 已修，N9_ON 仍未置（2026-12-11 00:5x）
+
+新增/修正（对齐 mt76 `mt792x_load_firmware`）：
+1. 下载前 `mt76_connac_mcu_restart` = **NIC_POWER_CTRL(0x04){power_mode=1}**，轮询
+   `MT_CONN_ON_MISC & 0x7 == FW_PWR_ON(0x1)` → 实测 **FW_PWR_ON=1** ✅；
+2. **patch 是 AES 加密**（sec keyidx=0x01000000），mode 改为 `0x80000009`
+   （NEED_RSP|ENCRYPT|RESET_SEC_IV|KEY_IDX0），此前一直用明文 0x80000000（错误）；
+3. case: patch 35 片、ram 253 片全 ok，patch_finish/fw_start 全 ACK。
+
+但 `MT_CONN_ON_MISC = 0x1`（bit0 FW_PWR_ON=1，**bit1 FW_N9_ON=0**）→ MCU 固件仍未运行。
+
+## 剩余怀疑（下一步）
+
+- **patch 是否真的被解密应用**：可读 patch 相关状态寄存器确认；或 sem 返回 `PATCH_IS_DL` 说明已下载但内容坏；
+- **ram 区 feature_set=0x21/0x01 的 ENCRYPT 语义**：若 ram 实际未加密而我们按加密模式发送，会写坏；需确认 WM 是否加密；
+- **fw_start 的 override/option 组合**（试 override=0 / option=0 或 0x5）；
+- **WA(Working PDA) 固件**是否需要；
+- 我们的 MT7922 固件来自项目 `FwBinary.cpp`（可能偏向 MT7921 构建），可换 linux-firmware 原始
+  `WIFI_RAM_CODE_MT7922_1.bin`/`WIFI_MT7922_patch_mcu_1_1_hdr.bin` 验证。
+
+## 已确认可复现的能力
+
+**完整固件下载链路 100% 可用**：patch(137472B)+ram(770896B 下载)=全部逐片 `didx` 排空、
+每条 MCU 命令 ACK、FW_PWR_ON 置位。仅差 MCU 主体固件启动（N9_ON）。
