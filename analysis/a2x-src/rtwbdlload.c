@@ -403,6 +403,27 @@ static int set_channel(int ch, int band){
   usleep(100000);
   return rc;
 }
+
+/* HAL mt7921_mcu_set_associated_bss(1): BSS_INFO_UPDATE conn_state=0(connected) */
+static int bss_connect(const uint8_t *bssid, int ch, int band){
+  struct bss_info_req b; memset(&b,0,sizeof b);
+  b.bss_idx=0;
+  b.basic.tag=0; b.basic.len=32; b.basic.active=1;
+  b.basic.omac_idx=0; b.basic.hw_bss_idx=0; b.basic.band_idx=0;
+  b.basic.conn_type=0x00010001u;          /* STA | INFRA */
+  b.basic.conn_state=0;                   /* associated=1 -> 0 */
+  b.basic.wmm_idx=0;
+  memcpy(b.basic.bssid,bssid,6);
+  b.basic.bmc_tx_wlan_idx=0; b.basic.sta_idx=0;
+  b.basic.bcn_interval=100; b.basic.dtim_period=2;
+  b.basic.phymode = (band==1)?0x06:0x11;  /* 2G: B|G ; 5G: A|AN */
+  b.basic.nonht_basic_phy=0x0003;
+  printf("== BSS_INFO conn_state=connected(bssid=%02x:%02x:%02x:%02x:%02x:%02x ch=%d) ==\n",
+         bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],ch);
+  int rc=mcu_uni2(0x00020002u,7,&b,sizeof b,"bss_connect");
+  printf("  bss_connect rc=%d\n",rc);
+  return rc;
+}
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
   uint8_t f[64]; memset(f,0,sizeof f);
   f[0]=0xb0; f[1]=0x00;                      /* mgmt / auth */
@@ -607,7 +628,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
     usleep(100000);} 
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
-   if(g_first_bssid[0]){ set_channel(g_first_chan,1); do_auth(g_first_bssid,1);
+   if(g_first_bssid[0]){ set_channel(g_first_chan,1); bss_connect(g_first_bssid,g_first_chan,1); do_auth(g_first_bssid,1);
      for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc);
        if((t%10)==0) printf("    rxdata poll t=%d didx=%u HOST=0x%08x\n",t,dd2,rr(0xd4200));
        if(dd2){ printf("    RXDATA didx=%u\n",dd2);

@@ -1868,3 +1868,26 @@ rxdata poll t=0..110  didx=0  HOST=0x0c500011                 ← 10 秒内 RX �
 ## 说明
 用户态已可用能力：固件下载/启动、读 MAC、MAC 寄存器初始化、扫描并解析真实网络、
 TX 通路（含 TX-done）。**关联（收响应）需要补齐 MCU 关联状态**。
+
+---
+
+# 步骤记录：BSS_INFO conn_state=connected 已发，RX 数据环仍 0（2026-12-11 05:0x）
+
+已按 HAL `mt7921_mcu_set_associated_bss(1)` 实现并发送：
+```
+bss_info_req: bss_idx=0 + basic{tag=0,len=32,active=1,omac=0,hw_bss=0,band=0,
+  conn_type=0x00010001(STA|INFRA), conn_state=0(connected), wmm=0,
+  bssid=<目标>, bmc/sta_idx=0, bcn_interval=100, dtim=2, phymode=0x06(2G B|G),
+  nonht_basic_phy=0x0003}
+→ bss_connect rc=0  ✅（固件接受）
+```
+然后发 open auth：`TX done=1 didx=1` ✅。
+但 **RX 数据环 0xd4520 的 DIDX 仍恒 0（10 秒）** → 固件仍不向主机投递入站帧。
+
+## 仍未解决的点（诚实）
+- 缺 RLM 通道 TLV、`STA_REC_UPDATE`(peer)、`set_bss_pm`、RX 过滤(`MT_WF_RFCR`)；
+- 也可能 RX 数据环的 ring 索引/使能方式与扫描事件环不同（需按 HAL `mt7921_dma_init` 精确建 RXQ_MAIN）。
+
+## 结论
+B 路线已完成「固件→启动→MAC→扫描→TX」；**入站收帧（RXQ_MAIN）仍是最后一环**，
+需要严格照 HAL 的 RXQ_MAIN 建立方式（ring 索引/描述符/预取/过滤）重做，而非在现有数据环上微调。
