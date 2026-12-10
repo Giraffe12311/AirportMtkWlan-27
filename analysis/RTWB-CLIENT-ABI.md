@@ -2262,3 +2262,34 @@ try wcid=19 rate=4 → 无
    `sudo tcpdump -i wlan0mon -e -y IEEE802_11 -c 50` 过滤 `00:41:0e:9f:94:f5`；
 2. 支持 monitor 的 USB 网卡 + Mac（Wireshark）；
 3. 或接受当前里程碑并归档。
+
+---
+
+# ★ 用"TXS 状态报告"判定发射是否发生（2026-12-11 07:5x）
+
+## 原理
+MT7922 每发送一帧，固件都会回一条 **TXS（TX status）** 报告（含 wcid/重传次数/是否 ACK），
+走 WA 环(0xd4540)。**没有 TXS ⇒ 帧没有真正发送**。
+
+## 实测
+在 WA 环对 <128B 的帧打 `TXSDUMP`（应能捕获 TXS），发送 6 次 AUTH 后：
+```
+TXSDUMP 出现次数 = 0
+```
+→ **没有任何 TXS 报告 ⇒ 固件根本没有把这 6 个 auth 帧发出去**（不是 AP 不回、也不是我们 RX 解析问题）。
+
+## 结论（明确）
+**问题在 TX 侧**：帧在固件/驱动内部就被丢弃（TXWI 或 TX 环配置不满足发送条件），
+根本没有到达空口。
+
+## 这一步的价值
+- 排除了"AP 不回"和"RX 解析错"两种可能；
+- 把问题精确定位到 **TXWI/TX 环配置**；
+- 后续只需对照 mt76 `mt7921_mac_write_txwi()` + `mt76_tx()` 的**全部字段**逐项补齐
+  （尤其：`MT_TXD1_OWN_MAC`、`MT_TXD2_POWER_OFFSET`、`MT_TXD3_SN_VALID`、
+  `MT_TXD4/TXD5`、以及 ring 的 `mt76_queue_tx_cleanup` 依赖的 txwi 槽管理）。
+
+## 其他可用的外部判定方法（无需 monitor 硬件）
+1. 手机热点"**黑名单/设备管理**"页面通常能列出"尝试接入"的 MAC（比"已连接"更早）；
+2. 家庭路由器后台的**无线日志/DHCP 日志**；
+3. 安卓第三方 App（多数只能看 AP 列表，看不了别人的 probe，作用有限）。

@@ -782,7 +782,8 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
     if(d0!=rd0){ printf("    ring0 didx=%u\n",d0); drain_ack("scan-ev0",50); uint8_t*b=BIG+RXOFF+last_slot*2048; printf("    ev0:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
     if(d2!=rd4){ printf("    ring4 didx=%u\n",d2); drain_ack("scan-ev4",50);
       uint8_t*b=WAV+WA_CPU_OFF+last_slot*2048; uint32_t c=DRX2[last_slot*4+1]; uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
-      printf("    EV4HEX %u %u ",d2,L); for(uint32_t i=0;i<L;i++)printf("%02x",b[i]); printf("\n");
+      if(L<128){ printf("    TXSDUMP L=%u:",L); for(uint32_t i=0;i+4<=L && i<128;i+=4){ uint32_t w=*(uint32_t*)(b+i); printf(" %08x",w);} printf("\n"); }
+      else { printf("    EV4HEX %u %u ",d2,L); for(uint32_t i=0;i<L;i++)printf("%02x",b[i]); printf("\n"); }
       if(L>80 && b[56]==0x80 && b[57]==0x00){ uint8_t*cand=b+72; int ok=1;
         for(int q=0;q<6;q++) if(cand[q]==0x00||cand[q]==0xff) ok=0;
         if(cand[0]&1) ok=0;
