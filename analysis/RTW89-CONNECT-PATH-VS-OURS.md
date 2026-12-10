@@ -73,3 +73,14 @@ if (fHalService) ic->ic_wcl_scan_requested = false;
 
 不 postMessage(ScanDone)、不 resumeWCLJoin、不 publish_ssids、不做任何可能阻塞的操作。
 面包屑：9030 进入 / 9031 完成。构建 414/958（零新增符号）。
+
+## 0.6.60/0.6.61：清空所有"闸门内 setProperty"
+
+0.6.60：`mtk_tl_pub()` 的 19 处 + `beginWCLJoin`/`startWCLJoin` 的 3 处 → 延迟发布
+0.6.61：其余 28 处（beginWCLScan 4、finishWCLJoin 3、abortWCLJoin 1、
+leaveWCLNetwork 4、handleWCLLink 1、handleWCLEvent 8、mtkHookWCLChannel 6、
+wclCommand 1）全部改为 `mtk_pp_u64()` / `mtk_pp_str()`，由 `mtk_wcl_report`
+（闸门外）统一 setProperty。
+
+审计结果：**闸门可达函数内 setProperty 剩余 0 处。**
+构建 414/956（无新增符号）。

@@ -199,6 +199,42 @@ static char mtk_tl_dbg_buf[900];
 static volatile unsigned mtk_tl_dbg_pending;
 
 /*
+ * 0.6.61：通用的"闸门内只记录、闸门外再 setProperty"存储。
+ * 覆盖 WCL 各回调里剩下的 28 处调试属性写入（持 gate 时拿注册表锁会死锁）。
+ */
+struct MtkPendProp { char key[32]; UInt64 val; unsigned bits; char sval[96]; unsigned isstr; };
+static MtkPendProp mtk_pp[64];
+static volatile unsigned mtk_pp_n;
+
+static void mtk_pp_u64(const char *k, UInt64 v, unsigned bits)
+{
+    unsigned i = mtk_pp_n;
+    if (i >= 64) return;
+    size_t kl = strlen(k);
+    if (kl >= sizeof(mtk_pp[i].key)) kl = sizeof(mtk_pp[i].key) - 1;
+    memcpy(mtk_pp[i].key, k, kl); mtk_pp[i].key[kl] = 0;
+    mtk_pp[i].val = v;
+    mtk_pp[i].bits = bits ? bits : 32;
+    mtk_pp[i].isstr = 0;
+    mtk_pp_n = i + 1;
+}
+
+static void mtk_pp_str(const char *k, const char *v)
+{
+    unsigned i = mtk_pp_n;
+    if (i >= 64) return;
+    size_t kl = strlen(k);
+    if (kl >= sizeof(mtk_pp[i].key)) kl = sizeof(mtk_pp[i].key) - 1;
+    memcpy(mtk_pp[i].key, k, kl); mtk_pp[i].key[kl] = 0;
+    size_t vl = v ? strlen(v) : 0;
+    if (vl >= sizeof(mtk_pp[i].sval)) vl = sizeof(mtk_pp[i].sval) - 1;
+    if (vl) memcpy(mtk_pp[i].sval, v, vl);
+    mtk_pp[i].sval[vl] = 0;
+    mtk_pp[i].isstr = 1;
+    mtk_pp_n = i + 1;
+}
+
+/*
  * 0.6.52：SP75Opt 同样改为"闸门/虚函数内只写内存，watchdog 再发布"。
  *
  * 风险来源（2026-12-10 审计）：mtk_opt_dump 的调用者全是 **27 直接调的虚槽**，
@@ -970,6 +1006,19 @@ mtk_wcl_report(IOService *target, int state, unsigned nodes)
 	if (mtk_ssids_pending) {
 		mtk_ssids_pending = 0;
 		target->setProperty("SimpleMtkWlanSsids", mtk_ssids_buf);
+	}
+
+	/* 0.6.61：闸门内记录的那批调试属性在这里落地（闸门外） */
+	if (mtk_pp_n) {
+		unsigned pn = mtk_pp_n; mtk_pp_n = 0;
+		for (unsigned pi = 0; pi < pn; pi++) {
+			if (mtk_pp[pi].isstr) {
+				OSString *pv = OSString::withCString(mtk_pp[pi].sval);
+				if (pv) { target->setProperty(mtk_pp[pi].key, pv); pv->release(); }
+			} else {
+				target->setProperty(mtk_pp[pi].key, mtk_pp[pi].val, mtk_pp[pi].bits);
+			}
+		}
 	}
 
 	/* 0.6.60：SP6TL 等 19 个调试属性改为这里统一发布（闸门外） */
@@ -1809,7 +1858,7 @@ void AirportItlwmSkywalkInterface::mtkHookWCLChannel()
         if (verbose) {
             OSString *s0 = OSString::withCString(msg);
             if (s0 != nullptr) {
-                setProperty("SPwlChan", s0);
+                mtk_pp_str("SPwlChan", s0->getCStringNoCopy());
                 s0->release();
             }
             XYLog("[SPwl] chain broken %s\n", msg);
@@ -1825,7 +1874,7 @@ void AirportItlwmSkywalkInterface::mtkHookWCLChannel()
         if (verbose) {
             OSString *s0 = OSString::withCString(msg);
             if (s0 != nullptr) {
-                setProperty("SPwlChan", s0);
+                mtk_pp_str("SPwlChan", s0->getCStringNoCopy());
                 s0->release();
             }
             XYLog("[SPwl] table restricted %s\n", msg);
@@ -2153,7 +2202,7 @@ void AirportItlwmSkywalkInterface::mtkHookWCLChannel()
         if (verbose) {
             OSString *s1 = OSString::withCString(msg);
             if (s1 != nullptr) {
-                setProperty("SPwlChan", s1);
+                mtk_pp_str("SPwlChan", s1->getCStringNoCopy());
                 s1->release();
             }
             XYLog("[SPwl] identity missing %s\n", msg);
@@ -2190,7 +2239,7 @@ void AirportItlwmSkywalkInterface::mtkHookWCLChannel()
         if (verbose) {
             OSString *s2 = OSString::withCString(msg);
             if (s2 != nullptr) {
-                setProperty("SPwlChan", s2);
+                mtk_pp_str("SPwlChan", s2->getCStringNoCopy());
                 s2->release();
             }
             XYLog("[SPwl] mask base ambiguous %s\n", msg);
@@ -2224,7 +2273,7 @@ void AirportItlwmSkywalkInterface::mtkHookWCLChannel()
         if (verbose) {
             OSString *s3 = OSString::withCString(msg);
             if (s3 != nullptr) {
-                setProperty("SPwlChan", s3);
+                mtk_pp_str("SPwlChan", s3->getCStringNoCopy());
                 s3->release();
             }
             XYLog("[SPwl] dry-run %s\n", msg);
@@ -2239,7 +2288,7 @@ void AirportItlwmSkywalkInterface::mtkHookWCLChannel()
            mtk_chcb_nb);
     OSString *s2 = OSString::withCString(msg);
     if (s2 != nullptr) {
-        setProperty("SPwlChan", s2);
+        mtk_pp_str("SPwlChan", s2->getCStringNoCopy());
         s2->release();
     }
     XYLog("[SPwl] channel hooked %s\n", msg);
@@ -2986,7 +3035,7 @@ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *target, void *a0, vo
                 }
                 OSString *q1 = n1 > 0 ? OSString::withCString(b1) : nullptr;
                 if (q1 != nullptr) {
-                    self->setProperty("SPwl1b1", q1);
+                    mtk_pp_str("SPwl1b1", q1->getCStringNoCopy());
                     q1->release();
                 }
             }
@@ -3429,10 +3478,10 @@ IOReturn AirportItlwmSkywalkInterface::beginWCLScan(apple80211ScanRequest *reque
     /* Mirror the scan scope the firmware was actually given: a scan that
      * silently covers too few channels is otherwise invisible from here. */
     uint32_t diag = ic->ic_wcl_scan_diag;
-    setProperty("SP7ScanChannels", (UInt64)(diag & 0xff), 32);
-    setProperty("SP7Scan5GHz", (UInt64)((diag >> 8) & 0xff), 32);
-    setProperty("SP7ScanJoinCh", (UInt64)((diag >> 16) & 0xff), 32);
-    setProperty("SP7ScanFlags", (UInt64)((diag >> 24) & 0xff), 32);
+    mtk_pp_u64("SP7ScanChannels", (UInt64)(diag & 0xff), 32);
+    mtk_pp_u64("SP7Scan5GHz", (UInt64)((diag >> 8) & 0xff), 32);
+    mtk_pp_u64("SP7ScanJoinCh", (UInt64)((diag >> 16) & 0xff), 32);
+    mtk_pp_u64("SP7ScanFlags", (UInt64)((diag >> 24) & 0xff), 32);
     return kIOReturnSuccess;
 }
 
@@ -4447,9 +4496,9 @@ void AirportItlwmSkywalkInterface::finishWCLJoin(uint16_t status, uint16_t reaso
         return;
     XYLog("[SP5] WCL join finish status=%u reason=%u driver=0x%x assoc=%d beacon=%d port=%d\n",
           status, reason, (unsigned)driverStatus, assocNotified, firstBeaconNotified, portAuthorized);
-    setProperty("SP5JoinStatus", (UInt64)status, 32);
-    setProperty("SP5JoinReason", (UInt64)reason, 32);
-    setProperty("SP5JoinDriverStatus", (UInt64)(UInt32)driverStatus, 32);
+    mtk_pp_u64("SP5JoinStatus", (UInt64)status, 32);
+    mtk_pp_u64("SP5JoinReason", (UInt64)reason, 32);
+    mtk_pp_u64("SP5JoinDriverStatus", (UInt64)(UInt32)driverStatus, 32);
 #ifdef AIRPORT_WCL
     mtk_tl.f = airport_up_time();
     mtk_tl.fs = status;
@@ -4519,7 +4568,7 @@ IOReturn AirportItlwmSkywalkInterface::leaveWCLNetwork()
           (unsigned long long)airport_up_time(),
           mtk_leave_src, ic->ic_state, joinPending, joinDeferred, assocNotified,
           firstBeaconNotified, portAuthorized);
-    setProperty("SP75LeaveSrc", (UInt64)mtk_leave_src, 32);
+    mtk_pp_u64("SP75LeaveSrc", (UInt64)mtk_leave_src, 32);
 #ifdef AIRPORT_WCL
     mtk_tl.x = airport_up_time();
     mtk_tl.xs = mtk_leave_src;
@@ -4532,9 +4581,9 @@ IOReturn AirportItlwmSkywalkInterface::leaveWCLNetwork()
           firstBeaconNotified, portAuthorized);
 #endif
     mtk_leave_src = 0;
-    setProperty("SP6LeaveAssoc", assocNotified);
-    setProperty("SP6LeaveBeacon", firstBeaconNotified);
-    setProperty("SP6LeavePort", portAuthorized);
+    mtk_pp_u64("SP6LeaveAssoc", (UInt64)(assocNotified ? 1 : 0), 32);
+    mtk_pp_u64("SP6LeaveBeacon", (UInt64)(firstBeaconNotified ? 1 : 0), 32);
+    mtk_pp_u64("SP6LeavePort", (UInt64)(portAuthorized ? 1 : 0), 32);
     portAuthorized = false;
     mtk_link_alive = 0;   /* 0.6.23：主动离开，之后 setLinkStatus 不再拦 down */
     mtk_wcl_up_reported = false;   /* 0.5.61 */
@@ -4573,7 +4622,7 @@ IOReturn AirportItlwmSkywalkInterface::abortWCLJoin()
           joinPending, wclLinkIndicated, portAuthorized,
           fHalService->get80211Controller()->ic_state,
           wclBssValid, wclAssociatedBeacons);
-    setProperty("SP79AbortPending", (UInt64)(joinPending ? 1 : 0), 32);
+    mtk_pp_u64("SP79AbortPending", (UInt64)(joinPending ? 1 : 0), 32);
     mtk_diag_note_abort(joinPending, wclLinkIndicated, portAuthorized,
                         fHalService->get80211Controller()->ic_state,
                         wclBssValid, wclAssociatedBeacons, airport_up_time());
@@ -4610,7 +4659,7 @@ void AirportItlwmSkywalkInterface::handleWCLLink(bool up)
 #ifdef AIRPORT_WCL
     if (up) {
         ++mtk_tl.lu;
-        setProperty("SP6LnkUp", (UInt64)mtk_tl.lu, 32);
+        mtk_pp_u64("SP6LnkUp", (UInt64)mtk_tl.lu, 32);
     }
 #endif
     if (!up && wclLinkIndicated) {
@@ -5058,7 +5107,7 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
                     mtk_wcl_up_reported = true;
                     if (wantUp > 0) {
                         bool upOk = setLinkState(kIO80211NetworkLinkUp, 0, false, 0, 0);
-                        setProperty("SP61CoreUp", (UInt64)(upOk ? 1 : 0), 32);
+                        mtk_pp_u64("SP61CoreUp", (UInt64)(upOk ? 1 : 0), 32);
                         XYLog("[SP61] core link up before assoc-done ok=%d bssid=%02x:%02x:%02x:%02x:%02x:%02x\n",
                               upOk ? 1 : 0,
                               joinBSSID[0], joinBSSID[1], joinBSSID[2],
@@ -5135,7 +5184,7 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
                      */
                     int earlyIs = 0;
                     (void)PE_parse_boot_argn("mtkearlyls", &earlyIs, sizeof(earlyIs));
-                    setProperty("SP63Early", (UInt64)(earlyIs > 0 ? 1 : 0), 32);
+                    mtk_pp_u64("SP63Early", (UInt64)(earlyIs > 0 ? 1 : 0), 32);
                     /*
                      * 0.5.76：FirstBeacon(212) 必须排在 LinkStatus(216) 之前。
                      *
@@ -5198,7 +5247,7 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
                                                   &ls, sizeof(ls), true);
                             mtk_post_tag = saveTag;
                         }
-                        setProperty("SP73LinkSt", (UInt64)1, 32);
+                        mtk_pp_u64("SP73LinkSt", (UInt64)1, 32);
 #ifdef AIRPORT_WCL
                         mtk_tl.l = airport_up_time();
                         mtk_tl_pub(this, wclBssValid ? 1 : 0, wclAssociatedBeacons);
@@ -5223,13 +5272,13 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
                         instance->postMessage(this, AirportWCL::FirstBeacon,
                                               &fb2, sizeof(fb2), true);
                     }
-                    setProperty("SP63Port", (UInt64)1, 32);
+                    mtk_pp_u64("SP63Port", (UInt64)1, 32);
 #ifdef AIRPORT_WCL
                     mtk_tl.p = airport_up_time();
                     mtk_tl_pub(this, wclBssValid ? 1 : 0, wclAssociatedBeacons);
 #endif
-                    setProperty("SP63Seed", (UInt64)(seeded ? 1 : 0), 32);
-                    setProperty("SP63PreBeacon",
+                    mtk_pp_u64("SP63Seed", (UInt64)(seeded ? 1 : 0), 32);
+                    mtk_pp_u64("SP63PreBeacon",
                                 (UInt64)((earlyIs > 0 && preFb > 0) ? 1 : 0), 32);
                     /*
                      * 0.5.71：把「当前 AP 地址」交给 27 的核。
@@ -5265,7 +5314,7 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
                         memcpy(ea.octet, joinBSSID, 6);
                         setCurrentApAddress(&ea);
                         mtk_p_cbss_seen = ++cbN;
-                        setProperty("SP71Cbss", (UInt64)mtk_p_cbss_seen, 32);
+                        mtk_pp_u64("SP71Cbss", (UInt64)mtk_p_cbss_seen, 32);
                         XYLog("[SP71] setCurrentApAddress %s (#%u)\n",
                               ether_sprintf(joinBSSID), (unsigned)mtk_p_cbss_seen);
                     }
@@ -5310,7 +5359,7 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
                     (void)PE_parse_boot_argn("mtklinkup2", &wantLu, sizeof(wantLu));
                     if (wantLu > 0) {
                         instance->deferLinkUp(300);
-                        setProperty("SP72Arm", (UInt64)1, 32);
+                        mtk_pp_u64("SP72Arm", (UInt64)1, 32);
                     }
                     /*
                      * 0.6.13：0.6.12 在这里把 joinTimer 改成 1.2s，已撤销 ——
