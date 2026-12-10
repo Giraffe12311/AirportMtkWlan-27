@@ -812,3 +812,41 @@ CONN_ON_MISC(0x7c0600f0)=0x00000000 → N9_RDY 未置
 ## 总评
 
 数据面（1.16MB 灌入）已彻底打通；只差 MCU 启动协议的最后握手。
+
+---
+
+# 按 mt76 正确协议实现 loader（头解析 + sem + NEED_RSP）2026-12-11 00:3x
+
+拿到上游 `mt76_connac_mcu.c` 关键事实并实现 `rtwbdlload.c`：
+- **PATCH_SEM_CONTROL=0x10**（GET=1/RELEASE=0）必须先取信号量；
+- **init_download 命令选择**：addr==0x200000/0x900000 → `PATCH_START_REQ=0x05`，否则 `TARGET_ADDRESS_LEN_REQ=0x01`；
+- **start_patch = PATCH_FINISH_REQ=0x07**；**start_firmware=0x02** payload={option,addr}；
+- **mode 必须含 DL_MODE_NEED_RSP(0x80000000)**；
+- patch 头：n_region@44、sec@96 每 64B（type@0/offs@4/addr@12/len@16/keyidx@20）；
+- ram：trailer 36B 在文末、region 每 40B（addr@16/len@20/feature@24）。
+
+实测（本机）：
+```
+patch regions=1  sec0 addr=0x900000 len=137472
+  patch_sem_get -> ACK ✅
+  init(0x05,0x900000,137472,mode=0x80000000) -> ACK ✅
+  scatter -> TIMEOUT didx=0        ← 数据片在 PATCH_START_REQ 路径下不被取
+ram regions=6 (addr 0x91b000/0x2015c00/0x404400/0x210a000/0xe0200000 ...)
+  init -> ACK ✅   scatter -> TIMEOUT didx=0
+fw_start -> ACK ✅   N9 timeout
+```
+
+## 关键观察（下一步要解决）
+
+- **MCU 命令（sem/init/start）全部有 ACK**：说明 ring17 命令通道 + NEED_RSP 完全正确；
+- **但 FW_SCATTER 数据在 `PATCH_START_REQ` 路径下 ring16 不取**；而此前用
+  `TARGET_ADDRESS_LEN_REQ(0x01)+mode0` 做"整块"下载时 ring16 是能取的（didx=35/253）。
+  → 说明 **FW_SCATTER 的承载环或 TXD 头在"正式 patch 下载"模式下与 blob 模式不同**：
+  mt76 的 `__mt76_mcu_send_firmware` 可能走 **MCU-WM(ring17)** 而非 FWDL(ring16)，
+  或需要 FWDL 环上带 `mcu_txd` 头（cid=0xee）。
+
+## 结论
+
+- 协议层（命令/信号量/模式/头解析）已全部正确，且**命令全部 ACK**；
+- 唯一剩余差异：**FW_SCATTER 数据该走哪个环/什么头**。下一步直接对照
+  `__mt76_mcu_send_firmware` 的队列选择即可定论（很可能改走 ring17 或 FWDL+XTD）。
