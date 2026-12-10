@@ -531,3 +531,37 @@ FWDL 数据（不是 MCU 命令，所以不回），要么命令环/响应环另
 2. **让 ring17 被服务**：尝试不绕过 DMASHDL（EXT0 bit6 保持使能）、或
    检查 `MT_WFDMA0_TX_RING17_EXT_CTRL` 需要的 prefetch 深度/位；
    一旦 ring17 DIDX 能前进，就用它发命令并等 ring4(RX_MCU) 的响应。
+
+---
+
+# A/B 双测结果：DMASHDL 必须 BYPASS；ring16 被服务、ring17 只报中断不取包
+
+`rtwbcfg.c` 在同一进程里跑两种配置：
+
+## CFG0：DMASHDL BYPASS（与 HAL 一致）
+```
+GLO=0x5030b875 EXT0=0x28c004df
+kick ring0 : DIDX=0  HOST_STA=0x00000000
+kick ring16: DIDX=1  HOST_STA=0x04000000(bit26)   ← 取走
+kick ring17: DIDX=0  HOST_STA=0x04200000(bit21)   ← 有中断但不取
+RXring4    : DIDX=0  ctrl=0x48000000
+```
+
+## CFG1：DMASHDL 正常（不 bypass，置 EXT0 bit6）
+```
+kick ring0/16/17: DIDX 全 0，HOST_STA=0x00200000
+→ 什么都不工作
+```
+
+## 结论
+
+1. **DMASHDL 必须 BYPASS**（HAL 的做法正确）；正常模式在此环境完全不动。
+2. **ring16 被硬件服务并产生 bit26 中断**——它是 FWDL/MCU 数据通道。
+3. **ring17 抛 bit21 中断但不取包**——它要么需要不同配置（如 RING_SIZE=count-1、
+   不同 prefetch），要么本芯片的 MCU 命令就应走 ring16。
+
+## 下一步
+
+- 试 ring17 `CNT=15(count-1)` + 不同 prefetch；
+- 或确认 MCU 命令在 MT7922 上确实走 **ring16(FWDL)**，那就把命令换成分片/正确
+  `MCU_CMD` 头再发，并确认响应来自哪个 RX 环（RX ring4=RX_MCU 或 ring0）。
