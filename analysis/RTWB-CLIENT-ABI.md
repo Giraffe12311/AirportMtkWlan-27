@@ -700,3 +700,47 @@ descriptor 打包、CIDX/DIDX 语义、分段数与 LAST_SEC、以及 ROM 侧的
 
 这已超出"几个常量补丁"的范畴，属于守护的核心驱动开发。当前已验证到的边界是：
 **桥 + 用户态 BAR0/DMA + WFSYS + 芯片ID + ring16 命令入固件 —— 全通；固件数据下载未通。**
+
+---
+
+# 换法：对照上游 Linux mt76 源码（抓到关键事实）
+
+从 torvalds/linux 拉到 `mt7921/pci.c` 与 `mt7921/mt7921.h`，得到权威环形映射：
+
+```
+#define MT7921_TX_RING_BASE      0xd4300   (ring i 在 base + 0x10*i)
+enum mt7921_txq_id {
+    MT7921_TXQ_BAND0 = 0,
+    MT7921_TXQ_FWDL  = 16,     → 0xd4400   (固件数据环)
+    MT7921_TXQ_MCU_WM,         → 17        (MCU 命令环 = 0xd4410)
+};
+enum mt7921_rxq_id { MT7921_RXQ_BAND0=0, MT7921_RXQ_MCU_WM=0 };  // MCU 事件与数据共用 ring0(0xd4500)
+ring sizes: TX 2048 / TX_MCU 256 / TX_FWDL 128 / RX_MCU 8 / RX 1536
+```
+
+`mt7921_dma_init()` 顺序：
+```
+mt76_connac_init_tx_queues(dev, TXQ_BAND0=0, TX_RING_SIZE=2048, MT_TX_RING_BASE,...)
+mt76_wr(MT_WFDMA0_TX_RING0_EXT_CTRL, 0x4)
+mt76_init_mcu_queue(MT_MCUQ_WM,   TXQ_MCU_WM=17, TX_MCU_RING_SIZE=256, MT_TX_RING_BASE)
+mt76_init_mcu_queue(MT_MCUQ_FWDL, TXQ_FWDL=16,   TX_FWDL_RING_SIZE=128, MT_TX_RING_BASE)
+mt76_queue_alloc(RXQ_MCU, RXQ_MCU_WM=0, 8, 2KB, MT_RX_EVENT_RING_BASE)
+mt76_queue_alloc(RXQ_MAIN, RXQ_BAND0=0, 1536, 2KB, MT_RX_DATA_RING_BASE)
+mt792x_dma_enable(dev)
+```
+
+## 与我们差异（可能就是 ring17 不服务的原因）
+
+1. **ring 大小**：MT76 用 **TX_MCU=256、FWDL=128**，我们只用 16；
+   ring 大小写错可能让 prefetch/DMA 判定不合法；
+2. **MT_WFDMA0_TX_RING0_EXT_CTRL=0x4** 是 mt76 显式设置（我们只在某些测试里设了 0x140 深度4）；
+3. **MCU 事件环 = RX ring0(0xd4500)**（`MT_RX_EVENT_RING_BASE`），不是我们假设的 RX_MCU；
+4. `mt792x_dma_enable` 的完整写序列（含 `MT_WFDMA0_GLO_CFG` 位、prefetch、`MT_WFDMA0_RST_DTX_PTR`、
+   INT 等）需逐条按 mt76 实现——HAL 是抄它的，但我们漏了个别位。
+
+## 结论
+
+换法确认了正确环号（命令=ring17、数据=ring16、事件=RX ring0），并指出我们
+**ring 尺寸与 RING0_EXT_CTRL 与上游不一致**。下一步应按 mt76 `dma.c` 的
+`mt76_queue_alloc/init_mcu_queue` + `mt792x_dma_enable` 逐条移植（尺寸 256/128、
+RX event ring0、精确 GLO/EXT_CTRL 位），而不是用 16 项小环近似。
