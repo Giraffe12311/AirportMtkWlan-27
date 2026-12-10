@@ -285,3 +285,38 @@ chip after reset = 0x7922                ✅ 复位后仍能识别
 - 我们往 SRAM 写测试图样会覆盖 ROM/旧固件内容；设备无驱动时无影响，WFSYS 复位即恢复。
 - 下一步固件下载需要 **WFDMA 环 + MCU DMA**（`mt76_connac2_load_ram`），
   即通过 PCIe0 MCU DMA 把 `WIFI_RAM_CODE_MT7922_1.bin` 写进 0x00400000 区。
+
+---
+
+# 固件准备（2026-12-10 23:5x）
+
+MT7922 固件就**内嵌在本项目源码里**（`src093/include/FwBinary.cpp`），已抽出：
+
+| 文件 | 大小 | 头部 |
+|---|---|---|
+| `fw/mwx_mt7922_patch_mcu_1_1_hdr.bin` | 137,632 | `"20231120 183400 ALPS"` + `8a 10 8a 10`（芯片 0x8a10，与我们读到的 rev 一致）|
+| `fw/mwx_mt7922_ram_code_1.bin` | 1,018,692 | 代码镜像 |
+
+## 固件下载的真实路径（从 HAL 反推）
+
+```
+mwx_mcu_init_download(addr,len,mode)   → 发送 MCU 命令
+    addr==0x200000/0x900000 ? MCU_CMD_PATCH_START_REQ : MCU_CMD_TARGET_ADDRESS_LEN_REQ
+mwx_mcu_send_firmware(MCU_CMD_FW_SCATTER, data, len)
+    每片 ≤ 4096 - sizeof(mwx_mcu_txd)   (TXD 头 48 字节，故约 4048)
+mwx_mcu_start_patch()
+```
+
+**关键：固件不是走 BAR 直接写，而是走 MCU TX 环（WFDMA）**
+——`mwx_mcu_send_msg()` 把「TXD 头 + 数据」放进 `sc_txfwdlq`，由 PCIe0 MCU DMA 发出去。
+`mwx_mcu_txd` 结构（48 字节）：`txd[8]` + len/pq_id + cid/pkt_type/set_query/seq + …
+这一步需要：WFDMA0 环初始化（基址寄存器 + 描述符）+ MCU RX 环收响应。
+
+## 结论
+
+- 固件已就位、校验头正确（0x8a10 = 本机芯片）。
+- **完整"下载"= 在用户态把 WFDMA/MCU 环跑起来**，这是守护的核心工程（HAL 里
+  `mwx_dma_reset`/环创建/`mwx_mcu_send_msg` 合计数百行），且必须严格用桥给的
+  DMA 缓冲物理地址填描述符，否则设备会 DMA 到别处。
+- 下一步：把 WFDMA0 MCU TX/RX 环 + `mwx_mcu_txd` 移植进工具，先发一条
+  `TARGET_ADDRESS_LEN_REQ` 看 MCU 是否回应，再走 FW_SCATTER。
