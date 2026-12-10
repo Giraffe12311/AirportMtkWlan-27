@@ -119,3 +119,24 @@ ioreg -l -w0 -r -c RTW89Bridge
 2. 或继续逆向：ABI3 的 BAR0 需要新增 memory 类型与分支（不是改常量能解决），
    工作量与风险显著；可先试"把 BAR0 映射进 BAR2 槽"的常量补丁做可行性验证
    （`bar0-bridge-plan.md` 提过这个捷径），但**没有 MTK 守护，仍无法真正连网**。
+
+### P0 逆向第二步：把 BAR0 映射进桥的 "BAR2" 槽（纯常量补丁）
+
+反汇编 `RTW89Bridge::start` 发现真正做映射的是：
+
+```
+15a3: movq 0x88(%rbx), %rdi      # rdi = IOPCIDevice
+15aa: movq (%rdi), %rax
+15ad: movl $0x18, %esi           # kIOPCIConfigBaseAddress2 (BAR2 寄存器 0x18)
+15b2: callq *0x900(%rax)         # mapDeviceMemoryWithRegister(0x18, …)
+15b8: movq %rax, 0x90(%rbx)
+```
+
+`be 18 00 00 00`（movl $0x18,%esi）在整个二进制中**只出现 1 次**，
+把它改成 `be 10 00 00 00`（0x10 = BAR0），桥就会把 MT7922 的 **BAR0（1 MiB）**
+映射进它自己的 "bar2" 槽。
+
+验证信号：重启后 `ioreg -l -w0 -r -c RTW89Bridge` 的
+`rtwb-bar2-length` 应从 32768 变成 **1048576**。
+
+（该补丁与前面的 probe id 补丁叠加，均 ad-hoc 重签名。）
