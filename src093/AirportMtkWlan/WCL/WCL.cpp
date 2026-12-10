@@ -4422,6 +4422,7 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
     mtk_tl_sel_ok = 0;
     mtk_tl_pub(this, 0, 0);
 #endif
+    mtk_nv_bc(9063);   /* join 参数已就绪，即将 newstate(SCAN) */
     assocNotified = firstBeaconNotified = portAuthorized = false;
     wclAssociatedBeacons = 0;
     bzero(wclBeaconInfo, sizeof(wclBeaconInfo));
@@ -4430,6 +4431,7 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
     XYLog("WCL join start: state=%d flags=0x%08x esslen=%d personal=%d enterprise=%d bssid=%s\n",
           ic->ic_state, ic->ic_flags, ic->ic_des_esslen, personal, enterprise,
           ether_sprintf(joinBSSID));
+    mtk_nv_bc(9064);   /* 即将 ic_newstate(SCAN) */
     if (ic->ic_newstate(ic, IEEE80211_S_SCAN, -1)) {
         joinPending = false;
         joinTimer->cancelTimeout();
@@ -4440,6 +4442,7 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
         explicit_bzero(ic->ic_psk, sizeof(ic->ic_psk));
         return kIOReturnError;
     }
+    mtk_nv_bc(9065);   /* ic_newstate(SCAN) 返回成功 */
     /*
      * 0.6.11：join 一律踢一轮"定向扫描"，不再只在空闲时才踢。
      *
@@ -4455,8 +4458,12 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
     {
         int was_running = ic->ic_wcl_scan_running ? 1 : 0;
 
+        mtk_nv_bc(9066);   /* 即将 ieee80211_reset_scan */
         ieee80211_reset_scan(&ic->ic_if);
+        mtk_nv_bc(9067);   /* reset_scan 返回 */
+        mtk_nv_bc(9068);   /* 即将 ieee80211_next_scan */
         ieee80211_next_scan(&ic->ic_if);
+        mtk_nv_bc(9069);   /* next_scan 返回 */
         if (was_running)
             ++mtk_wcl_scan_idle_kick;
         XYLog("[SP6] join kick t=%llu ch=%u running=%d state=%d\n",
@@ -4467,6 +4474,7 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
         mtk_tl_pub(this, wclBssValid ? 1 : 0, wclAssociatedBeacons);
 #endif
     }
+    mtk_nv_bc(9070);   /* startWCLJoin 结束 */
     return kIOReturnSuccess;
 }
 
