@@ -216,29 +216,32 @@ struct sc_req {
 #pragma pack(pop)
 static int do_scan(uint8_t seq){
   struct sc_req r; memset(&r,0,sizeof r);
-  r.seq_num=seq; r.bss_idx=0;
-  r.scan_type=1;            /* active */
-  r.ssid_type=1;            /* wildcard SSID */
-  r.ssids_num=0;
-  r.probe_req_num=1;
-  r.scan_func=0;
-  r.version=0;
-  r.probe_delay_time=0;
-  r.channel_dwell_time=120;
-  r.timeout_value=360;
-  r.channel_type=4;         /* specified channels */
-  r.channels_num=3;
+  /* mt76_connac_mcu_hw_scan (connac2) 逐字段复刻 */
+  r.seq_num = seq;            /* seq | band_idx<<7 */
+  r.bss_idx = 0;
+  r.scan_type = 0;            /* n_ssids==0 -> passive */
+  r.probe_req_num = 0;
+  r.version = 1;
+  r.ssid_type = 1;            /* BIT(0) wildcard */
+  r.ssid_type_ext = 0;
+  r.ssids_num = 0;
+  /* duration = is_connac2 ? 0 : 60  -> connac2 为 0 */
+  r.timeout_value = 0;
+  r.channel_min_dwell_time = 0;
+  r.channel_dwell_time = 0;
+  r.channel_type = 4;         /* specified channels */
+  r.channels_num = 3;
+  r.ext_channels_num = 0;
   r.channels[0].band=1; r.channels[0].ch=1;
   r.channels[1].band=1; r.channels[1].ch=6;
   r.channels[2].band=1; r.channels[2].ch=11;
-  r.ies_len=0;
-  printf("== SCAN_REQ (UNI 0x16) seq=%u sizeof=%zu ==\n",seq,sizeof r);
-  scan_prereq(); keep_full_power(); usleep(50000);
-  int rc=mcu_uni2(0x16u,7,&r,sizeof r,"scan_req");
-  { uint8_t*b=WAV+WA_CPU_OFF+last_slot*2048; printf("  scan_resp:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n");
-    /* uni event: after mcu_rxd(36B): cid,pad[3],status(u32) */
-    printf("   uni_event cid=0x%02x status=%u\n", b[36], b[40]|(b[41]<<8)|(b[42]<<16)|((uint32_t)b[43]<<24)); }
-  printf("  scan_req rc=%d\n",rc);
+  r.ies_len = 0;
+  r.scan_func |= (1u<<5);     /* SCAN_FUNC_SPLIT_SCAN (connac2) */
+  memset(r.bssid,0xff,6);
+  printf("== START_HW_SCAN (CE 0x03) seq=%u sizeof=%zu version=1 split_scan ==\n",seq,sizeof r);
+  /* mt76: mt76_mcu_skb_send_msg(..., MCU_CE_CMD(START_HW_SCAN), false) -> 不等响应 */
+  int rc=mcu_uni2(0x00040003u,0,&r,sizeof r,"start_hw_scan");
+  printf("  start_hw_scan rc=%d\n",rc);
   return rc;
 }
 

@@ -1424,3 +1424,36 @@ scan_resp: 2c000038 ... 14000038 01030200 00000000 | 16000000 bb0000c0 ...
 ## 已确证里程碑（用户态）
 固件下载 → 启动 N9=0x3 → GET_NIC_CAPAB+TLV → **读出 MAC 00:41:0e:9f:94:f5**
 → EFUSE 模式 → SCAN_REQ 发送/解析/读到失败状态（链路全通，只差请求内容与前置初始化）。
+
+---
+
+# 扫描：改用 mt76 真正的命令 START_HW_SCAN(CE 0x03)（2026-12-11 04:2x）
+
+对照上游 `mt76_connac_mcu_hw_scan()` 发现**之前用错了命令**：
+- mt76 发的是 **`MCU_CE_CMD(START_HW_SCAN) = 0x03`**，不是 UNI `SCAN_REQ(0x16)`；
+- 且用 `mt76_mcu_skb_send_msg(..., false)` —— **不请求响应**（所以没有 ACK 是正常的）；
+- connac2 的字段：`version=1`、`scan_func |= SCAN_FUNC_SPLIT_SCAN(BIT5)`、
+  `duration=0`（connac2）→ dwell/timeout/min_dwell 全 0、
+  `channel_type=4` + `channels[]`、`scan_type = n_ssids?1:0`（无 SSID → 0 被动）、
+  `ssid_type=BIT(0)`、`probe_req_num=0`、`bssid=ff..`。
+
+已按此逐字段重写 `do_scan()`。实测：
+```
+== START_HW_SCAN (CE 0x03) seq=1 sizeof=1186 version=1 split_scan ==
+MYUNITXD start_hw_scan len=1234 w8=000304b2 ...
+[start_hw_scan] no-new-ack   ← 正常（mt76 也不等响应）
+等待 20s：ring0=0 ring4=4 RXDATA=0 HOST=0x0c500001 → 仍无 SCAN_DONE
+```
+
+## 仍缺的前置（对照 HAL）
+
+1. `mwx_mac_init()` / `mwx_mac_init_band()`：MDP_DCR0/DCR1、WTBL(0..19)、TMAC_CTCR0、
+   RMAC_MIB_TIME0/AIRTIME0、MIB_SCR1、DMA_DCR0、WTBLOFF_TOP_RSCR；
+   ⚠️ 注意这些地址（如 0x820f40f4）**不在 HAL 的 fixed_map 覆盖范围内**，
+   移植时需要确认寄存器→BAR 映射（可能要走 L1 或补映射表）。
+2. `mt7921_mcu_set_channel_domain()` 需带**完整通道数组**（我们只发过 12B 头）。
+3. 接口/BSS 信息更新（`MCU_UNI_CMD_BSS_INFO_UPDATE`）与 band/radio 使能。
+
+## 里程碑
+用户态已可：固件下载 → N9=0x3 → 读 MAC → EFUSE 模式 → **按 mt76 格式发 START_HW_SCAN**。
+扫描结果仍需补齐 MAC 初始化与通道域。
