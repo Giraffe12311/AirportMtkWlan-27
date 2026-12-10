@@ -1364,3 +1364,33 @@ MYTXD scan_req len=1250 w0=410004e2 w1=80010000 w8=800004c2 w9=1001a016
 - **用户态读出 MAC = 00:41:0e:9f:94:f5**（与 HAL 一致）✅
 - **SCAN_REQ 命令已被固件接受**（有 ACK）✅
 - SCAN_DONE 事件 / 扫描结果：⏳ 待 deep-sleep 关闭后重试
+
+---
+
+# 扫描进展与下一步定位（2026-12-11 03:4x）
+
+已实现并验证：
+```
+N9_RDY=1 reg=0x3
+GET_NIC_CAPAB → *** MAC = 00:41:0e:9f:94:f5 ***   ✅
+EFUSE_BUFFER_MODE(EXT 0x21ed) → 有响应(len 44)   ✅
+SET_CHAN_DOMAIN(CE 0x0f, 仅hdr) → 无ACK(HAL 也是不等响应)
+CHIP_CONFIG "KeepFullPwr 1" → 无ACK(HAL 同)
+SCAN_REQ(UNI 0x16, 指定 ch1/6/11) → ACK(len 36)   ✅
+等待 20s：ring0 didx=0、ring4 didx=6，HOST=0x0c500001 → 无 SCAN_DONE
+```
+
+## 最可能缺口（下一步）
+
+**我们从未编程 RX 数据环 0xD4520（RX_DATA）**——只编了事件环 0xD4500 和 WA 环 0xD4540。
+HAL 的 `mt7921_dma_init` 会建 `RXQ_MAIN`（MT_RX_DATA_RING_BASE=0xD4520，1536 项 × 2KB）。
+扫描结果（beacon/probe）要写数据环；没有它固件很可能直接放弃扫描。
+
+其余待补齐的 HAL 前置：
+- `mwx_mac_init()`：MDP_DCR0/DCR1 寄存器、WTBL 初始化；
+- `mt7921_mcu_set_channel_domain()`：需带**完整通道数组**（我们只发了 12B 头）；
+- 接口/BSS 信息更新（MCU_UNI_CMD_BSS_INFO_UPDATE）。
+
+## 已确证里程碑
+用户态：固件下载 → 启动 N9=0x3 → 读 MAC → EFUSE 模式 → 扫描命令被接受。
+仅差「数据环 + MAC 初始化」后拿到 SCAN_DONE 与 BSS 列表。

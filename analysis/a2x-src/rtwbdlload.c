@@ -130,7 +130,29 @@ static void find_capab(void){
   printf("  CAPAB signature 18020038 not found in WA buffer\n");
 }
 static void parse_capab(const uint8_t*b,int tag_off);
+static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
 static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag);
+
+/* HAL preinit prerequisites before scanning */
+#pragma pack(push,1)
+struct ee_req { uint8_t buffer_mode, format, pad[2]; };
+struct cdom_hdr { uint8_t alpha2[4]; uint8_t bw_2g,bw_5g,bw_6g,pad,n_2ch,n_5ch,n_6ch,pad2; };
+#pragma pack(pop)
+static void scan_prereq(void){
+  struct ee_req e; memset(&e,0,sizeof e); e.buffer_mode=0; e.format=1;
+  printf("== EFUSE_BUFFER_MODE(EXT 0x21ed) ==\n");
+  int rc=mcu_ce(0x000021edu,&e,sizeof e,"efuse_mode");
+  printf("  efuse_mode rc=%d\n",rc);
+  struct cdom_hdr h; memset(&h,0,sizeof h);
+  h.alpha2[0]='0'; h.alpha2[1]='0'; h.bw_2g=0; h.bw_5g=3; h.bw_6g=0;
+  h.n_2ch=0; h.n_5ch=0; h.n_6ch=0;
+  printf("== SET_CHAN_DOMAIN(CE 0x0f) hdr only sizeof=%zu ==\n",sizeof h);
+  rc=mcu_ce(0x0004000fu,&h,sizeof h,"chan_domain");
+  printf("  chan_domain rc=%d\n",rc);
+}
+static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
+static int keep_full_power(void);
+static void scan_prereq(void);
 static void scanall(const char*tag){
   const uint8_t *bufs[2]={WAV,BIG}; const char*nm[2]={"WAV","BIG"}; int sz[2]={0x100000,0xC0000};
   for(int k=0;k<2;k++){ for(int i=0;i<sz[k]-8;i++){ if(bufs[k][i]==0x18&&bufs[k][i+1]==0x02&&bufs[k][i+2]==0x00&&bufs[k][i+3]==0x38){ printf("  SIG18 %s in %s at 0x%x\n",tag,nm[k],i); parse_capab(bufs[k]+i,i); } } }
@@ -186,12 +208,29 @@ static int do_scan(uint8_t seq){
   r.probe_delay_time=0;
   r.channel_dwell_time=120;
   r.timeout_value=360;
-  r.channel_type=1;         /* only 2.4GHz */
-  r.channels_num=0;
+  r.channel_type=4;         /* specified channels */
+  r.channels_num=3;
+  r.channels[0].band=1; r.channels[0].ch=1;
+  r.channels[1].band=1; r.channels[1].ch=6;
+  r.channels[2].band=1; r.channels[2].ch=11;
   r.ies_len=0;
   printf("== SCAN_REQ (UNI 0x16) seq=%u sizeof=%zu ==\n",seq,sizeof r);
+  scan_prereq(); keep_full_power(); usleep(50000);
   int rc=mcu_uniq(0x00020016u,7,&r,sizeof r,"scan_req");
   printf("  scan_req rc=%d\n",rc);
+  return rc;
+}
+
+/* HAL: mwx_mcu_set_deep_sleep -> MCU_CE_CMD_CHIP_CONFIG(0x000400ca) with "KeepFullPwr 1" */
+#pragma pack(push,1)
+struct connac_cfg { uint16_t id; uint8_t type; uint8_t resp_type; uint16_t data_size; uint16_t resv; uint8_t data[320]; };
+#pragma pack(pop)
+static int keep_full_power(void){
+  struct connac_cfg c; memset(&c,0,sizeof c); c.resp_type=0;
+  snprintf((char*)c.data,sizeof c.data,"KeepFullPwr 1");
+  printf("== CHIP_CONFIG KeepFullPwr 1 (sizeof=%zu) ==\n",sizeof c);
+  int rc=mcu_ce(0x000400cau,&c,sizeof c,"chip_config");
+  printf("  chip_config rc=%d\n",rc);
   return rc;
 }
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
@@ -302,7 +341,12 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  /* ---- business channel: GET_NIC_CAPAB -> read MAC ---- */
  { uint32_t d0=rr(RXR+0xc); wr(RXR+8,d0); last_rx=(int)d0; uint32_t d2=rr(0xd4540+0xc); wr(0xd4540+8,d2); last_rx2=(int)d2; printf("drained ring0=%u wa=%u\n",d0,d2);} printf("== GET_NIC_CAPAB options ==\n");
  { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } scanwa("capab"); find_capab(); scanall("capab"); do_scan(1); /* wait events */
- { for(int t=0;t<120;t++){ int r=drain_ack("scan-wait",100); if(r==0){ uint8_t*b=(last_wa?WAV:BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    ev:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } } } }
+ { for(int t=0;t<200;t++){
+    uint32_t d0=rr(RXR+0xc), d2=rr(0xd4540+0xc);
+    if((int)d0!=last_rx){ printf("    ring0 didx=%u\n",d0); drain_ack("scan-ev0",200); uint8_t*b=BIG+RXOFF+last_slot*2048; printf("    ev0:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
+    if((int)d2!=last_rx2){ printf("    ring4 didx=%u\n",d2); drain_ack("scan-ev4",200); uint8_t*b=WAV+WA_CPU_OFF+last_slot*2048; printf("    ev4:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
+    usleep(100000);} 
+  printf("  scan wait done: ring0 didx=%u ring4 didx=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),rr(0xd4200)); } }
  { uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
  rmw(GLO,0,0x5u);buslead(0);dmfree(a4);dmfree(a3);dmfree(a2);dmfree(a1);
  IOServiceClose(C);IOObjectRelease(svc);return 0;}
