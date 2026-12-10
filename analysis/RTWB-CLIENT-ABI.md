@@ -1394,3 +1394,33 @@ HAL 的 `mt7921_dma_init` 会建 `RXQ_MAIN`（MT_RX_DATA_RING_BASE=0xD4520，153
 ## 已确证里程碑
 用户态：固件下载 → 启动 N9=0x3 → 读 MAC → EFUSE 模式 → 扫描命令被接受。
 仅差「数据环 + MAC 初始化」后拿到 SCAN_DONE 与 BSS 列表。
+
+---
+
+# 扫描：固件明确拒绝（status=0xc00000bb）2026-12-11 04:0x
+
+已补：RX 数据环 0xD4520（256×2KB）、`mwx_mac_init` 前的 EFUSE 模式、
+**正确的 connac2 `uni_txd`（48B：len@32/cid@34/pkt@37/frag@38/seq@39/cksum@40/s2d@42/option@43）**
+——之前 SCAN_REQ 用的是 mcu_txd 布局，属于格式错误。
+
+现在能读到扫描命令的**明确响应**：
+```
+MYUNITXD scan_req len=1234 w0=410004d2 w1=80010000 w8=001604b2 w9=0300a000 w10=07000000
+scan_resp: 2c000038 ... 14000038 01030200 00000000 | 16000000 bb0000c0 ...
+  mcu_rxd: len=0x14 pkt_type_id=0x3800 eid=0x01(UNI_EVENT_CMD_RESULT) seq=0x03 option=0x02
+  uni_event: cid=0x16 (SCAN_REQ)  status=0xc00000bb   ← 非 0 = 固件拒绝
+```
+等待 20s：ring0/ring4/RXDATA 均无新事件（未真正扫描）。
+
+## 结论与下一步
+
+固件**收到并解析了 SCAN_REQ，但返回失败状态 0xc00000bb** → 请求内容或前置状态不满足。
+剩余缺口（对照 HAL `mwx_init`/`mwx_preinit`）：
+1. `mwx_mac_init()`：MDP_DCR0/DCR1 寄存器写 + WTBL(0..MWX_WTBL_SIZE) 更新 + `mwx_mac_init_band(0/1)`；
+2. `mt7921_mcu_set_channel_domain()` 需带**完整通道数组**（我们只发了 12B 头，可能被判非法）；
+3. 接口/BSS 信息更新（`MCU_UNI_CMD_BSS_INFO_UPDATE`）与 radio/band 使能；
+4. 扫描请求本身：`scan_func`/`version`/`ies` 字段可能需与 HAL 一致（含 `ies` 中的速率/SSID IE）。
+
+## 已确证里程碑（用户态）
+固件下载 → 启动 N9=0x3 → GET_NIC_CAPAB+TLV → **读出 MAC 00:41:0e:9f:94:f5**
+→ EFUSE 模式 → SCAN_REQ 发送/解析/读到失败状态（链路全通，只差请求内容与前置初始化）。
