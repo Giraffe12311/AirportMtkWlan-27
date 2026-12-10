@@ -237,3 +237,51 @@ MT_HW_REV  (0x70010204) = 0x00008a10  → rev  = 0x10
    通过 MCU/DMA 写入 WF_MCU_SYSRAM（`0x00400000↔BAR 0x80000`）；
 2. **MCU 命令通道**（mt76 的 `mt76_mcu`，走 WFDMA/PCIe0 MCU DMA）；
 3. 接 LKPI 的 `lkpi_host_*` 与 mt7921 驱动状态机。
+
+---
+
+# 实测第三步：WFSYS 复位 + MCU SRAM 写入/回读（2026-12-10 23:4x）
+
+工具：`analysis/a2x-src/rtwbfw1.c`（arm64）。
+
+## 关键：寄存器到 BAR 的正确映射
+
+不能对所有大地址都用 L1 remap。`mwx_reg_addr` 的规则是：
+
+```
+reg < 0x100000        → 直接用
+命中 fixed_map        → mapped + (reg-phys)
+  0x00400000 → 0x80000 (WF_MCU_SYSRAM)
+  0x00410000 → 0x90000 (WF_MCU_SYSRAM conf)
+  0x7c000000 → 0xf0000 (CONN_INFRA)      ← WFSYS 复位寄存器在这里
+  0x80020000 → 0xb0000 / 0x81020000 → 0xc0000 (WF_TOP_MISC)
+其余(0x18000000/0x70000000/0x7c000000 未命中) → L1 remap(0xfe24c / 0x40000)
+```
+
+第一次用 L1 去访问 `0x7c000140` 失败（INIT_DONE 一直 0），改用 fixed_map
+`0xf0140` 后成功。
+
+## 实测结果
+
+```
+chip=0x7922 rev=0x10
+WFSYS@0x7c000140 before = 0x00000011     (bit0=1 复位释放, bit4=INIT_DONE=1)
+  清 bit0 → 50ms → 置 bit0 → 轮询 bit4
+WFSYS INIT_DONE after 100ms, reg=0x00000011   ✅ 复位完成
+
+MCU SRAM 写/回读（global 0x00400000 → BAR 0x80000）:
+  before=0x16006004  write=0xdead0000  read=0xdead0000  MATCH ✅
+  before=0x31000100  write=0xdead0001  read=0xdead0001  MATCH ✅
+  ...
+chip after reset = 0x7922                ✅ 复位后仍能识别
+```
+
+结论：**WFSYS 复位、BAR0 MMIO 写入/回读全部可用** —— 固件下载的两个前提已具备。
+
+## 观察/注意
+
+- `0x90000` 区域的回读与 `0x80000` 相同 → 两个窗口可能指向同一片 SRAM（别名），
+  下载固件时以 `0x80000` 为准，写完用 WFSYS 复位让 ROM 重新加载。
+- 我们往 SRAM 写测试图样会覆盖 ROM/旧固件内容；设备无驱动时无影响，WFSYS 复位即恢复。
+- 下一步固件下载需要 **WFDMA 环 + MCU DMA**（`mt76_connac2_load_ram`），
+  即通过 PCIe0 MCU DMA 把 `WIFI_RAM_CODE_MT7922_1.bin` 写进 0x00400000 区。
