@@ -79,14 +79,18 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  wr(GLO,rr(GLO)|m); wr(GLO,rr(GLO)|0x5u); wr(0x2120,rr(0x2120)|2u); wr(0xd41f4,rr(0xd41f4)|1u); wr(0xd4204,0xffffffffu);
  printf("GLO=0x%08x\n",rr(GLO));
  /* 1) init_download on ring17 */
- uint32_t req[3]={0x200000u,(uint32_t)fl,0}; mcu(0x01,(uint8_t*)req,12,"init_download");
+ uint32_t dladdr=(argc>2)?(uint32_t)strtoul(argv[2],0,0):0x200000u; uint32_t req[3]={dladdr,(uint32_t)fl,0}; mcu(0x01,(uint8_t*)req,12,"init_download");
  /* 2) scatter chunks on ring16: 35 x 4032 */
- long off=0; uint32_t slot=0;
- while(off<fl){ long n=fl-off; if(n>4032)n=4032; memcpy(BIG+slot*4096,fw+off,n); __sync_synchronize();
-   D16[slot*4]=(uint32_t)(BIGP+slot*4096); D16[slot*4+1]=(((uint32_t)n&0x3fff)<<16)|(1u<<30); D16[slot*4+2]=0; D16[slot*4+3]=0; __sync_synchronize();
-   slot++; off+=n; }
- p16=slot; wr(R16+8,p16); printf("scatter chunks=%u cidx=%u ...\n",p16,p16);
- if(wait_didx(R16,p16,8000))printf("  ring16 scatter TIMEOUT didx=%u\n",rr(R16+0xc)); else printf("  ring16 scatter done didx=%u\n",rr(R16+0xc));
+ long off=0; uint32_t total=0; const int MAXSLOT=120;
+ while(off<fl){ uint32_t slot=0; uint32_t batch=0;
+   while(slot<MAXSLOT && off<fl){ long n=fl-off; if(n>4032)n=4032; memcpy(BIG+slot*4096,fw+off,n); __sync_synchronize();
+     D16[(p16+slot)%128*4]=(uint32_t)(BIGP+slot*4096); D16[(p16+slot)%128*4+1]=(((uint32_t)n&0x3fff)<<16)|(1u<<30); D16[(p16+slot)%128*4+2]=0; D16[(p16+slot)%128*4+3]=0; __sync_synchronize();
+     slot++; off+=n; }
+   p16+=slot; total+=slot; wr(R16+8,p16);
+   uint32_t want=p16&127; int ok=0; for(int t=0;t<6000;t++){ if((rr(R16+0xc)&127)==want){ok=1;break;} usleep(1000);} 
+   printf("  batch slots=%u total=%u p16=%u didx=%u %s\n",slot,total,p16,rr(R16+0xc),ok?"ok":"TIMEOUT");
+   if(!ok) break; }
+ printf("scatter total chunks=%u off=%ld/%ld\n",total,off,fl);
  usleep(50000); ack("scatter-done");
  /* 3) fw_start on ring17 */
  uint8_t st[4]={0,0,0,0}; mcu(0x02,st,4,"fw_start");
