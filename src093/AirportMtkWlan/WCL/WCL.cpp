@@ -191,6 +191,14 @@ static char mtk_ssids_buf[700];
 static volatile unsigned mtk_ssids_pending;
 
 /*
+ * 0.6.60：mtk_tl_pub 原来在闸门里做 19 次 setProperty（SP6TL 以及 SP88/SP91/
+ * SP93-98/SP89Bss 系列），同样是"闸门内拿注册表锁"的死锁形态。现在改为只
+ * 拼进这块缓冲，由 watchdog 的 mtk_wcl_report（闸门外）一次性发布成 SP99TL。
+ */
+static char mtk_tl_dbg_buf[900];
+static volatile unsigned mtk_tl_dbg_pending;
+
+/*
  * 0.6.52：SP75Opt 同样改为"闸门/虚函数内只写内存，watchdog 再发布"。
  *
  * 风险来源（2026-12-10 审计）：mtk_opt_dump 的调用者全是 **27 直接调的虚槽**，
@@ -962,6 +970,12 @@ mtk_wcl_report(IOService *target, int state, unsigned nodes)
 	if (mtk_ssids_pending) {
 		mtk_ssids_pending = 0;
 		target->setProperty("SimpleMtkWlanSsids", mtk_ssids_buf);
+	}
+
+	/* 0.6.60：SP6TL 等 19 个调试属性改为这里统一发布（闸门外） */
+	if (mtk_tl_dbg_pending) {
+		mtk_tl_dbg_pending = 0;
+		target->setProperty("SP99TL", mtk_tl_dbg_buf);
 	}
 
 	/* 0.6.52：SP75Opt 同理（原来发到无注册表节点的接口对象，ioreg 读不到） */
@@ -3913,11 +3927,9 @@ IOReturn AirportItlwmSkywalkInterface::beginWCLJoin(apple80211AssocCandidates *r
         int n = 0;
         for (unsigned i = 0x200; i < 0x240 && n < (int)sizeof(hex) - 3; ++i)
             n += snprintf(hex + n, sizeof(hex) - n, "%02x", p[i]);
-        OSString *s = OSString::withCString(hex);
-        if (s) {
-            setProperty("SP75Raw", s);
-            s->release();
-        }
+        /* 0.6.60：不再在闸门内 setProperty（注册表锁）；改记代码点 */
+        (void)hex;
+        mtk_nv_bc(9060);
     }
     if (!decoded) {
         /* An empty request asks for nothing; see mtk_wcl_join_is_empty. */
@@ -4160,58 +4172,33 @@ mtk_tl_pub(AirportItlwmSkywalkInterface *o, unsigned bv, unsigned bn)
                  mtk_dg.n474, mtk_dg.t474, mtk_dg.w[0], mtk_dg.w[1],
                  mtk_dg.w[2], mtk_dg.w[3], mtk_dg.downN, mtk_dg.downT,
                  mtk_dg.downLr, mtk_dg.abortN, mtk_dg.lr474, mtk_dg.muteN);
-    OSString *s = OSString::withCString(b);
-    if (s) {
-        o->setProperty("SP6TL", s);
-        s->release();
-    }
-    /*
-     * 0.6.24：SSID 是否真的进了 BeaconMetadata。
-     * src=0 取的是节点自己的（正常）1=从 ic_des_essid 补的 2=两处都空。
-     * len 为 0 就是界面显示"未连接"的直接原因；ssid8 是前 8 字节大端值，
-     * 便于在 props 里直接认出 "Campus_net"（44 5a 55 5f 6e 65 74）。
-     *
-     * 与 SP6TL 的附加字段同一道闸门：开机 45 秒内不新增任何属性写入。
-     * 0.6.19 就是启动早期多写了几十字节而卡在跑码，这条纪律不再破例。
-     */
-    if (airport_up_time() >= 45000ULL) {
-        o->setProperty("SP88SeedSsidLen", (UInt64)mtk_seed_ssid_len, 32);
-        o->setProperty("SP88SeedSsidSrc", (UInt64)mtk_seed_ssid_src, 8);
-        o->setProperty("SP88SeedSsid8", (UInt64)mtk_seed_ssid8, 64);
-        o->setProperty("SP88SeedIeLen", (UInt64)mtk_seed_ie_len, 16);
-        o->setProperty("SP82Sk474", (UInt64)mtk_474_skip, 16);
-        /* 0.6.28：投出去的信标里 SSID 的真实情况 */
-        o->setProperty("SP91BcnSsidLen", (UInt64)mtk_bcn_ssid_len, 8);
-        o->setProperty("SP91BcnSsidFix", (UInt64)mtk_bcn_ssid_fix, 32);
-        o->setProperty("SP91BcnSsidZero", (UInt64)mtk_bcn_ssid_zero, 32);
-        o->setProperty("SP91BcnFlag", (UInt64)mtk_bcn_flags, 32);
-        /* 0.6.30：重复 join 拦截次数 / 最后一次委托 474 时 ic_bss 里的 SSID 长度 */
-        o->setProperty("SP93DupJoin", (UInt64)mtk_dup_join_n, 32);
-        o->setProperty("SP94DelSsidLen", (UInt64)mtk_474_del_ssidlen, 32);
-        o->setProperty("SP95InjN", (UInt64)mtk_474_inject_n, 32);
-        o->setProperty("SP96Cbssid8", (UInt64)mtk_cbssid8, 64);
-        o->setProperty("SP97BssidOk", (UInt64)mtk_bssid_ok, 32);
-        o->setProperty("SP97BssidMiss", (UInt64)mtk_bssid_miss, 32);
-        o->setProperty("SP98SsidGet", (UInt64)mtk_ssid_get, 32);
-        o->setProperty("SP98SsidOk", (UInt64)mtk_ssid_get_ok, 32);
-    }
-    /*
-     * 0.6.25：最后一次交出去的 0x1b1 记录长什么样。
-     * v=是否有效 iel=ieLength sl=ssidLength fl=flags s8=ssid 前 8 字节
-     * ie=IE 区前 16 字节（高位是前 8 字节） bn=关联后 beacon 数
-     */
-    if (airport_up_time() >= 45000ULL) {
-        char b3[192];
-        snprintf(b3, sizeof(b3),
-                 "v=%u iel=%u sl=%u fl=%08x s8=%016llx ie=%016llx%016llx bn=%u",
-                 mtk_bss_dump_valid, mtk_bss_dump_ielen, mtk_bss_dump_ssidlen,
-                 mtk_bss_dump_flags, mtk_bss_dump_ssid8,
-                 mtk_bss_dump_ie0, mtk_bss_dump_ie1, bn);
-        OSString *s3 = OSString::withCString(b3);
-        if (s3) {
-            o->setProperty("SP89Bss", s3);
-            s3->release();
+    /* 统一拼成一条，写进静态缓冲（不 setProperty，避免闸门内注册表锁） */
+    {
+        size_t off = 0;
+        off += (size_t)snprintf(mtk_tl_dbg_buf + off, sizeof(mtk_tl_dbg_buf) - off, "%s", b);
+        if (airport_up_time() >= 45000ULL && off < sizeof(mtk_tl_dbg_buf)) {
+            off += (size_t)snprintf(mtk_tl_dbg_buf + off, sizeof(mtk_tl_dbg_buf) - off,
+                " | ssl=%llu sss=%llu ss8=%llx sil=%llu sk474=%llu"
+                " bsl=%llu bsf=%llu bsz=%llu bfl=%llu dj=%llu dsl=%llu"
+                " ijn=%llu cb8=%llx bok=%llu bms=%llu gs=%llu gok=%llu",
+                (unsigned long long)mtk_seed_ssid_len, (unsigned long long)mtk_seed_ssid_src,
+                (unsigned long long)mtk_seed_ssid8, (unsigned long long)mtk_seed_ie_len,
+                (unsigned long long)mtk_474_skip,
+                (unsigned long long)mtk_bcn_ssid_len, (unsigned long long)mtk_bcn_ssid_fix,
+                (unsigned long long)mtk_bcn_ssid_zero, (unsigned long long)mtk_bcn_flags,
+                (unsigned long long)mtk_dup_join_n, (unsigned long long)mtk_474_del_ssidlen,
+                (unsigned long long)mtk_474_inject_n, (unsigned long long)mtk_cbssid8,
+                (unsigned long long)mtk_bssid_ok, (unsigned long long)mtk_bssid_miss,
+                (unsigned long long)mtk_ssid_get, (unsigned long long)mtk_ssid_get_ok);
         }
+        if (airport_up_time() >= 45000ULL && off < sizeof(mtk_tl_dbg_buf)) {
+            (void)snprintf(mtk_tl_dbg_buf + off, sizeof(mtk_tl_dbg_buf) - off,
+                " | bss v=%u iel=%u sl=%u fl=%08x s8=%016llx ie=%016llx%016llx bn=%u",
+                mtk_bss_dump_valid, mtk_bss_dump_ielen, mtk_bss_dump_ssidlen,
+                mtk_bss_dump_flags, (unsigned long long)mtk_bss_dump_ssid8,
+                (unsigned long long)mtk_bss_dump_ie0, (unsigned long long)mtk_bss_dump_ie1, bn);
+        }
+        mtk_tl_dbg_pending = 1;
     }
 }
 #endif
@@ -4246,7 +4233,7 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
      * 新的关联请求本来就应当取代旧请求。
      */
     if (joinPending && !wclStopping) {
-        setProperty("SP74StaleJoin", (UInt64)1, 32);
+        mtk_nv_bc(9061);   /* stale join 收尾 */
         mtk_leave_src = 4;
         leaveWCLNetwork();
     }
@@ -4366,7 +4353,7 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
         (!!IEEE80211_IS_CHAN_5GHZ(&ic->ic_channels[target]) != (target > 14))))
         target = 0;
     ic->ic_wcl_join_channel = target;
-    setProperty("SP6JoinTargetChannel", (UInt64)target, 32);
+    mtk_nv_bc(9062);   /* join 目标信道已定 */
     XYLog("[SP6] native join channel spec=0x%x target=%u state=%d\n",
           join.channelSpec, target, ic->ic_state);
     ic->ic_wcl_join_requested = true;
