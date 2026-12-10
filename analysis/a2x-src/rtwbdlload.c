@@ -75,7 +75,7 @@ static int scatter16txd(const uint8_t*data,long len,const char*tag){
       memcpy(va+64,data+off,n); __sync_synchronize();
       uint32_t di=(p16+slot)%128; D16[di*4]=(uint32_t)(BIGP+slot*4096); D16[di*4+1]=((tot&0x3fff)<<16)|(1u<<30); D16[di*4+2]=0; D16[di*4+3]=0; __sync_synchronize();
       slot++; off+=n; }
-    p16+=slot; total+=slot; wr(R16+8,p16);
+    p16+=slot; total+=slot; wr(R16+8,p16&127);
     int ok=0; for(int t=0;t<12000;t++){ uint32_t d=rr(R16+0xc)&127; uint32_t delta=(d-last16)&127; cons16+=delta; last16=d; if(cons16>=p16){ok=1;break;} usleep(1000);} 
     if(!ok){printf("  [%s] scatter16txd TIMEOUT didx=%u cons=%u p16=%u\n",tag,rr(R16+0xc),cons16,p16);return -1;} }
   printf("  [%s] scatter16txd %u chunks ok\n",tag,total); return 0;
@@ -83,14 +83,14 @@ static int scatter16txd(const uint8_t*data,long len,const char*tag){
 static int scatter(const uint8_t*data,long len,const char*tag){
   if(SCAT17) return scatter17(data,len,tag);
   if(SCAT16T) return scatter16txd(data,len,tag);
-  long off=0; uint32_t total=0; const int MAXSLOT=120;
+  long off=0; uint32_t total=0; const int MAXSLOT=32;
   while(off<len){ uint32_t slot=0;
     while(slot<MAXSLOT && off<len){ long n=len-off; if(n>4032)n=4032; memcpy(BIG+slot*4096,data+off,n); __sync_synchronize();
       uint32_t di=(p16+slot)%128; D16[di*4]=(uint32_t)(BIGP+slot*4096); D16[di*4+1]=(((uint32_t)n&0x3fff)<<16)|(1u<<30); D16[di*4+2]=0; D16[di*4+3]=0; __sync_synchronize();
       slot++; off+=n; }
-    p16+=slot; total+=slot; wr(R16+8,p16);
-    uint32_t want=p16&127; int ok=0; for(int t=0;t<8000;t++){ if((rr(R16+0xc)&127)==want){ok=1;break;} usleep(1000);} 
-    if(!ok){printf("  [%s] scatter TIMEOUT didx=%u\n",tag,rr(R16+0xc));return -1;} }
+    p16+=slot; total+=slot; wr(R16+8,p16&127);
+    int ok=0; for(int t=0;t<12000;t++){ uint32_t d=rr(R16+0xc)&127; uint32_t delta=(d-last16)&127; cons16+=delta; last16=d; if(cons16>=p16){ok=1;break;} usleep(1000);} 
+    if(!ok){printf("  [%s] scatter TIMEOUT didx=%u cons=%u p16=%u\n",tag,rr(R16+0xc),cons16,p16);return -1;} }
   printf("  [%s] scatter %u chunks ok\n",tag,total); return 0;
 }
 static uint32_t gen_mode(uint8_t fs,int is_wa){ uint32_t m=0; if(fs&1)m|=1u|8u; m|=(uint32_t)((fs>>1)&3)<<1; m|=0x80000000u; if(is_wa)m|=0x10u; return m; }
