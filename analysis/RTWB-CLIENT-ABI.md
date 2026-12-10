@@ -462,3 +462,40 @@ GLO_CFG 0x1010b870 -> 置 TX|RX EN -> 0x1010b875（TX_EN=1 RX_EN=1）✅ 再恢�
    `MT_WFDMA0_TX_RING*_EXT_CTRL` 全量、`MT_WFDMA0_HOST_INT_ENA` 具体 ring 位、
    `MT_WFDMA0_PRI_DLY_INT_CFG*`；
 3. 环 BASE 需 16 字节以上对齐（已满足），CNT 可能是 count-1（待验证）。
+
+---
+
+# ★ 突破：设备真正 DMA 取了我们的描述符（ring16）2026-12-11 00:1x
+
+三环探测 `rtwb3ring.c`：同时编程并踢 TX ring0(0xd4300)/ring16(0xd4400)/ring17(0xd4410)，
+各自独立描述符与数据。结果：
+
+```
+ring0 (TX_DATA): CIDX=1 DIDX=0     ← 未取
+ring16(TX_FWDL): CIDX=1 DIDX=1     ← ★ 设备取走了！
+ring17(TX_MCU) : CIDX=1 DIDX=0     ← 未取
+```
+
+**这是第一次设备真的从我们的环里 DMA 读取描述符**，证明整条
+"DMA 缓冲→描述符→环寄存器→引擎"链是通的。
+
+## 随后用 ring16 发 TARGET_ADDRESS_LEN_REQ（rtwbm1d.c）
+
+同时编程三个候选 RX 环 0xd4500/0xd4520/0xd4540（各填 16×2KB，CIDX=16）：
+
+```
+TX ring16 DIDX=1 (取走了)
+三个 RX 环 DIDX=0，desc.ctrl 仍是 0x48000000（无 DMA_DONE）
+→ 命令被取走，但没有产生响应
+```
+
+## 结论与下一步
+
+- **DMA 取 TX 正常**；`ring16` 是硬件实际服务的环（不是 ring17）。
+- 无 RX 的可能：① TXD 字段有误被固件静默丢弃；② 响应在别的 RX 环；
+  ③ RX 环需 HOST_INT/其它使能。
+- 下一步：
+  1. 读 `HOST_INT_STA(0xd4200)`/`HOST_INT_ENA(0xd4204)` 看有没有 ring16 TX-done 位；
+  2. 对照 HAL 生成的真实 TXD 字节（可用其日志/转储）逐字段核对；
+  3. 把 RX ring0..5 全部编程并轮询，定位响应环；
+  4. 若 TXD 正确仍无响应，考虑 MCU 命令实际要走 ring17，需查 ring17 预取配置。
