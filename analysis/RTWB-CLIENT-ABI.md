@@ -2474,3 +2474,17 @@ jmpq *%rsi            ← 跳转表（8 项）
 - **不是命令/字段/使能问题**（全部排除）；
 - **TX 数据方向上桥似乎不能让固件读到我们写的内容**（或固件在最后一步丢弃）；
 - 由于桥无 sync/kick 扩展、也无抓包条件，**用户态路线到此为止**。
+
+---
+
+# TX 移植第一轮：唯一 msdu_id + 严格写入顺序（仍无 TX）2026-12-11 09:0x
+
+改动（照 HAL `mwx_txwi_enqueue` 的语义）：
+- `msdu_id[0] = 0x8000 | 唯一递增 idx`（此前恒 0，可能被固件当作重复包丢弃）；
+- 写入顺序：payload → barrier → txwi → barrier → descriptor → barrier → CPU_IDX。
+
+实测：广播 probe 仍无 probe response；auth 仍无响应。
+
+## 结论
+唯一 msdu_id 与写入顺序不是问题根因。至此 TX 侧的"可移植细节"已全部试过：
+字段、使能、wcid/WTBL、msdu_id、顺序。剩余只能是桥的 DMA 可见性或固件内部拒绝。

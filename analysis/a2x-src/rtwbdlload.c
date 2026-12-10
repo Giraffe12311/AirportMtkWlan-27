@@ -399,7 +399,8 @@ static void tx_kick(uint32_t cidx){ wr(TXRING+8, cidx & 255); }
 static uint32_t g_wcid=0, g_rate=0;
 static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, const char *tag){
   struct txwi_t *t=(struct txwi_t*)TXWIV;
-  memset(TXWIV,0,64); memcpy(TXPAY,frame,flen);
+  memcpy(TXPAY,frame,flen); __sync_synchronize();
+  memset(TXWIV,0,64);
   uint32_t tb=(flen+32)&0xffffu;
   /* w0: bytes | MT_TX_TYPE_CT(0) | Q_IDX(0) */
   t->w[0]=tb | (2u<<25);  /* Q_IDX=2 (BE) */
@@ -413,7 +414,8 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, 
   t->w[6]=(1u<<2)|((g_rate&0x3fu)<<16);
   /* w7: TYPE/SUB_TYPE */
   t->w[7]=((0u<<20)&0x00300000u)|((subtype<<16)&0x000f0000u);
-  t->msdu_id[0]=0x8000;                 /* MT_MSDU_ID_VALID */
+  static uint32_t g_msdu=0; g_msdu++;
+  t->msdu_id[0]=(uint16_t)(0x8000u | (g_msdu & 0x7fffu)); /* VALID|唯一idx */
   t->ptr[0].b0=(uint32_t)PTXPAY;
   t->ptr[0].len0=(uint16_t)(flen|0x8000); /* MT_TXD_LEN_LAST */
   __sync_synchronize();
