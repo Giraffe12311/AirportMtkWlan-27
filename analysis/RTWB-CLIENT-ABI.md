@@ -1486,3 +1486,32 @@ START_HW_SCAN(CE 0x03, version=1, split_scan, ch1/6/11) → 已发
 ## 结论
 用户态已完成：固件下载 → 启动 N9=0x3 → 读 MAC → EFUSE/通道域/满功率 → **按 mt76 格式发 START_HW_SCAN**。
 扫描要真正出结果，还需 MAC 寄存器初始化与 BSS/接口建立（属驱动 MAC 层工作）。
+
+---
+
+# MAC 寄存器初始化进展（2026-12-11 05:0x）
+
+## 已可访问并成功写入
+```
+MDP_DCR1 (0x820cd004): 0x00002000 → 0x0000fff8   ✅（max_rx_len 生效）
+MDP_DCR0 (0x820cd000): 0x000bc200 → 0x000b4200   ✅（清 DAMSDU_EN）
+WTBL_UPDATE (0x820d4230): 20/20 完成              ✅
+band1(0x820e…): TMAC_CTCR0=0x00cf323f, DMA_DCR0=0x0277fff8, WTBLOFF_RSCR=0x03040001  ✅
+band0(0x820f…): 读回全 0（该 BAR 窗口在当前状态读不到，疑似未使能/不可读）
+```
+**关键修正**：必须使用 HAL 的**细粒度 fixed_map（43 条）**；我先前用大窗口
+（如 {0x820f0000,0xa0000,0x10000}）会**遮蔽** BN1 的 WF_TMAC(0x820f4000→0xa1000) 等条目，
+导致寄存器映射到错误地址。现已替换为 HAL 原表。
+
+## 扫描仍无结果
+`START_HW_SCAN` 已按 mt76 格式发送（version=1/split_scan），EFUSE/通道域/KeepFullPwr 均已发，
+MAC 寄存器已初始化，但 20s 内 ring0/ring4/RXDATA 仍无 SCAN_DONE 或 beacon。
+
+## 剩余缺口
+1. band0(BN1, 0x820f…) 寄存器窗口读回 0 —— 需确认该窗口的使能/映射；
+2. **BSS/接口建立**：`MCU_UNI_CMD_BSS_INFO_UPDATE`（bss_idx=0 需真实 BSS）、radio/band 使能；
+3. 可能还需 WA 侧初始化、`PROTECT_CTRL`、SKU 功率限制等 HAL preinit 步骤。
+
+## 里程碑（用户态已确证）
+固件下载(1.16MB 全ACK) → 启动 N9=0x3 → 读 MAC(00:41:0e:9f:94:f5) →
+EFUSE/通道域/满功率 → MAC 寄存器初始化 → 按 mt76 格式发 START_HW_SCAN。

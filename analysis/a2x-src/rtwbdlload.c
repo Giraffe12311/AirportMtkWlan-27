@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <mach/mach.h>
 #include <IOKit/IOKitLib.h>
+
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
 static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag);
 static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len,const char*tag);
@@ -17,7 +18,51 @@ static void rmw(uint32_t o,uint32_t v,uint32_t m){uint32_t x=rr(o);wr(o,(x&~m)|(
 static uint32_t l1rr(uint32_t reg){uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu;rmw(0xfe24c,base,0xffffu);return rr(0x40000u+off);}
 static void l1wr(uint32_t reg,uint32_t v){uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu;rmw(0xfe24c,base,0xffffu);wr(0x40000u+off,v);} 
 struct fx{uint32_t p,m,sz;};
-static const struct fx FX[]={{0x00400000,0x80000,0x10000},{0x7c000000,0xf0000,0x10000},{0x7c020000,0xd0000,0x10000},{0x7c060000,0xe0000,0x10000},{0x80020000,0xb0000,0x10000},{0x81020000,0xc0000,0x10000}};
+static const struct fx FX[]={
+ {0x820d0000,0x30000,0x10000},
+ {0x820ed000,0x24800,0x00800},
+ {0x820e4000,0x21000,0x00400},
+ {0x820e7000,0x21e00,0x00200},
+ {0x820eb000,0x24200,0x00400},
+ {0x820e2000,0x20800,0x00400},
+ {0x820e3000,0x20c00,0x00400},
+ {0x820e5000,0x21400,0x00800},
+ {0x00400000,0x80000,0x10000},
+ {0x00410000,0x90000,0x10000},
+ {0x40000000,0x70000,0x10000},
+ {0x54000000,0x02000,0x01000},
+ {0x55000000,0x03000,0x01000},
+ {0x58000000,0x06000,0x01000},
+ {0x59000000,0x07000,0x01000},
+ {0x7c000000,0xf0000,0x10000},
+ {0x7c020000,0xd0000,0x10000},
+ {0x7c060000,0xe0000,0x10000},
+ {0x80020000,0xb0000,0x10000},
+ {0x81020000,0xc0000,0x10000},
+ {0x820c0000,0x08000,0x04000},
+ {0x820c8000,0x0c000,0x02000},
+ {0x820cc000,0x0e000,0x01000},
+ {0x820cd000,0x0f000,0x01000},
+ {0x820ce000,0x21c00,0x00200},
+ {0x820cf000,0x22000,0x01000},
+ {0x820e0000,0x20000,0x00400},
+ {0x820e1000,0x20400,0x00200},
+ {0x820e9000,0x23400,0x00200},
+ {0x820ea000,0x24000,0x00200},
+ {0x820ec000,0x24600,0x00200},
+ {0x820f0000,0xa0000,0x00400},
+ {0x820f1000,0xa0600,0x00200},
+ {0x820f2000,0xa0800,0x00400},
+ {0x820f3000,0xa0c00,0x00400},
+ {0x820f4000,0xa1000,0x00400},
+ {0x820f5000,0xa1400,0x00800},
+ {0x820f7000,0xa1e00,0x00200},
+ {0x820f9000,0xa3400,0x00200},
+ {0x820fa000,0xa4000,0x00200},
+ {0x820fb000,0xa4200,0x00400},
+ {0x820fc000,0xa4600,0x00200},
+ {0x820fd000,0xa4800,0x00800}
+};
 static uint32_t rg(uint32_t reg){ if(reg<0x100000)return reg; for(unsigned i=0;i<sizeof(FX)/sizeof(FX[0]);i++){ if(reg>=FX[i].p && reg-FX[i].p<=FX[i].sz) return FX[i].m+(reg-FX[i].p);} 
   uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu; rmw(0xfe24c,base,0xffffu); return 0x40000u+off; }
 static uint32_t rgr(uint32_t reg){ return rr(rg(reg)); }
@@ -195,6 +240,7 @@ static int keep_full_power(void);
 static void scan_prereq(void);
 static int keep_full_power(void);
 static void chan_domain_full(void);
+static void mac_init(void);
 static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len,const char*tag);
 static void scanall(const char*tag){
   const uint8_t *bufs[2]={WAV,BIG}; const char*nm[2]={"WAV","BIG"}; int sz[2]={0x100000,0xC0000};
@@ -240,7 +286,7 @@ struct sc_req {
 };
 #pragma pack(pop)
 static int do_scan(uint8_t seq){
-  scan_prereq(); keep_full_power(); usleep(100000);
+  mac_init(); scan_prereq(); keep_full_power(); usleep(100000);
   struct sc_req r; memset(&r,0,sizeof r);
   /* mt76_connac_mcu_hw_scan (connac2) 逐字段复刻 */
   r.seq_num = seq;            /* seq | band_idx<<7 */
@@ -283,6 +329,32 @@ static int keep_full_power(void){
   printf("  chip_config rc=%d\n",rc);
   return rc;
 }
+/* HAL mwx_mac_init + mwx_mac_init_band（寄存器写，未映射地址走 L1） */
+static void mac_init(void){
+  printf("== mwx_mac_init ==\n");
+  /* MDP_DCR1: max rx len 8191<<3 */
+  { uint32_t r=0x820cd004; uint32_t v=rgr(r); wr(rg(r),(v&~0xfff8u)|((8191u<<3)&0xfff8u)); printf("  MDP_DCR1 0x%08x -> 0x%08x\n",v,rgr(r)); }
+  /* MDP_DCR0: clear DAMSDU_EN bit15 */
+  { uint32_t r=0x820cd000; uint32_t v=rgr(r); wr(rg(r),v&~(1u<<15)); printf("  MDP_DCR0 0x%08x -> 0x%08x\n",v,rgr(r)); }
+  /* WTBL update idx 0..19 */
+  { int ok=0; for(int i=0;i<20;i++){ uint32_t r=0x820d4230; uint32_t v=rgr(r); uint32_t nv=(v&~0x3ffu)|((uint32_t)i&0x3ffu)|(1u<<12); wr(rg(r),nv);
+      for(int t=0;t<50;t++){ if((rgr(r)&(1u<<31))==0){ok++;break;} usleep(1000);} }
+    printf("  WTBL update ok=%d/20\n",ok); }
+  for(int band=0;band<2;band++){
+    uint32_t base=0x820f0000u-(uint32_t)band*0x10000u;
+    { uint32_t r=base+0x40f4; uint32_t v=rgr(r); v=(v&~0x3fu)|0x3fu; v|=(1u<<17)|(1u<<18); wr(rg(r),v); printf("  band%d TMAC_CTCR0 -> 0x%08x\n",band,rgr(r)); }
+    { uint32_t r=base+0x53c4; wr(rg(r),rgr(r)|(1u<<30)); }
+    { uint32_t r=base+0x5380; wr(rg(r),rgr(r)|(1u<<30)); }
+    { uint32_t r=base+0xd004; uint32_t v=rgr(r)|0x100u; wr(rg(r),v); v=rgr(r)|0x200u; wr(rg(r),v); }
+    { uint32_t r=base+0x7000; uint32_t v=rgr(r); v=(v&~0xfff8u)|((8191u<<3)&0xfff8u); v&=~(1u<<23); wr(rg(r),v); printf("  band%d DMA_DCR0 -> 0x%08x\n",band,rgr(r)); }
+    { uint32_t r=base+0x9008; uint32_t v=rgr(r); v=(v&~((0x3u<<30)|(0x3u<<24)))|(0u<<30)|(0x3u<<24); wr(rg(r),v); printf("  band%d WTBLOFF_RSCR -> 0x%08x\n",band,rgr(r)); }
+  }
+}
+static uint32_t rr(uint32_t o);
+static void wr(uint32_t o,uint32_t v);
+static uint32_t rg(uint32_t reg);
+static uint32_t rgr(uint32_t reg);
+static void rmw(uint32_t o,uint32_t v,uint32_t m);
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
   w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
