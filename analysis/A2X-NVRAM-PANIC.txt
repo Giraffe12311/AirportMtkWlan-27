@@ -1,0 +1,73 @@
+# 由 NVRAM a2x-panic0..3 解码（A2X 写入的内核 panic 记录）
+# 解码算法取自 liberator mac/Resources/nullmoth-probe.sh probe_nvram_panic()
+# 注意：NVRAM 变量启动后不清除，记录可能来自更早的一次开��
+
+panic(cpu 0 caller 0xffffff801a8ee47a): Kernel trap at 0xffffff801cd4e917, type = 14=page fault, registers:
+CR0: 0x000000008001003b, CR2: 0x0000000000000000, CR3: 0x000000002264f000, CR4: 0x00000000003406e0
+RAX: 0xffffff9652c32800, RBX: 0xffffff9651e10be0, RCX: 0x00000000ffffffff, RDX: 0x0000000000000001
+RSP: 0xfffffff5240e4af0, RBP: 0xfffffff5240e4d80, RSI: 0x0000000000000003, RDI: 0x0000000000000000
+R8:  0x0000000000030003, R9:  0x0000000000000003, R10: 0x0200000000000000, R11: 0x0000000000000003
+R12: 0xfffffff5240e4cd0, R13: 0xffffff96517a0b01, R14: 0xffffff9652c32800, R15: 0x0000000000000001
+RFL: 0x0000000000010282, RIP: 0xffffff801cd4e917, CS:  0x0000000000000008, SS:  0x0000000000000010
+Fault CR2: 0x0000000000000000, Error code: 0x0000000000000000, Fault CPU: 0x0, PL: 0, VF: 1
+
+Panicked task 0xffffff9652b81970: 258 threads: pid 0: kernel_task
+Backtrace (CPU 0), panicked thread: 0xffffff9b1ec58a68, Frame : Return Address
+0xfffffff5240e4290 : 0xffffff801a7633b1 mach_kernel : _handle_debugger_trap + 0x471
+0xfffffff5240e42e0 : 0xffffff801a8fec72 mach_kernel : _kdp_i386_trap + 0x122
+0xfffffff5240e4320 : 0xffffff801a8ede28 mach_kernel : _kernel_trap + 0x778
+0xfffffff5240e43e0 : 0xffffff801a6f3971 mach_kernel : _return_from_trap + 0xc1
+0xfffffff5240e4400 : 0xffffff801a7637c7 mach_kernel : _DebuggerTrapWithState + 0x67
+0xfffffff5240e4500 : 0xffffff801a762d40 mach_kernel : _panic_trap_to_debugger + 0x270
+0xfffffff5240e4670 : 0xffffff801afe449d mach_kernel : _panic + 0x81
+0xfffffff5240e4760 : 0xffffff801a8ee47a mach_kernel : _sync_iss_to_iks + 0x3fa
+0xfffffff5240e4920 : 0xffffff801a8ee034 mach_kernel : _kernel_trap + 0x984
+0xfffffff5240e49e0 : 0xffffff801a6f3971 mach_kernel : _return_from_trap + 0xc1
+0xfffffff5240e4a00 : 0xffffff801cd4e917 com.apple.iokit.IOSkywalkFamily : __ZN25IOSkywalkNetworkBSDClient5startEP9IOService + 0x31d
+0xfffffff5240e4d80 : 0xffffff801aed90b7 mach_kernel : __ZN9IOService14startCandidateEPS_ + 0xf7
+0xfffffff5240e4de0 : 0xffffff801aed89e4 mach_kernel : __ZN9IOService15probeCandidatesEP12OSOrderedSet + 0x1004
+0xfffffff5240e4ec0 : 0xffffff801aed785b mach_kernel : __ZN9IOService14doServiceMatchEj + 0x36b
+0xfffffff5240e4f20 : 0xffffff801aedad6a mach_kernel : __ZN15_IOConfigThread4mainEPvi + 0x15a
+0xfffffff5240e4fa0 : 0xffffff801a6f319e mach_kernel : _call_continuation + 0x2e
+      Kernel Extensions in backtrace:
+         com.apple.iokit.IOSkywalkFamily(1.0)[BAC5AA66-9C9C-356A-AC86-A25F04A07E27]@0xffffff801cd4a000->0xffffff801cd83fff
+            dependency: com.apple.driver.mDNSOffloadUserClient(1.0.1b8)[769B9034-C1BD-34EE-A17D-8042F19CADE3]@0xffffff801cbd0000->0xffffff801cbd4fff
+            dependency: com.apple.iokit.IONetworkingFamily(3.4)[5456B1D0-4A5C-30C0-B4F0-781E77580AC6]@0xffffff801c86d000->0xffffff801c882fff
+
+Process name corresponding to current thread (0xffffff9b1ec58a68): kernel_task
+Boot args: debug=0x144 alcid=13 -vi2c-force-polling nvfb=1 nvaccel=1 nvfbheads=4 -nvkmsnosmooth amfi_get_out_of_my_way=0x1 amfi=0x80 ipc_control_port_options=0 gfxrst=4 nvrmacpibl=1 revblock=pci keepsyms=1 msgbuf=4194304 revcpu=1 nvfbhidpi=0 -lilubetaall -vsmcbeta -
+
+Mac OS version:
+26B123
+
+Kernel version:
+Darwin Kernel Version 27.2.0: Wed Oct 14 23:40:09 PDT 2026; root:xnu-13432.41.4~25/RELEASE_X86_64
+Kernel UUID: 037E7B86-0AC8-3C67-AFB8-7C2C86435E9A
+roots installed: 0
+KernelCache slide: 0x000000001a400000
+KernelCache base:  0xffffff801a600000
+Kernel slide:      0x000000001a4f0000
+Kernel text base:  0xffffff801a6f0000
+__HIB  text base: 0xffffff801a500000
+System shutdown begun: NO
+Panic diags file available: YES (0x0)
+Hibernation exit count: 0
+
+System uptime in nanoseconds: 20352393749
+Last Sleep:           absolute           base_tsc          base_nano
+  Uptime  : 0x00000004bd18e45a
+  Sleep   : 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  Wake    : 0x0000000000000000 0x0000000527b9f38d 0x0000000000000000
+Compressor Info: 0% of compressed pages limit (OK) and 0% of segments limit (OK) with 0 swapfiles and OK swap space
+Zone info:
+  Zone map: 0xffffff8b1f836000 - 0xffffffab1f836000
+  . VM    : 0xffffff8b1f836000 - 0xffffff8fec502000
+  . RO    : 0xffffff8fec502000 - 0xffffff9185ea6000
+  . GEN0  : 0xffffff9185ea6000 - 0xffffff9652b72000
+  . GEN1  : 0xffffff9652b72000 - 0xffffff9b1f83e000
+  . GEN2  : 0xffffff9b1f83e000 - 0xffffff9fec50a000
+  . GEN3  : 0xffffff9fec50a000 - 0xffffffa4b91d6000
+  . DATA  : 0xffffffa4b91d6000 - 0xffffffab1f836000
+  Metadata: 0xfffffff50100e000 - 0xfffffff52100e000
+  Bitmaps : 0xfffffff52100e000 - 0xfffffff52400e000
+  Extra   : 0 - 
