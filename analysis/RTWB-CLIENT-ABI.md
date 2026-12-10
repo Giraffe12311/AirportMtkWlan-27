@@ -2230,3 +2230,35 @@ AUTH(open) -> e6:41:12:51:69:18 seq=1
 手机热点"已连接设备"里是否出现 `00:41:0e:9f:94:f5`：
 - 有 → 发射+关联成功；
 - 无 → TX 未上空气（做 wcid 试验）。
+
+---
+
+# wcid/rate 矩阵试验（6 组）全部无响应（2026-12-11 07:4x）
+
+工具已支持 `wcid ∈ {0,1,19}` × `rate ∈ {CCK-1M(0), OFDM-6M(4)}` 的 AUTH 扫描（每轮等 4s）：
+
+```
+try wcid=0  rate=0 → 无
+try wcid=0  rate=4 → 无
+try wcid=1  rate=0 → 无
+try wcid=1  rate=4 → 无
+try wcid=19 rate=0 → 无
+try wcid=19 rate=4 → 无
+```
+
+> 注：本轮未匹配到 iQOO Neo7（帧捕获随机性），回落到邻居热点 3e:bc:c7:0c:54:f4；
+> 但结论（6 组全无响应）与目标无关。
+
+## 重要澄清：手机"已连接设备"列表的判据不可靠
+热点设备列表**只显示完成关联（assoc+密钥）的客户端**。
+我们连 auth 都没过，**无论 TX 是否正常，都不会出现在列表里** —— 所以"没有"不能证明 TX 失败。
+
+## 结论
+在没有 **monitor 模式抓包** 或 **HAL 真实 TXWI** 这两者之一的情况下，
+继续盲调 TXWI 的性价比已经很低。
+
+## 可选的确定性方案（按成本）
+1. 一台 Linux 笔记本（多数内置网卡支持 monitor）：`sudo airmon-ng start wlan0` →
+   `sudo tcpdump -i wlan0mon -e -y IEEE802_11 -c 50` 过滤 `00:41:0e:9f:94:f5`；
+2. 支持 monitor 的 USB 网卡 + Mac（Wireshark）；
+3. 或接受当前里程碑并归档。

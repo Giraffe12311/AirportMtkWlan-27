@@ -396,6 +396,7 @@ static void hal_prescan_seq(void){
 #define TXRING 0xd4300u
 struct txwi_t { uint32_t w[8]; uint16_t msdu_id[4]; struct { uint32_t b0; uint16_t len0, len1; uint32_t b1; } ptr[2]; };
 static void tx_kick(uint32_t cidx){ wr(TXRING+8, cidx & 255); }
+static uint32_t g_wcid=0, g_rate=0;
 static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, const char *tag){
   struct txwi_t *t=(struct txwi_t*)TXWIV;
   memset(TXWIV,0,64); memcpy(TXPAY,frame,flen);
@@ -403,13 +404,13 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, 
   /* w0: bytes | MT_TX_TYPE_CT(0) | Q_IDX(0) */
   t->w[0]=tb | (2u<<25);  /* Q_IDX=2 (BE) */
   /* w1: LONG_FORMAT | wcid0 | HDR_FORMAT_802_11 | HDR_INFO(hdrlen/2=12) */
-  t->w[1]=0x80000000u|0x00020000u|(12u<<11);
+  t->w[1]=0x80000000u|0x00020000u|(12u<<11)|(g_wcid&0x3ffu);
   /* w2: FRAME_TYPE(0) | SUB_TYPE(11) | FIX_RATE | HTC_VLD */
   t->w[2]=(0u<<4)|(subtype&0x0f)|(1u<<31)|(1u<<13);
   /* w3: REM_TX_COUNT(15) | BA_DISABLE */
   t->w[3]=(15u<<11)|(1u<<28);
   /* w6: FIXED_BW | rate(0 = CCK 1Mbps) */
-  t->w[6]=(1u<<2);
+  t->w[6]=(1u<<2)|((g_rate&0x3fu)<<16);
   /* w7: TYPE/SUB_TYPE */
   t->w[7]=((0u<<20)&0x00300000u)|((subtype<<16)&0x000f0000u);
   t->msdu_id[0]=0x8000;                 /* MT_MSDU_ID_VALID */
@@ -799,8 +800,16 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    if(g_tbssid[0]){ memcpy(g_first_bssid,g_tbssid,6); g_first_chan=g_tchan; }
    if(g_first_bssid[0]){ set_channel(g_first_chan,1);
      /* 正确时序：先 AUTH，收到 auth resp 再 ASSOC，成功后才做 BSS/RLM/PM/STA_REC */
-     do_auth(g_first_bssid,1);
-     if(rx_scan_for(0xb0, 10, "auth-resp")){
+     { static const uint32_t wc[3]={0,1,19}; static const uint32_t rt[2]={0,4};
+       for(int wi=0;wi<3;wi++) for(int ri=0;ri<2;ri++){
+         g_wcid=wc[wi]; g_rate=rt[ri];
+         printf("  --- try wcid=%u rate=%u ---\n", g_wcid, g_rate);
+         do_auth(g_first_bssid,1);
+         if(rx_scan_for(0xb0, 4, "auth-resp")) { printf("  ★★ AUTH-RESP OK wcid=%u rate=%u\n", g_wcid, g_rate); goto auth_ok; }
+       }
+     }
+     auth_ok:
+     if(1){
        do_assoc_req(g_first_bssid);
        if(rx_scan_for(0x10, 10, "assoc-resp")){
          printf("  === ASSOC OK, 开始配置 BSS ===\n");
