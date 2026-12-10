@@ -410,3 +410,29 @@ GLO_CFG 0x1010b870 -> 置 TX|RX EN -> 0x1010b875（TX_EN=1 RX_EN=1）✅ 再恢�
 2. 填 RX 描述符：每项 buf0=rxdata 物理地址+偏移, ctrl=SD_LEN0(2048)；
 3. 使能 `TX_DMA_EN|RX_DMA_EN`，写 `TX_MCU CIDX=1` 踢门铃；
 4. 轮询 `RX_MCU DIDX` 前进，读 rxdesc.ctrl 的 DMA_DONE、从 buf 取响应。
+
+---
+
+# M1-2b 尝试：发送 TARGET_ADDRESS_LEN_REQ —— 未获响应（2026-12-11 00:0x）
+
+工具 `rtwbm1b.c` 已实现完整发送流程：
+- 4 个 DMA 缓冲（TX 描述符/TX 数据/RX 描述符/RX 数据，均经 dmaAlloc+映射）；
+- 构造 TXD（64B）+ 负载 `{addr=0x00400000,len=0,mode=0}`，cmd=0x1；
+- TX/RX 描述符（`mwx_desc{buf0,ctrl,buf1,info}`，ctrl=SD_LEN0|LAST_SEC0）；
+- 编程 TX_MCU/RX_MCU 环；开 PCI bus master（cfg cmd bit2）+ 桥 busLead(1)；
+- 照 `mwx_dma_enable` 写 prefetch/RST_DTX_PTR/GLO_CFG 全套位 + 使能 TX|RX EN + DUMMY_CR NEED_REINIT；
+- 踢 CIDX=1，轮询 TX/RX DIDX。
+
+结果：`GLO=0x5030b875`（EN 已置）、`dummy=0xffff0002`（NEED_REINIT 已置），
+但 **TX_DIDX 始终=0、RX_DIDX=0** —— 设备没有取走 TX 描述符。
+
+## 缺失环节（下一轮要做）
+
+1. **WFDMA 之前必须做 WFSYS 复位**（本次没做）——HAL 顺序是
+   WFSYS reset → dma_reset(fullreset) → 环分配 → dma_enable；
+2. `mwx_dma_reset(1)` 的完整写序列（清 EN、等 TX/RX DMA_BUSY、复位环、RST_DTX_PTR 等）；
+3. 校验 bus master 是否真的打开（cfg cmd 读回 + `busLead` 返回值）；
+4. 中断使能（`HOST_INT_ENA`/`MCU2HOST_SW_INT_ENA`）虽可轮询替代，但某些引擎需 INT_ENA 才启动；
+5. 确认 MCU 命令环到底是 TX_MCU(**0xd4410**) 还是 TX ring0(0xd4300)。
+
+结论：**发送链路已搭好，但设备侧 DMA 尚未启动**，属"初始化不完整"，不是协议错误。
