@@ -9,6 +9,8 @@ static io_connect_t C; static volatile uint8_t*BAR;
 static uint32_t rr(uint32_t o){return *(volatile uint32_t*)(BAR+o);} 
 static void wr(uint32_t o,uint32_t v){*(volatile uint32_t*)(BAR+o)=v;(void)rr(o);} 
 static void rmw(uint32_t o,uint32_t v,uint32_t m){uint32_t x=rr(o);wr(o,(x&~m)|(v&m));}
+static uint32_t l1rr(uint32_t reg){uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu;rmw(0xfe24c,base,0xffffu);return rr(0x40000u+off);}
+static void l1wr(uint32_t reg,uint32_t v){uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu;rmw(0xfe24c,base,0xffffu);wr(0x40000u+off,v);}
 static int dmalloc(uint64_t sz,uint64_t*idx,uint64_t*phys,void**va){
   uint64_t in[1]={sz},out[3]={0};kern_return_t k=1;
   for(int t=0;t<60;t++){uint32_t oc=3;out[0]=out[1]=out[2]=0;k=IOConnectCallScalarMethod(C,4,in,1,out,&oc);if(!k)break;usleep(3000);}
@@ -40,6 +42,11 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);
  for(int i=0;i<200;i++){if((rr(GLO)&0xau)==0)break;usleep(1000);} 
  rmw(0xd42b0,0,0x40u); wr(0xd6004,rr(0xd6004)|(1u<<28)); rmw(0xd4100,0,0x30u); rmw(0xd4100,0x30u,0x30u); usleep(20000);
  rmw(0xf0140,0,1u); usleep(50000); rmw(0xf0140,1u,1u); for(int i=0;i<50;i++){if(rr(0xf0140)&0x10)break;usleep(100000);} 
+ /* MCU driver-own handshake (mt76 mt7921_mcu_init) */
+ { (void)l1rr(0x18060010); l1wr(0x18060010,0x2);
+   int ok=0; for(int i=0;i<500;i++){ if((l1rr(0x18060010)&0x1)==0){ok=1;break;} usleep(10000);} 
+   printf("LPCR drv-own=%d reg=0x%08x\n",ok,l1rr(0x18060010));
+   wr(0x10194, rr(0x10194)|0x100u); }
  /* ring17 (MCU cmd) 256, ring16 (FWDL) 128 */
  volatile uint32_t*MD=(volatile uint32_t*)mdv; volatile uint32_t*FD=(volatile uint32_t*)fdv;
  for(int i=0;i<256;i++)MD[i*4+1]=0x80000000u; for(int i=0;i<128;i++)FD[i*4+1]=0x80000000u;
@@ -62,6 +69,7 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);
  wr(0xd4410+8,1);
  uint32_t d17=0;for(int t=0;t<400;t++){d17=rr(0xd4410+0xc);if(d17)break;usleep(2000);} 
  printf("ring17 DIDX=%u HOST=0x%08x\n",d17,rr(0xd4200));
+ { wr(0xd4400+8,1); uint32_t d16=0; for(int t=0;t<200;t++){d16=rr(0xd4400+0xc);if(d16)break;usleep(2000);} printf("ring16(control) DIDX=%u\n",d16); }
  /* poll RX ring0 */
  uint32_t rxd=0,ct=0; for(int t=0;t<300;t++){rxd=rr(0xd4500+0xc);ct=((volatile uint32_t*)rxv)[1];if(rxd||(ct&0x80000000u))break;usleep(2000);} 
  printf("RX0 DIDX=%u ctrl=0x%08x\n",rxd,ct);
