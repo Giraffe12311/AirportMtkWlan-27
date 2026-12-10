@@ -104,6 +104,11 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  if(dmalloc(0x1000,&a1,&P17,&v1))return 4; if(dmalloc(0x1000,&a2,&P16,&v2))return 4; if(dmalloc(0x1000,&a3,&PRX,&v3))return 4; if(dmalloc(0xA0000,&a4,&BIGP,&v4))return 4;
  D17=(volatile uint32_t*)v1;D16=(volatile uint32_t*)v2;DRX=(volatile uint32_t*)v3;BIG=(uint8_t*)v4;
  memset((void*)D17,0,0x1000);memset((void*)D16,0,0x1000);memset((void*)DRX,0,0x1000);memset(BIG,0,0xA0000);
+ /* MT_CONN_ON_LPCTL fw_own->drv_own (HAL attach: mwx_mcu_fw_pmctrl + drv_pmctrl) */
+ { uint32_t lp=0xe0010; /* 0x7c060010 */ wr(lp,0x1u); int ok=0; for(int t=0;t<200;t++){ if(rr(lp)&0x4u){ok=1;break;} usleep(5000);} 
+   printf("LPCTL fw_own=%d reg=0x%08x\n",ok,rr(lp));
+   wr(lp,0x2u); usleep(3000); ok=0; for(int t=0;t<200;t++){ if((rr(lp)&0x4u)==0){ok=1;break;} usleep(5000);} 
+   printf("LPCTL drv_own=%d reg=0x%08x\n",ok,rr(lp)); }
  uint32_t clr=0x1u|0x4u|0x8000u|0x10000000u|0x08000000u|0x00200000u; rmw(GLO,0,clr);
  for(int i=0;i<200;i++){if((rr(GLO)&0xau)==0)break;usleep(1000);} 
  rmw(0xd42b0,0,0x40u); wr(0xd6004,rr(0xd6004)|(1u<<28)); rmw(0xd4100,0,0x30u); rmw(0xd4100,0x30u,0x30u); usleep(20000);
