@@ -565,3 +565,36 @@ kick ring0/16/17: DIDX 全 0，HOST_STA=0x00200000
 - 试 ring17 `CNT=15(count-1)` + 不同 prefetch；
 - 或确认 MCU 命令在 MT7922 上确实走 **ring16(FWDL)**，那就把命令换成分片/正确
   `MCU_CMD` 头再发，并确认响应来自哪个 RX 环（RX ring4=RX_MCU 或 ring0）。
+
+---
+
+# 最终两步测试结果（2026-12-11 00:3x）
+
+`rtwbfinal.c` 修正了缓冲区物理地址混用后重跑：
+
+| TEST | 环/参数 | 结果 |
+|---|---|---|
+| 0 | ring17 CNT=15 prefetch(0x380,4) | DIDX=0，无中断 |
+| 1 | ring17 CNT=16 prefetch(0x380,1) | DIDX=0，无中断 |
+| 2 | ring17 CNT=15 prefetch(0,4) | DIDX=0，无中断 |
+| **3** | **ring16 CNT=16 prefetch(0x340,4) cid=0xee(FW_SCATTER)** | **DIDX=1，HOST_STA=bit26** |
+
+## 定论
+
+1. **ring17 在本机完全不被服务**（三种 CNT/prefetch 组合均 DIDX=0、无中断）
+   → HAL 里 `MT_TX_MCU_RING_BASE=0xd4410` 这个"MCU 命令环"在本芯片上不通；
+2. **ring16 是唯一可用的 TX 环**，任何包（cid=0x1 或 0xee）都会被消费（bit26）；
+3. 但 ring16 消费后没有 MCU 响应，RX 环（含 RX_MCU=0xd4540）始终无 DMA_DONE。
+
+## 结论：B 的"最后一公里"卡在 MCU 命令通道
+
+- 数据/描述符/DMA/环/中断到"固件收包"已全部打通；
+- 缺的是：**MCU 命令的请求-响应通道**。可能原因：
+  (a) 本芯片 MCU 命令环不是 ring17（也许 0xd4400/其它偏移），
+  (b) ROM 阶段对 MCU 命令不回应，必须先固件下载（FWDL），
+  (c) 响应经 RX ring0(0xd4500) 但需要 CPU_IDX/中断按 HAL 的 RX fill 精确发布。
+
+## 整体评估
+
+已证明：**桥 + 用户态 BAR0/DMA 访问在 MT7922 上完全可用**（这是 B 的核心可行性）。
+剩余工作是 MCU 协议通道 + 完整 mt76 移植，属原估 2–4 周的守护工程。
