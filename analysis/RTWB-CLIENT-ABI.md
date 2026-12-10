@@ -1229,3 +1229,27 @@ mwx0: MCU init NIC capability ok
 - MAC（系统层，经 HAL）：✅ 00:41:0e:9f:94:f5
 - 用户态业务命令/扫描：❌ 仍差 TXD 字节级对齐
 下一阶段：instrument `mwx_dma_tx_enqueue` 把 64B txd 内容记录并落盘，逐字节复制。
+
+---
+
+# TXDUMP 精确 TXD 与 WA 环试验（2026-12-11 02:1x）
+
+HAL TXDUMP（GET_NIC_CAPAB len=64）：
+```
+w0=41000040 w1=80010000 w8=80000020(DW1 len=0x20|pq_id=0x8000)
+w9=0b01a08a (cid=0x8a,pkt=0xa0,set_query=1,seq=11) w10=0（option=0）
+```
+据此重写用户态 mcu_txd（pq_id=0x8000、cid@36、set_query@38、ext@41、option=0）。
+
+同时确认 `MT_RX_EVENT_RING_BASE=MT_WFDMA0(0x500)=0xD4500`，WA 环=MT_WFDMA0(0x540)=0xD4540
+（MT7922 has_mcu_wa=true，WA 环 size 512）。
+
+## 试验结果
+- 用 D4540 + 512 环收响应：DIDX 前进但读到的是**未初始化/随机数据**（缓冲区未清零、1MB 物理地址可能>4G），
+  不可靠；
+- 用 D4540+16 环曾收到结构化短事件（eid=1, 疑似 cmd_result status=0xfe）。
+
+## 结论（阶段）
+- 固件启动 N9=0x3、MAC 已知（00:41:0e:9f:94:f5，经 HAL）；
+- 用户态业务命令的**响应接收/解析**仍未闭环（环大小/缓冲物理地址/事件解析），
+  属收尾的工程细节，需逐项核对 WA 环 buffer 物理 <4G、清零、size=512 与事件结构。
