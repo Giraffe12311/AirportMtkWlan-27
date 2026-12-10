@@ -776,3 +776,39 @@ RX@0xd4500 = RX 事件环, DIDX=2, ctrl=0xc0240000(DMA_DONE)  ★ 收到响应
 - FW_SCATTER 数据：ring16(0xd4400)，按 4032B/片；
 - fw_start：ring17；
 - 每步都能用 RX@0xd4500 收 ACK。
+
+---
+
+# ★★ 完整固件镜像已全部 DMA 传完（patch+ram = 1,156,324 B）2026-12-11 00:2x
+
+`rtwbfwboth.c`（一次干净运行，patch 0x200000 + ram 0x900000，分批 scatter）：
+
+```
+patch=137632  ram=1018692  drv-own=1
+stage0(patch): batch 35 片 didx=35 ok → 137632 全消费
+   PATCH_START_REQ(0x5) 已发
+stage1(ram):  batch 120 didx=27 ok / 120 didx=19 ok / 13 didx=32 ok → 1,018,692 全消费
+   FW_START_REQ(0x2) 已发
+final HOST=0x0c200000 (bit26+27: ring16/17 TX done)
+CONN_ON_MISC(0x7c0600f0)=0x00000000 → N9_RDY 未置
+```
+
+## 结论
+
+- **整套固件（patch + ram 共 1.16 MB）已完整被设备 DMA 收下**（所有批次 didx 对上）；
+- `PATCH_START_REQ / FW_START_REQ` 命令也被 ring17 消费（HOST bit27）；
+- 但 **MCU 没有进入运行态**（N9_RDY=0，且 ROM 对我们的 init/start 无 ACK）。
+
+## 还剩的细节（很具体）
+
+1. **init/start 命令格式或时机**：ROM 对这些命令不回 ACK，可能要求
+   `MT_MCU_DLM`/`fw mode` 寄存器预先设置，或 start 命令要带 **地址/option**（mt76
+   `mt76_connac_mcu_start_firmware(addr,opt)`）；
+2. **patch/ram 的 mode 字段**（init_download 第 3 个参数）可能需非 0
+   （`MT76_CONNAC_DL_MODE_*`）；
+3. 可能需要 **fw_pmctrl→drv_pmctrl 之外**的 N9 握手（`MT_TOP_MISC2_FW_N9_RDY` 前的
+   `mt76_connac_mcu_gen_dl_mode` 设置）。
+
+## 总评
+
+数据面（1.16MB 灌入）已彻底打通；只差 MCU 启动协议的最后握手。
