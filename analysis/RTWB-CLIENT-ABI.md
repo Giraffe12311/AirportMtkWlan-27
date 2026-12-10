@@ -1759,3 +1759,23 @@ startWCLJoin`，其中同步执行了 `ic_newstate(SCAN)` / `ieee80211_reset_sca
    `postMessageOutOfOrder`、`IO80211SkywalkerInterface::postMessageIOUCE`）。
 
 这同样印证 B 路线（守护模型）在架构上是对的：scan/join 都该在守护里异步做。
+
+---
+
+# B 路线续：RX 数据环补全 + 一个待修的槽位映射问题（2026-12-11 04:2x）
+
+## 已修
+- 补上 HAL 的**全部 5 个 RX ring prefetch**（`0xd4680/88/8c/90/94` = PREFETCH(0,4)/(0x40,4)/(0x80,4)/(0xc0,4)/(0x100,4)）。
+  之前只写了 `0xd4680`，**漏了 `0xd4688`（= RX ring2 = 数据环 0xd4520）**，这很可能就是
+  RX 数据环一直收不到包的原因之一。
+
+## 暴露的新问题（需修）
+- 同一次运行里，有时 `EV4HEX` 能读到真实 beacon（此前几轮成功），有时**整帧全 0**（本轮）。
+- 说明 **WA 环(0xd4540) 的 DIDX→缓冲槽 映射不稳定**：我用 `(didx-1)&511` 猜槽 + 固定 `+0x40000` 偏移，
+  在 512 槽环上不可靠。
+- 正确做法（照 HAL）：按 **DMA 消费指针 mq_cons** 递增读取（`mq_cons` 自己维护、每读一帧 +1），
+  而不是用 DIDX 反推槽号；同时用 `desc->ctrl & DMA_DONE` 判定有效性。
+
+## 结论
+B 路线当前状态：固件/启动/MAC/寄存器/扫描/TX 均已通；**RX 侧需要把"槽位消费"改成
+HAL 的 cons 递增模型**，之后才能稳定收到 auth/assoc 响应与数据帧。
