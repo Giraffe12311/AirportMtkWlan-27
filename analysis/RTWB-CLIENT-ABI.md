@@ -942,3 +942,22 @@ N9 = 0x1  (仍缺 bit1 N9_ON)
 2. patch 应用后读 **patch 状态寄存器**确认是否生效；
 3. 是否需要 **`mt7921_mcu_get_nic_capability`** 等后续 UNI 命令触发；
 4. 对照 `mt792x_load_firmware` 里 `MT_TOP_MISC_FW_STATE` 与 `FW_PWR_ON` 的完整时序（我们已到 PWR_ON=1）。
+
+---
+
+# override=0 测试无法得出有效结论（2026-12-11 01:1x）
+
+干净重启后跑 `noover`（override=0,option=0）：
+- FW_PWR_ON=1，patch init 有 ACK；
+- 但 **patch scatter 首片就 didx=0 TIMEOUT**（用上游 up_patch 时），ram 同样全超时；
+- 说明该次下载数据面没起来，`fw_start` 的 ACK 不足以评估 N9。
+
+结论：**N9_ON 不能靠 override/option 一两个参数解决**；每次参数实验都需干净重启，
+且数据面本身对"设备当前状态"很敏感。继续盲试性价比低。
+
+## 最终可复现结论
+
+- **完整固件下载链路可用**：项目固件 patch 137472B + ram 770896B 逐片 drain、全 ACK、
+  FW_PWR_ON=1（多次复现）；
+- **N9_ON(bit1) 未置**：MCU 主体固件未进入运行态，属更底层的 MCU 启动/patch 生效问题，
+  不是参数级。

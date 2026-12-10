@@ -150,7 +150,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    uint32_t cid=(addr==0x200000u||addr==0x900000u)?0x05u:0x01u; uint32_t req[3]={addr,len,mode}; mcu(cid,req,12,"init");
    scatter(rf+off,len,"scatter"); off+=len;
  }
- if(override) option |= 1u; /* FW_START_OVERRIDE */
+ if(argc>4&&strcmp(argv[4],"noover")==0){override=0;option=0;} else { if(override) option|=1u; }
  printf("ram start override=0x%x option=0x%x\n",override,option);
  {uint32_t req[2]={option,override}; mcu(0x02,req,8,"fw_start");}
  {int rd=0;for(int t=0;t<1000;t++){uint32_t v=rgr(0x7c0600f0);if((v&3)==3){rd=1;printf("N9_RDY=1 at %dms reg=0x%08x\n",t*10,v);break;}usleep(10000);} if(!rd)printf("N9 timeout reg(0x7c0600f0)=0x%08x\n",rgr(0x7c0600f0));} 
