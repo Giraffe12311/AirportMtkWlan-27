@@ -1724,3 +1724,38 @@ DEV_INFO/BSS_INFO/EDCA/SNIFFER → KeepFullPwr → **START_HW_SCAN → 收到并
 ## 当前环境
 - EFI 已恢复**桥模式**（`[48]=true`，`[47]=false`），备份 `config.plist.bak-bridge4-*`；
 - 本次开机因用户手动关闭驱动，两个都未加载（重启后桥生效）。
+
+---
+
+# ★★★ 找到卡死根因：Realtek 的关联是"异步转发"，我们是"同步跑状态机"（2026-12-11 04:1x）
+
+反汇编 `RTW89WifiInterface::setWCL_ASSOCIATE @0x6de0`：
+
+```asm
+6ded: movl $0x2220b,%edi; call rtww_step      ; 面包屑
+6dfc: cmpq $0x0, 0x130(%r14)                  ; this->daemon_channel
+6e04: je   -> return 0xE00002C2               ; 空则 BadArgument
+6e06: movl $0xa,%edi; call rtww_step          ; step 10
+6e10: movq 0x130(%r14),%rdi
+6e17: movq %rbx,%rsi
+6e1e: jmp  RTW89Wifi::requestJoin             ; 尾调用，直接转给守护
+```
+
+**即：Realtek 的 `setWCL_ASSOCIATE` 只是把请求转交守护进程（channel@+0x130）就返回，
+完全不碰 net80211 状态机。**
+
+而我们的实现：`setWCL_ASSOCIATE → mtkGateRun → wclCommand case 1 → beginWCLJoin →
+startWCLJoin`，其中同步执行了 `ic_newstate(SCAN)` / `ieee80211_reset_scan` /
+`ieee80211_next_scan` —— **在 WCL 调用栈里同步跑 net80211 扫描/状态机**。
+
+这与 Realtek 的架构根本不同，也正是"点连接整机卡死、但我们的函数已正常返回(9083)"
+的最好解释：**状态机调用把内核锁/工作队列搞死了，返回后才炸**。
+
+## 结论：A 路线要修的不是"补回调"，而是"改架构"
+1. `setWCL_ASSOCIATE` 必须**只入队、立即返回**（fire-and-forget）；
+2. 真正的 join 在**自己的 workloop 异步上下文**里做（不持 WCL 闸门、不持 com lock 冲突）；
+3. 完成/失败通过 **`postMessage` / `postMessageOutOfOrder`** 异步上报 27
+   （RTW89Wifi 里可见这些符号：`__ZN21IO80211InfraInterface11postMessageEjPvmb`、
+   `postMessageOutOfOrder`、`IO80211SkywalkerInterface::postMessageIOUCE`）。
+
+这同样印证 B 路线（守护模型）在架构上是对的：scan/join 都该在守护里异步做。
