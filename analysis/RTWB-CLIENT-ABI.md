@@ -1606,3 +1606,26 @@ ring4 didx 10 → 38：共收到 26+ 个 418B 扫描事件帧
 
 ## 里程碑
 用户态（桥 + arm64 守护）已实现：**固件下载 → 启动 → 读 MAC → 完整扫描并收到扫描结果事件**。
+
+---
+
+# 🎉 用户态扫描结果解析成功（真实 Wi-Fi 网络）2026-12-11 06:0x
+
+418B 扫描事件帧结构：**前 56 字节为 WFDMA RXD/事件头，其后是标准 802.11 beacon/probe-response**。
+
+解析方法：定位 `80 00`(beacon) / `50 00`(probe resp) → 偏移 4/10/16 取 addr1/2/3(BSSID) →
+跳过 12B 固定参数 → 遍历 IE（`0x00`=SSID、`0x03`=DS channel）。
+
+实测解出（SSID 已脱敏）：
+```
+beacon bssid=00:26:ac:6f:a3:dd  ssid=<Campus_net>   ch=1
+beacon bssid=00:26:ac:03:f1:18  ssid=<Campus_net>   ch=1
+beacon bssid=3e:bc:c7:0c:54:f4  ssid=<手机热点>      ch=11
+beacon bssid=02:26:ac:83:f1:df  ssid=<Campus_net>   ch=36
+beacon bssid=9a:fd:3f:f8:9f:2a  ssid=<中文SSID>      ch=-
+```
+（工具 `rtwbdlload` 已支持 `EV4HEX` 全帧落盘，便于离线分析）
+
+## 里程碑（用户态 / 桥 + arm64 守护）
+固件下载 → 启动 N9=0x3 → 读 MAC → EFUSE/通道域/MAC 寄存器 →
+DEV_INFO/BSS_INFO/EDCA/SNIFFER → KeepFullPwr → **START_HW_SCAN → 收到并解析出真实 BSSID/SSID/信道**。

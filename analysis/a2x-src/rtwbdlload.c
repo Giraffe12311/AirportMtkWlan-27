@@ -513,7 +513,9 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  { for(int t=0;t<300;t++){
     uint32_t d0=rr(RXR+0xc), d2=rr(0xd4540+0xc);
     if((int)d0!=last_rx){ printf("    ring0 didx=%u\n",d0); drain_ack("scan-ev0",200); uint8_t*b=BIG+RXOFF+last_slot*2048; printf("    ev0:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
-    if((int)d2!=last_rx2){ printf("    ring4 didx=%u\n",d2); drain_ack("scan-ev4",200); uint8_t*b=WAV+WA_CPU_OFF+last_slot*2048; printf("    ev4:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
+    if((int)d2!=last_rx2){ printf("    ring4 didx=%u\n",d2); drain_ack("scan-ev4",200);
+      uint8_t*b=WAV+WA_CPU_OFF+last_slot*2048; uint32_t c=DRX2[last_slot*4+1]; uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
+      printf("    EV4HEX %u %u ",d2,L); for(uint32_t i=0;i<L;i++)printf("%02x",b[i]); printf("\n"); }
     usleep(100000);} 
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    if(dd){ for(uint32_t i=0;i<dd&&i<8;i++){ uint32_t c=DDATA[i*4+1]; uint8_t*b=DATAV+i*2048; printf("   data[%u] ctrl=0x%08x len=%u:",i,c,(c>>16)&0x3fff); for(int k=0;k<48;k++)printf("%02x",b[k]); printf("\n"); } } } }
