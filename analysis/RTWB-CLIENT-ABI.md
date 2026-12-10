@@ -624,3 +624,30 @@ kick ring0/16/17: DIDX 全 0，HOST_STA=0x00200000
 4. 之后再探 MCU/RX 环（届时应活）。
 
 这与 HAL 的 `mwx_mcu_send_firmware(SCATTER)` 走 `sc_txfwdlq` 完全一致。
+
+---
+
+# 固件下载尝试（ring16 / FW_SCATTER）2026-12-11 00:5x
+
+工具 `analysis/a2x-src/rtwbfw.c`：读 patch(137632B) → 发 init_download(addr=0x200000,len,mode=0)
+→ 4032B/片 ×34 片 → fw_start。
+
+## 首轮（TXD 包）
+```
+init_download -> ok  DIDX=1        （被消费）
+chunk0/1/2/3  -> TIMEOUT  DIDX 不再前进
+fw_start      -> TIMEOUT
+```
+→ init 被取走，进入下载态；但后续数据片没被取。
+
+## 第二轮（chunks 用 raw 无 TXD）——不可信
+init 也 TIMEOUT（DIDX=0）。**原因是设备状态没复位**：上一轮已进入 download 模式，
+WFSYS 复位并不清除该状态，重复 init 被忽略。
+
+## 结论与下一步
+
+1. **每次下载尝试之间必须重启**（断电清 download 模式），否则状态叠加、结果不可信；
+2. init_download 走 TXD 包能被消费（已验证）；数据片格式/节奏还需调：
+   - 可能 FWDL 环每片要 raw（HAL 对 FW_SCATTER 跳过了 TXD 构造）；
+   - 也可能是我的 DIDX 等待/环 wrap 逻辑问题（设备 DIDX 未必按 N 取模）；
+3. 下一步：重启后单次干净运行，先只发 **1 片**观察 DIDX，再逐步加多片。
