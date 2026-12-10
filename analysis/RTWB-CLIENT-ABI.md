@@ -145,3 +145,48 @@ open → sel0x100(握手) → sel0 info()
      → sel3 busLead(1) 仅收发时
      → loop: sel6 irqArm(1) / sel7 irqWait(timeout)
 ```
+
+---
+
+# 实测验证：写了用户态客户端并跑通（2026-12-10 23:2x）
+
+工具：`analysis/a2x-src/rtwbtest.c`（arm64，链接 IOKit/CoreFoundation）。
+
+## ⚠️ 平台硬约束：用户态二进制必须是 **arm64**
+
+- 本机是 A2X（`a2xbootarm=1`）：**arm64 用户态由 a2x 翻译执行；原生 x86_64 会直接挂住**
+  （连 hello world 都不返回）。系统二进制都是 universal(含 arm64e 切片)。
+- 因此守护/测试工具**必须 `clang -arch arm64` 编译**。（kext 仍是 x86_64。）
+
+## 实测输出（全部成功）
+
+```
+open            kr=0x0
+sel0x100 握手    kr=0x0  → {1,1}
+info            kr=0x0  [0]=2 [1]=0x61614c3 [2]=0x100000 [3..9]=0
+map type0       kr=0x0  size=0x100000 (1 MiB)      ← BAR0 映射进用户态
+cfgRead(0,4)    kr=0x0  = 0x061614c3               ← vendor=14c3 device=0616
+cfgRead(0x10,4) kr=0x0  = 0x2020000c               ← BAR0 寄存器(64bit mem, prefetch)
+BAR0[0x00]      = 0x00000000                       ← MMIO 可读，不崩
+dmaAlloc(0x1000) kr=0x0 idx=0x1 phys=0xacae0000 len=0x1000
+dmaFree         kr=0x0
+```
+
+### 由此确认/修正的 ABI 细节
+
+| 项 | 结论 |
+|---|---|
+| `info[1]` | = `device<<16 | vendor` = `0x061614c3`（不是 chip id） |
+| `info[2]` | = BAR 长度 = `0x100000`（1 MiB）确认 |
+| 其余 info 字段 | 本桥为 0（busLead=0、mapper=0、msi=0） |
+| **dmaAlloc 输出** | `out0 = index`（从 **1** 开始）、`out1 = 物理地址`、`out2 = 长度` |
+| DMA 映射类型 | `0x1001 + index` |
+| MMIO | 可读且不崩，但寄存器返回 0 → **设备未上电/未初始化**，需先做 PCI 电源/复位序列 |
+| 调用要求 | `scalarOutputCount` 必须**先填成期望值**，否则桥返回 0xE00002C2 |
+
+## 下一步（写守护的真正起点）
+
+1. **上电序列**：`cfgWrite` 打开 memory space / bus master（sel3 busLead 仅在 DMA 时）、
+   按 MT7922 手册做 PM/复位；
+2. 读芯片 ID（上电后读 BAR0 的 HW 寄存器）验证固件可下载；
+3. 接 LKPI + mt76 做固件下载/MCU。
