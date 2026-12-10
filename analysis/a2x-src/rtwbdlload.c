@@ -36,7 +36,11 @@ static volatile uint32_t *D17,*D16,*DRX; static uint8_t*BIG; static uint64_t P17
 static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
-static int drain_ack(const char*tag,int ms){ uint32_t d=0; for(int t=0;t<ms;t++){d=rr(RXR+0xc); if(d)break; usleep(1000);} if(!d){printf("  [%s] no-ack\n",tag);return -1;} uint32_t c=DRX[1]; uint8_t*b=BIG+RXOFF; printf("  [%s] ack didx=%u ctrl=0x%08x d0=%02x%02x%02x%02x\n",tag,d,c,b[0],b[1],b[2],b[3]); wr(RXR+8,d); return 0; }
+static int last_rx=0;
+static int drain_ack(const char*tag,int ms){ uint32_t d=0; for(int t=0;t<ms;t++){d=rr(RXR+0xc); if((int)d!=last_rx)break; usleep(1000);} 
+  if((int)d==last_rx){printf("  [%s] no-new-ack (didx=%d)\n",tag,last_rx);return -1;}
+  last_rx=(int)d; uint32_t idx=(d-1)&7; uint32_t c=DRX[idx*4+1]; uint8_t*b=BIG+RXOFF+idx*2048;
+  printf("  [%s] ack didx=%u slot=%u ctrl=0x%08x d0=%02x%02x%02x%02x\n",tag,d,idx,c,b[0],b[1],b[2],b[3]); wr(RXR+8,d); return 0; }
 static int mcu(uint32_t cid,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
   w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
