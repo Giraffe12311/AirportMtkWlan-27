@@ -1629,3 +1629,31 @@ beacon bssid=9a:fd:3f:f8:9f:2a  ssid=<中文SSID>      ch=-
 ## 里程碑（用户态 / 桥 + arm64 守护）
 固件下载 → 启动 N9=0x3 → 读 MAC → EFUSE/通道域/MAC 寄存器 →
 DEV_INFO/BSS_INFO/EDCA/SNIFFER → KeepFullPwr → **START_HW_SCAN → 收到并解析出真实 BSSID/SSID/信道**。
+
+---
+
+# 关联（connect）所需条件盘点（2026-12-11 06:2x）
+
+## 已具备
+- 固件运行、MAC 已知、**可扫描并解析出真实 BSSID/SSID/信道**；
+- RX 数据环 0xD4520 已编程（可收 802.11 帧）。
+
+## 关联还缺（按 HAL 对照）
+
+1. **TX 通路**（当前完全没有）：
+   - TX 环 `MT_TX_DATA_RING_BASE=0xD4300`（HAL 256 项）；
+   - 每帧需 `struct mt76_txwi`：`txwi[8]` + `msdu_id[4]` + `txp ptr[2]`（`MT_TXD_SIZE=32`）；
+   - 管理帧字段：`MT_HDR_FORMAT_802_11 | MT_TXD1_HDR_INFO(hdrlen/2) | MT_TXD1_TID`、
+     `MT_TXD2_FRAME_TYPE/SUB_TYPE`、非数据帧需 `MT_TXD2_FIX_RATE | MT_TXD2_HTC_VLD`、
+     `MT_TXD3_BA_DISABLE`、`MT_TXD6_FIXED_BW | rate`；
+   - 描述符 `ctrl` 走 connac2 txp 指针（buf0/len0/len1/buf1）。
+2. **802.11 管理帧**：auth（open/共享）→ assoc req → 等 auth/assoc response（RX 数据环解析）。
+3. **MCU 侧关联状态**：
+   - `mt7921_mcu_set_associated_bss()` → `MCU_UNI_CMD_BSS_INFO_UPDATE`（带目标 BSSID/信道/conn_state）；
+   - `mt7921_mcu_set_associated_peer()` → `MCU_UNI_CMD_STA_REC_UPDATE`（wlan_idx/密钥）。
+4. **WPA2**：4-way handshake（EAPOL）需主机侧实现 + `installWCLKey`/`MCU_UNI_CMD_*KEY*` 安装密钥。
+5. **数据面**：TX/RX 802.11 数据帧封装/解封装、聚合、重传。
+6. **守护化 + 系统集成**：常驻进程、对接 macOS 网络栈（才能在系统里出现 Wi-Fi）。
+
+> 结论：扫描已通；**"能连上并上网"还需要 TX 通路 + 关联/WPA2 + 数据面 + 守护集成**，
+> 属于 Wi-Fi 驱动剩余的主要工作量（不是几次迭代能收口）。
