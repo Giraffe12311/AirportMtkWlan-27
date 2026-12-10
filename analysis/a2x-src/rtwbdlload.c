@@ -493,6 +493,11 @@ static void mac_init(void){
     { uint32_t r=base+0x7000; uint32_t v=rgr(r); v=(v&~0xfff8u)|((8191u<<3)&0xfff8u); v&=~(1u<<23); wr(rg(r),v); printf("  band%d DMA_DCR0 -> 0x%08x\n",band,rgr(r)); }
     { uint32_t r=base+0x9008; uint32_t v=rgr(r); v=(v&~((0x3u<<30)|(0x3u<<24)))|(0u<<30)|(0x3u<<24); wr(rg(r),v); printf("  band%d WTBLOFF_RSCR -> 0x%08x\n",band,rgr(r)); }
   }
+  /* RX 过滤：清零 MT_WF_RFCR(0/1) = 不过滤任何帧（关键！否则收不到 beacon/auth） */
+  { uint32_t r0=0x820f5000u, r1=0x820e5000u;
+    printf("  RFCR before: band0=0x%08x band1=0x%08x\n",rgr(r0),rgr(r1));
+    wr(rg(r0),0); wr(rg(r1),0);
+    printf("  RFCR after : band0=0x%08x band1=0x%08x\n",rgr(r0),rgr(r1)); }
 }
 static uint32_t rr(uint32_t o);
 static void wr(uint32_t o,uint32_t v);
@@ -628,7 +633,9 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
     usleep(100000);} 
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
-   if(g_first_bssid[0]){ set_channel(g_first_chan,1); bss_connect(g_first_bssid,g_first_chan,1); do_auth(g_first_bssid,1);
+   if(g_first_bssid[0]){ set_channel(g_first_chan,1);
+   { int seen=0; for(int t=0;t<60;t++){ uint32_t d=rr(0xd4520+0xc); if(d){seen=1;printf("   BEACON-SNIFF rxdata didx=%u at %dms\n",d,t*50);break;} usleep(50000);} if(!seen) printf("   BEACON-SNIFF: 3s on ch%d 无任何 RX 数据帧（RX路径未工作）\n",g_first_chan); }
+   bss_connect(g_first_bssid,g_first_chan,1); do_auth(g_first_bssid,1);
      for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc);
        if((t%10)==0) printf("    rxdata poll t=%d didx=%u HOST=0x%08x\n",t,dd2,rr(0xd4200));
        if(dd2){ printf("    RXDATA didx=%u\n",dd2);

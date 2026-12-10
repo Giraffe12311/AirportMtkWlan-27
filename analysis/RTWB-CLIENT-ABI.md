@@ -1891,3 +1891,40 @@ bss_info_req: bss_idx=0 + basic{tag=0,len=32,active=1,omac=0,hw_bss=0,band=0,
 ## 结论
 B 路线已完成「固件→启动→MAC→扫描→TX」；**入站收帧（RXQ_MAIN）仍是最后一环**，
 需要严格照 HAL 的 RXQ_MAIN 建立方式（ring 索引/描述符/预取/过滤）重做，而非在现有数据环上微调。
+
+---
+
+# ★★★ 突破：RX 数据环恢复工作 —— 根因是 MT_WF_RFCR 过滤寄存器（2026-12-11 05:2x）
+
+## 诊断过程
+1. 在 ch1 静听 3 秒，RX 数据环 **DIDX=0**（连 beacon 都没有）→ 证明不是"AP 不回"，是 **RX 路径本身没工作**；
+2. 对比后发现：**我们从未写过 `MT_WF_RFCR`（RX 过滤寄存器）**。
+   实测读值：`band0(0x820f5000)=0x00000000`、`band1(0x820e5000)=0x001cef1a`
+   → band1 有过滤位（会丢弃大量帧），band0 为 0。
+
+## 修复
+在 `mac_init()` 末尾把两个 band 的 RFCR 清零（不过滤）：
+```c
+wr(rg(0x820f5000), 0);   /* MT_WF_RFCR(0) */
+wr(rg(0x820e5000), 0);   /* MT_WF_RFCR(1) */
+```
+（地址不在 HAL fixed_map 内 → 自动走 L1 remap）
+
+## 实测（修复后立竿见影）
+```
+RFCR before: band0=0x00000000 band1=0x001cef1a
+RFCR after : band0=0x00000000 band1=0x00000000
+BEACON-SNIFF rxdata didx=64 at 0ms        ← ★ 立刻收到 64 帧
+AUTH → TX done=1 HOST=0x0c500015
+RXDATA didx=64，slot0 ctrl=0xc0420000 len=0x42(66B)  ← 真实帧内容（RXD+802.11）
+slot1 ctrl=0xc0480000 len=0x48(72B)
+slot2 ctrl=0xc0540000 len=0x54(84B)
+```
+
+## 意义
+**B 路线的 RX 通路（RXQ_MAIN）正式打通**：扫描后能持续收到 beacon/管理帧，
+为"解析 auth/assoc 响应 → 关联 → WPA2 → 数据面"扫清了最大障碍。
+
+## 下一步
+解析 RX 数据帧的 RXD 头（定位 802.11 起点），从 64 帧里找 auth/assoc 响应，
+或直接解析 beacon 的 BSSID/SSID/RSSI（比事件环更完整）。
