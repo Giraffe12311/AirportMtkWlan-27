@@ -2130,3 +2130,33 @@ RLM 结构：`bss_idx + {tag=2, len=16, control/center/center2_ch, bw, tx/rx_str
 - 之前：能启动、扫描，但点连接整机卡死（已定位为同步跑 net80211 状态机）；
 - 现在：加日志都能导致启动失败。
 → 若要继续 A，必须先做"异步化 + 低开销日志"两件事，否则不适合再做启动期实验。
+
+---
+
+# 关联 3/4：set_bss_pm 已加，auth 仍无响应（2026-12-11 06:5x）
+
+```
+FIRST BSSID 3e:bc:c7:0c:54:f4 ch=11
+BSS_INFO RLM ch=11 → rc=0
+bss_pm (CE SET_BSS_CONNECTED 0x40016) → rc=0
+STA_REC_UPDATE → rc=0
+AUTH TXWI w0=0400003e w1=80026000 w2=8000200b w3=10007800 w6=00000004 w7=000b0000 len=30
+RX总=4 beacon=0 auth=0 ... other=4      ← 仍无 auth response
+```
+
+## 重要认识：顺序可能反了
+HAL 的真实顺序是：
+```
+auth(mgmt) → assoc req → assoc resp 成功 → set_associated_bss(1) + set_associated_peer
+```
+即 **BSS_INFO/RLM/STA_REC/bss_pm 都是关联成功之后才做的**。
+我们现在在 auth **之前**全发了，固件可能因此不按预期处理。
+
+## 但仍缺"发得出去"的证据
+`TX done=1` 只表示 DMA 完成。要确认帧是否真的上空气，唯一可靠办法是**空口验证**
+（用另一台设备/Wi-Fi 嗅探看是否出现我们的 auth 帧），或拿到 HAL 的真实 TXWI。
+
+## 结论（诚实）
+B 路线已稳定做到：固件下载→启动→读MAC→扫描→TX 环发送（DMA 完成）。
+"关联成功"还差：正确的**发送时序 + TXWI 细节 + 完整 join 状态机**，
+在没有参考实现（HAL TXDUMP 因启动不稳定不可用）的情况下，靠猜测代价高、收敛慢。

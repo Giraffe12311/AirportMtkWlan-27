@@ -400,7 +400,7 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, const char *tag){
   memset(TXWIV,0,64); memcpy(TXPAY,frame,flen);
   uint32_t tb=(flen+32)&0xffffu;
   /* w0: bytes | MT_TX_TYPE_CT(0) | Q_IDX(0) */
-  t->w[0]=tb;
+  t->w[0]=tb | (2u<<25);  /* Q_IDX=2 (BE) */
   /* w1: LONG_FORMAT | wcid0 | HDR_FORMAT_802_11 | HDR_INFO(hdrlen/2=12) */
   t->w[1]=0x80000000u|0x00020000u|(12u<<11);
   /* w2: FRAME_TYPE(0) | SUB_TYPE(11) | FIX_RATE | HTC_VLD */
@@ -507,6 +507,18 @@ static int bss_rlm(int ch, int band){
   printf("== BSS_INFO RLM ch=%d band=%d sizeof=%zu ==\n",ch,band,sizeof r);
   int rc=mcu_uni2(0x00020002u,7,&r,sizeof r,"bss_rlm");
   printf("  bss_rlm rc=%d\n",rc);
+  return rc;
+}
+
+/* HAL mt7921_mcu_set_bss_pm(enable): CE SET_BSS_CONNECTED(0x40016) */
+static int bss_pm(void){
+  struct { uint8_t bss_idx, dtim_period; uint16_t aid, bcn_interval;
+           uint8_t cts_to_self, rts_thres, txpower, pad[9]; } r;
+  memset(&r,0,sizeof r);
+  r.bss_idx=0; r.dtim_period=2; r.aid=1; r.bcn_interval=100;
+  printf("== SET_BSS_CONNECTED(pm) sizeof=%zu ==\n",sizeof r);
+  int rc=mcu_ce(0x00040016u,&r,sizeof r,"bss_pm");
+  printf("  bss_pm rc=%d\n",rc);
   return rc;
 }
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
@@ -726,7 +738,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
    if(g_first_bssid[0]){ set_channel(g_first_chan,1);
    { int seen=0; for(int t=0;t<60;t++){ uint32_t d=rr(0xd4520+0xc); if(d){seen=1;printf("   BEACON-SNIFF rxdata didx=%u at %dms\n",d,t*50);break;} usleep(50000);} if(!seen) printf("   BEACON-SNIFF: 3s on ch%d 无任何 RX 数据帧（RX路径未工作）\n",g_first_chan); }
-   bss_connect(g_first_bssid,g_first_chan,1); bss_rlm(g_first_chan,1); sta_rec_peer(g_first_bssid); do_auth(g_first_bssid,1);
+   bss_connect(g_first_bssid,g_first_chan,1); bss_rlm(g_first_chan,1); bss_pm(); sta_rec_peer(g_first_bssid); do_auth(g_first_bssid,1);
      for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc);
        if((t%10)==0) printf("    rxdata poll t=%d didx=%u HOST=0x%08x\n",t,dd2,rr(0xd4200));
        if(dd2){
