@@ -101,15 +101,27 @@ static volatile uint32_t *D17,*D16,*DRX,*DRX2,*DDATA,*DTX; static uint8_t*TXWIV,
 static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
-static int last_rx=0, last_rx2=0, last_wa=0; static int ce_opt=7; static uint32_t last_slot=0,last_off=0;
-static int drain_ack(const char*tag,int ms){ uint32_t d1=0,d2=0; int hit=0;
-  for(int t=0;t<ms;t++){ d1=rr(RXR+0xc); d2=rr(0xd4540+0xc); if((int)d2!=last_rx2){hit=2;break;} if((int)d1!=last_rx){hit=1;break;} usleep(1000);} 
-  if(!hit){printf("  [%s] no-new-ack (d0=%d d2=%d)\n",tag,last_rx,last_rx2);return -1;}
-  uint32_t idx,c; uint8_t*b; volatile uint32_t*DR; uint32_t base;
-  if(hit==1){ last_rx=(int)d1; idx=(d1-1)&7; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; last_wa=0; }
-  else { last_rx2=(int)d2; idx=(d2-1)&511; DR=DRX2; base=0xd4540; b=WAV+WA_CPU_OFF+idx*2048; last_wa=1; }
-  last_slot=idx; last_off=0; c=DR[idx*4+1];
-  printf("  [%s] ack ring%u didx=%u slot=%u ctrl=0x%08x len=%u d0=%02x%02x%02x%02x\n",tag,hit==1?0:4,hit==1?d1:d2,idx,c,(c>>16)&0x3fff,b[0],b[1],b[2],b[3]); wr(base+8,hit==1?d1:d2); return 0; }
+static int last_rx=0, last_rx2=0, last_wa=0; static uint32_t rd0=0, rd4=0; static int ce_opt=7; static uint32_t last_slot=0,last_off=0;
+static int drain_ack(const char*tag,int ms){
+  int got=0; uint8_t *b=NULL; volatile uint32_t *DR=NULL;
+  for(int t=0;t<ms;t++){
+    uint32_t d1=rr(RXR+0xc), d2=rr(0xd4540+0xc); int hit=0;
+    if(d2!=((rd4+1)&0xffffffffu)) hit=2; else if(d1!=((rd0+1)&0xffffffffu)) hit=1;
+    if(!hit){ if(got) break; usleep(1000); continue; }
+    uint32_t idx; uint32_t base;
+    if(hit==1){ idx=rd0&7; rd0++; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; last_wa=0; }
+    else { idx=rd4&511; rd4++; DR=DRX2; base=0xd4540; b=WAV+WA_CPU_OFF+idx*2048; last_wa=1; }
+    last_slot=idx; last_off=0;
+    uint32_t c=DR[idx*4+1];
+    if((c & 0x80000000u)==0 && hit==2){ /* DMA_DONE 未置：跳过但仍推进 */ }
+    printf("  [%s] ack ring%u slot=%u ctrl=0x%08x len=%u d0=%02x%02x%02x%02x\n",tag,hit==1?0:4,idx,c,(c>>16)&0x3fff,b[0],b[1],b[2],b[3]);
+    wr(base+8, hit==1? rd0 : rd4);
+    got=1;
+  }
+  if(!got) return -1;
+  return 0;
+}
+
 static int SCAT17=0, SCAT16T=0;
 static int scatter17(const uint8_t*data,long len,const char*tag){
   long off=0; uint32_t total=0; const int MAXSLOT=8;
@@ -582,12 +594,12 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  printf("== EEPROM read block0 (MAC@0x004) ==\n");
  { uint32_t addr=0; int rc=mcu_uniq(0x000101edu,3,&addr,4,"eeprom"); printf("  eeprom rc=%d didx2=%u\n",rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("  eeprom data:"); for(int i=0;i<96;i++)printf("%02x",b[i]); printf("\n"); scanwa("eeprom"); }
  /* ---- business channel: GET_NIC_CAPAB -> read MAC ---- */
- { uint32_t d0=rr(RXR+0xc); wr(RXR+8,d0); last_rx=(int)d0; uint32_t d2=rr(0xd4540+0xc); wr(0xd4540+8,d2); last_rx2=(int)d2; printf("drained ring0=%u wa=%u\n",d0,d2);} printf("== GET_NIC_CAPAB options ==\n");
+ { uint32_t d0=rr(RXR+0xc); wr(RXR+8,d0); rd0=(d0?d0-1:0); last_rx=(int)d0; uint32_t d2=rr(0xd4540+0xc); wr(0xd4540+8,d2); rd4=(d2?d2-1:0); last_rx2=(int)d2; printf("drained ring0=%u wa=%u\n",d0,d2);} printf("== GET_NIC_CAPAB options ==\n");
  { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } scanwa("capab"); find_capab(); scanall("capab"); do_scan(1); /* wait events */
  { for(int t=0;t<300;t++){
     uint32_t d0=rr(RXR+0xc), d2=rr(0xd4540+0xc);
-    if((int)d0!=last_rx){ printf("    ring0 didx=%u\n",d0); drain_ack("scan-ev0",200); uint8_t*b=BIG+RXOFF+last_slot*2048; printf("    ev0:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
-    if((int)d2!=last_rx2){ printf("    ring4 didx=%u\n",d2); drain_ack("scan-ev4",200);
+    if(d0!=((rd0+1)&0xffffffffu)){ printf("    ring0 didx=%u\n",d0); drain_ack("scan-ev0",50); uint8_t*b=BIG+RXOFF+last_slot*2048; printf("    ev0:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
+    if(d2!=((rd4+1)&0xffffffffu)){ printf("    ring4 didx=%u\n",d2); drain_ack("scan-ev4",50);
       uint8_t*b=WAV+WA_CPU_OFF+last_slot*2048; uint32_t c=DRX2[last_slot*4+1]; uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
       printf("    EV4HEX %u %u ",d2,L); for(uint32_t i=0;i<L;i++)printf("%02x",b[i]); printf("\n");
       for(uint32_t i=0;i+34<L;i++){ if(b[i]==0x80&&b[i+1]==0x00){ int ch=0; { uint32_t p=i+36+12; while(p+2<L){ uint8_t t=b[p],l=b[p+1]; if(p+2u+l>L)break; if(t==3&&l>=1){ch=b[p+2];break;} p+=2+l; } }
