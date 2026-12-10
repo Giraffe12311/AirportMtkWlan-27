@@ -2160,3 +2160,33 @@ auth(mgmt) → assoc req → assoc resp 成功 → set_associated_bss(1) + set_a
 B 路线已稳定做到：固件下载→启动→读MAC→扫描→TX 环发送（DMA 完成）。
 "关联成功"还差：正确的**发送时序 + TXWI 细节 + 完整 join 状态机**，
 在没有参考实现（HAL TXDUMP 因启动不稳定不可用）的情况下，靠猜测代价高、收敛慢。
+
+---
+
+# 时序重排（auth → assoc → BSS 配置）+ TXWI 泛化（2026-12-11 07:0x）
+
+## 改动
+1. **重排为 HAL 的正确顺序**：
+   ```
+   set_channel → AUTH → 等 auth resp(0xb0) → ASSOC_REQ → 等 assoc resp(0x10)
+   → 才做 BSS_INFO/RLM/bss_pm/STA_REC
+   ```
+2. 新增 `rx_scan_for(fc0, secs, tag)`：按 DIDX 增量扫 RX 帧、用 hdr_gap 剥离后匹配 fc0；
+3. 新增 `do_assoc_req()`：capability=ESS、listen=10、**SSID IE（从 beacon 抓取）**、supported rates IE；
+4. `tx_send_frame` 泛化为可指定 subtype（auth=0x0b / assoc=0x00）。
+
+## 实测
+```
+FIRST BSSID 02:26:ac:8f:9e:65 ch=1
+AUTH(open) → ... 
+[auth-resp] 未收到 fc=b0      ← 顺序正确了，仍无响应
+```
+
+## 结论（当前瓶颈）
+时序与 TXWI 字段都已按 mt76 对齐，但 **auth 仍无响应**。
+最可能的剩余原因：**TX 帧没有被真正发到空口**（TX-done 只代表 DMA 完成），
+而发送是否成功受 `wcid(WLAN_IDX)` 等 TXWI 字段影响 —— 需要逐项试验（每项一轮 ~8 分钟）。
+
+## 备选突破方式（无需原生驱动）
+用**另一台设备/手机**观察：点连接时是否出现我们 MAC(`00:41:0e:9f:94:f5`) 的 auth 帧，
+即可判定"是否发得出去"，从而区分是 TX 问题还是 RX 解析问题。

@@ -97,7 +97,7 @@ static void buslead(uint64_t on){uint64_t in[1]={on},o[1]={0};uint32_t oc=0;IOCo
 #define RXOFF  0x79000u
 #define RX2OFF 0x81000u
 #define WA_CPU_OFF 0x0u   /* 试探：CPU 偏移可能为 0 */
-static volatile uint32_t *D17,*D16,*DRX,*DRX2,*DDATA,*DTX; static uint8_t*TXWIV,*TXPAY; static uint64_t PTX,PTXWI,PTXPAY; static uint32_t txprod=0; static uint8_t g_first_bssid[6]; static int g_first_chan=0; static uint8_t*DATAV; static uint64_t PDATA,DATAP; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
+static volatile uint32_t *D17,*D16,*DRX,*DRX2,*DDATA,*DTX; static uint8_t*TXWIV,*TXPAY; static uint64_t PTX,PTXWI,PTXPAY; static uint32_t txprod=0; static uint8_t g_first_bssid[6]; static int g_first_chan=0; static uint8_t g_ssid[32]; static int g_ssid_len=0; static uint8_t*DATAV; static uint64_t PDATA,DATAP; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
 static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
@@ -395,7 +395,7 @@ static void hal_prescan_seq(void){
 #define TXRING 0xd4300u
 struct txwi_t { uint32_t w[8]; uint16_t msdu_id[4]; struct { uint32_t b0; uint16_t len0, len1; uint32_t b1; } ptr[2]; };
 static void tx_kick(uint32_t cidx){ wr(TXRING+8, cidx & 255); }
-static int tx_send_frame(const uint8_t *frame, uint32_t flen, const char *tag){
+static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, const char *tag){
   struct txwi_t *t=(struct txwi_t*)TXWIV;
   memset(TXWIV,0,64); memcpy(TXPAY,frame,flen);
   uint32_t tb=(flen+32)&0xffffu;
@@ -404,13 +404,13 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, const char *tag){
   /* w1: LONG_FORMAT | wcid0 | HDR_FORMAT_802_11 | HDR_INFO(hdrlen/2=12) */
   t->w[1]=0x80000000u|0x00020000u|(12u<<11);
   /* w2: FRAME_TYPE(0) | SUB_TYPE(11) | FIX_RATE | HTC_VLD */
-  t->w[2]=(0u<<4)|(11u&0x0f)|(1u<<31)|(1u<<13);
+  t->w[2]=(0u<<4)|(subtype&0x0f)|(1u<<31)|(1u<<13);
   /* w3: REM_TX_COUNT(15) | BA_DISABLE */
   t->w[3]=(15u<<11)|(1u<<28);
   /* w6: FIXED_BW | rate(0 = CCK 1Mbps) */
   t->w[6]=(1u<<2);
   /* w7: TYPE/SUB_TYPE */
-  t->w[7]=((0u<<20)&0x00300000u)|((11u<<16)&0x000f0000u);
+  t->w[7]=((0u<<20)&0x00300000u)|((subtype<<16)&0x000f0000u);
   t->msdu_id[0]=0x8000;                 /* MT_MSDU_ID_VALID */
   t->ptr[0].b0=(uint32_t)PTXPAY;
   t->ptr[0].len0=(uint16_t)(flen|0x8000); /* MT_TXD_LEN_LAST */
@@ -521,6 +521,61 @@ static int bss_pm(void){
   printf("  bss_pm rc=%d\n",rc);
   return rc;
 }
+
+/* 在 RX 数据环按 DIDX 增量扫帧，找指定 fc0（如 0xb0 auth / 0x10 assoc resp） */
+static int rx_scan_for(uint8_t want_fc, int secs, const char *tag){
+  static uint32_t parsed = 0; static int inited = 0;
+  int got = 0;
+  for(int t=0;t<secs*20;t++){
+    uint32_t dd = rr(0xd4520+0xc);
+    if(!inited){ parsed = (dd>8)? dd-8 : 0; inited = 1; }
+    while(parsed < dd){
+      uint32_t idx = parsed % 256; parsed++;
+      uint32_t c = DDATA[idx*4+1];
+      uint8_t *b = DATAV + idx*2048;
+      uint32_t L = (c>>16)&0x3fff; if(L>2048) L=2048;
+      if(L < 30) continue;
+      uint32_t r1 = *(uint32_t*)(b+4), r2 = *(uint32_t*)(b+8);
+      int nr = 6;
+      if(r1&(1u<<14)) nr+=4;
+      if(r1&(1u<<11)) nr+=4;
+      if(r1&(1u<<12)) nr+=2;
+      if(r1&(1u<<13)) nr+=2;
+      if(r1&(1u<<15)) nr+=18;
+      int gap = nr*4 + 2*((r2>>14)&3);
+      if((uint32_t)gap+24 > L) continue;
+      uint8_t *f = b + gap;
+      if(f[0]==want_fc){
+        printf("    [%s] FOUND fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x\n",
+          tag,f[0],f[1], f[4],f[5],f[6],f[7],f[8],f[9], f[10],f[11],f[12],f[13],f[14],f[15]);
+        got = 1; return 1;
+      }
+    }
+    usleep(50000);
+  }
+  printf("    [%s] 未收到 fc=%02x\n", tag, want_fc);
+  return got;
+}
+
+static int tx_send_mgmt(const uint8_t*f, uint32_t len, uint32_t fc0, uint32_t fc1){ (void)fc1; return tx_send_frame(f,len,fc0&0x0f,"assoc"); }
+/* 组装并发送 assoc request（mgmt subtype 0，fc1=0x01 ToDS） */
+static int do_assoc_req(const uint8_t *bssid){
+  uint8_t f[256]; memset(f,0,sizeof f);
+  int o=0;
+  f[0]=0x00; f[1]=0x01;
+  memcpy(f+4,bssid,6); memcpy(f+10,MYMAC,6); memcpy(f+16,bssid,6);
+  o=24;
+  f[o++]=0x01; f[o++]=0x04;            /* capability: ESS */
+  f[o++]=10; f[o++]=0x00;              /* listen interval = 10 */
+  f[o++]=0x00; f[o++]=(uint8_t)g_ssid_len;   /* SSID IE */
+  if(g_ssid_len){ memcpy(f+o,g_ssid,g_ssid_len); o+=g_ssid_len; }
+  f[o++]=0x01; f[o++]=0x08;            /* supported rates */
+  f[o++]=0x82; f[o++]=0x84; f[o++]=0x8b; f[o++]=0x96; f[o++]=0x0c; f[o++]=0x12; f[o++]=0x18; f[o++]=0x24;
+  printf("== ASSOC_REQ -> %02x:%02x:%02x:%02x:%02x:%02x ssid_len=%d len=%d ==\n",
+         bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],g_ssid_len,o);
+  /* 管理帧 subtype 0：临时改 TXWI 的 subtype 需要独立函数，这里直接构造 */
+  return tx_send_mgmt(f, (uint32_t)o, 0x00, 0x01);
+}
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
   uint8_t f[64]; memset(f,0,sizeof f);
   f[0]=0xb0; f[1]=0x00;                      /* mgmt / auth */
@@ -531,7 +586,7 @@ static int do_auth(const uint8_t *bssid, uint16_t authseq){
   f[26]=(uint8_t)(authseq&0xff); f[27]=(uint8_t)(authseq>>8);
   f[28]=0; f[29]=0;                          /* status success */
   printf("== AUTH(open) -> %02x:%02x:%02x:%02x:%02x:%02x seq=%u ==\n",bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],authseq);
-  return tx_send_frame(f,30,"auth");
+  return tx_send_frame(f,30,0x0b,"auth");
 }
 static int do_scan(uint8_t seq){
   mac_init(); scan_prereq(); hal_prescan_seq(); keep_full_power(); usleep(100000);
@@ -728,7 +783,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
       if(L>80 && b[56]==0x80 && b[57]==0x00){ uint8_t*cand=b+72; int ok=1;
         for(int q=0;q<6;q++) if(cand[q]==0x00||cand[q]==0xff) ok=0;
         if(cand[0]&1) ok=0;
-        int ch=0; { uint32_t p=56+36; while(p+2<L){ uint8_t t=b[p],l=b[p+1]; if(p+2u+l>L)break; if(t==3&&l>=1){ch=b[p+2];break;} p+=2+l; } }
+        int ch=0; int sl=0; { uint32_t p=56+36; while(p+2<L){ uint8_t t=b[p],l=b[p+1]; if(p+2u+l>L)break; if(t==3&&l>=1)ch=b[p+2]; if(t==0&&l<=32&&!sl){ memcpy(g_ssid,b+p+2,l); g_ssid_len=l; sl=1; } p+=2+l; } }
         if(ok && !g_first_bssid[0]){ g_first_chan=(ch>=1&&ch<=14)?ch:1; memcpy(g_first_bssid,cand,6);
           printf("    FIRST BSSID %02x:%02x:%02x:%02x:%02x:%02x ch=%d\n",g_first_bssid[0],g_first_bssid[1],g_first_bssid[2],g_first_bssid[3],g_first_bssid[4],g_first_bssid[5],g_first_chan); }
       }
@@ -737,62 +792,20 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
    if(g_first_bssid[0]){ set_channel(g_first_chan,1);
-   { int seen=0; for(int t=0;t<60;t++){ uint32_t d=rr(0xd4520+0xc); if(d){seen=1;printf("   BEACON-SNIFF rxdata didx=%u at %dms\n",d,t*50);break;} usleep(50000);} if(!seen) printf("   BEACON-SNIFF: 3s on ch%d 无任何 RX 数据帧（RX路径未工作）\n",g_first_chan); }
-   bss_connect(g_first_bssid,g_first_chan,1); bss_rlm(g_first_chan,1); bss_pm(); sta_rec_peer(g_first_bssid); do_auth(g_first_bssid,1);
-     for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc);
-       if((t%10)==0) printf("    rxdata poll t=%d didx=%u HOST=0x%08x\n",t,dd2,rr(0xd4200));
-       if(dd2){
-         /* 不回写 CPU_IDX（观察：写回后 RX 会停），按 DIDX 增量逐帧解析 */
-         static uint32_t parsed = 0; static int pinited=0;
-         if(!pinited){ parsed = (dd2>4)? dd2-4 : 0; pinited=1; }
-         int nb=0,na=0,ns=0,nd=0,no=0, total=0;
-         while (parsed < dd2 && total < 200) {
-           uint32_t idx = parsed % 256; parsed++; total++;
-           uint32_t c = DDATA[idx*4+1];
-           uint8_t *b = DATAV + idx*2048;
-           uint32_t L = (c>>16)&0x3fff; if(L>2048) L=2048;
-           if (L < 30) { no++; continue; }
-           uint32_t r1 = *(uint32_t*)(b+4), r2 = *(uint32_t*)(b+8);
-           int nr = 6;
-           if(r1&(1u<<14)) nr+=4;
-           if(r1&(1u<<11)) nr+=4;
-           if(r1&(1u<<12)) nr+=2;
-           if(r1&(1u<<13)) nr+=2;
-           if(r1&(1u<<15)) nr+=18;
-           int pad = (r2>>14)&3;
-           int gap = nr*4 + 2*pad;
-           if (total<=4) {
-             printf("      [probe idx=%u L=%u nr=%d pad=%d gap=%d] cands:",idx,L,nr,pad,gap);
-             int shown=0;
-             for(int o=36;o<120 && o+24<=(int)L && shown<3;o++){
-               uint8_t g0=b[o], g1=b[o+1];
-               if((g0&0x03)!=0) continue;
-               int gy=(g0>>2)&3, gs=(g0>>4)&0xf;
-               if(!((gy==0&&(gs==0x8||gs==0x5||gs==0xb||gs==0x1))||(gy==2&&(gs==0||gs==8)))) continue;
-               int z=0; for(int i2=0;i2<6;i2++) if(b[o+10+i2]==0) z++;
-               if(z==6) continue;
-               printf(" %d:fc=%02x%02x",o,g0,g1); shown++;
-             }
-             printf("\n");
-           }
-           if ((uint32_t)gap + 24 > L) { no++; continue; }
-           uint8_t *f = b + gap;
-           uint8_t f0=f[0], f1=f[1];
-           if ((f0 & 0x03) != 0) { no++; continue; }
-           int ty=(f0>>2)&3, st=(f0>>4)&0xf;
-           if (ty==0 && (st==0x8||st==0x5)) nb++;
-           else if (ty==0 && st==0xb) { na++;
-             printf("      *** AUTH resp: fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x algo=%u seq=%u status=%u\n",
-               f0,f1, f[4],f[5],f[6],f[7],f[8],f[9], f[10],f[11],f[12],f[13],f[14],f[15],
-               f[24]|(f[25]<<8), f[26]|(f[27]<<8), f[28]|(f[29]<<8)); }
-           else if (ty==0 && st==0x1) { ns++; printf("      *** ASSOC RESP status=%u\n", f[28]|(f[29]<<8)); }
-           else if (ty==2) { nd++;
-             if(nd<=2) printf("      DATA fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x\n",f0,f1,f[4],f[5],f[6],f[7],f[8],f[9]); }
-           else no++;
-         }
-         if(total) printf("    RX总=%d beacon=%d auth=%d assoc=%d data=%d other=%d (didx=%u)\n", total,nb,na,ns,nd,no,dd2);
+     /* 正确时序：先 AUTH，收到 auth resp 再 ASSOC，成功后才做 BSS/RLM/PM/STA_REC */
+     do_auth(g_first_bssid,1);
+     if(rx_scan_for(0xb0, 10, "auth-resp")){
+       do_assoc_req(g_first_bssid);
+       if(rx_scan_for(0x10, 10, "assoc-resp")){
+         printf("  === ASSOC OK, 开始配置 BSS ===\n");
+         bss_connect(g_first_bssid,g_first_chan,1);
+         bss_rlm(g_first_chan,1);
+         bss_pm();
+         sta_rec_peer(g_first_bssid);
+         printf("  === CONNECT SEQUENCE COMPLETE ===\n");
        }
-       } usleep(50000);} } }
+     }
+   } } }
  { uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
  rmw(GLO,0,0x5u);buslead(0);dmfree(a4);dmfree(a3);dmfree(a2);dmfree(a1);
  IOServiceClose(C);IOObjectRelease(svc);return 0;}
