@@ -111,17 +111,36 @@ probe(IOService *provider, SInt32 *score)
     mtk_nv_mark(9105);   /* mwx_match 返回 */
     if (isMatch) {
         XYLog("%s Found\n", __FUNCTION__);
-        device->findPCICapability(PCI_CAP_ID_MSIX, &msixCap);
-        if (msixCap)
-            pciMsiXClearAndSet(device, msixCap, PCI_MSIX_FLAGS_ENABLE, 0);
-        device->findPCICapability(PCI_CAP_ID_MSI, &msiCap);
-        if (msiCap)
-            pciMsiSetEnable(device, msiCap, 1);
-        if (!msiCap && !msixCap) {
-            XYLog("%s No MSI cap\n", __FUNCTION__);
-            fHalService->release();
-            fHalService = NULL;
-            return NULL;
+        /*
+         * 0.6.55：mtknomsi=1 时不开启 MSI/MSI-X，退回传统 INTx。
+         *
+         * 目的：验证"点击网络约 40 秒后整机死"是否与 A2X 转译层的中断路径有关。
+         * 本机是 A2X/Liberator 平台（boot-args: a2xcpus=32 a2xbootarm=1），
+         * 内核里挂着 NetArm2x86IOAPIC(2 个)、A2XCPUInterruptController、
+         * A2XACPIPlatformExpert。我们设备当前是 MSI 模式
+         * （ioreg: IOPCIMSIMode=Yes, IOPCIMSIMessageControl=128）。
+         * 若 MSI 向量在 A2X 的中断转发上处理不当，就可能出现
+         * "无 panic、鼠标不动"的硬冻结。用 INTx 对照即可判定。
+         *
+         * 用 PE_parse_boot_argn（已用符号），不新增任何外部符号。
+         */
+        int noMsi = 0;
+        PE_parse_boot_argn("mtknomsi", &noMsi, sizeof(noMsi));
+        if (noMsi) {
+            XYLog("%s mtknomsi=1: 跳过 MSI/MSI-X，使用传统 INTx\n", __FUNCTION__);
+        } else {
+            device->findPCICapability(PCI_CAP_ID_MSIX, &msixCap);
+            if (msixCap)
+                pciMsiXClearAndSet(device, msixCap, PCI_MSIX_FLAGS_ENABLE, 0);
+            device->findPCICapability(PCI_CAP_ID_MSI, &msiCap);
+            if (msiCap)
+                pciMsiSetEnable(device, msiCap, 1);
+            if (!msiCap && !msixCap) {
+                XYLog("%s No MSI cap\n", __FUNCTION__);
+                fHalService->release();
+                fHalService = NULL;
+                return NULL;
+            }
         }
         this->pciNub = device;
         return this;

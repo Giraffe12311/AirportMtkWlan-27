@@ -541,3 +541,58 @@ OpenCore 的预链接不接受这个新符号，整份 kext 被拒。**
 0.6.53 的替换脚本误删了 `mtk_slot_note()` 的定义，导致它变成未定义符号
 （`__Z13mtk_slot_notej`）——同样会让 OC 拒绝。0.6.54 已恢复定义，
 并把 `mtk_nv_mark` 改成 `extern "C"` 与调用方声明一致。
+
+---
+
+## 十五、0.6.55：A2X 中断路径 A/B（mtknomsi）
+
+### 现象
+
+0.6.54 下点网络约 40 秒后整机硬冻结（鼠标不动、无 panic）。
+
+### 与 A2X 的关系（已查）
+
+平台 boot-args：`a2xcpus=32 a2xbootarm=1`（A2X/Liberator，ARM 用户态转 x86）。
+
+内核里的 A2X 组件（IOKitDiagnostics 实例计数）：
+
+- `NetArm2x86IOAPIC` = 2
+- `A2XCPUInterruptController` = 1
+- `A2XACPIPlatformExpert` = 1
+- `A2XBootCPU` = 1、`A2XACPIEventController` = 1
+
+我们设备的中断状态（ioreg）：
+
+```
+IOPCIMSIMode = Yes
+IOPCIMSIMessageControl = 394
+IOInterruptControllers = ("IOPCIMessagedInterruptController")
+IOInterruptSpecifiers = (<06...>)
+```
+
+→ **设备确实走 MSI（向量 0x06）**，经过 Apple 的 IOAPIC 模拟层。
+
+`/var/log/system.log` 里有 **31491 行 a2x-stop**（最近 4000 行里 3547 行），
+但这些都是**用户态进程**被转译层中止（`a2x-stop: program ... / frame ...`，
+例如 UIKitSystem 导入 `_FUServerInitialize` 失败）。**它们是用户态崩溃，
+本身不会造成"内核冻结 + 鼠标不动"**，所以不能直接当成冻结原因，只能说明
+A2X 层在这台机器上很活跃、不安静。
+
+### 结论与测试
+
+"无 panic + 鼠标死" = 内核级挂起（自旋/关中断）。最可疑的两条与 A2X 相关路径：
+
+1. **MSI 向量转发**：A2X 的 IOAPIC/中断控制器在转译 MSI 时出错 → 中断风暴或丢中断
+2. **DMA/IOMMU**：`A2XVTdMapper` = 0、`AppleVTD` = 0，即 IOMMU 未启用映射；
+   驱动一旦真正开始 TX/RX DMA，就可能踩内存
+
+先测 1（便宜、可逆）：`mtknomsi=1` 让 probe 跳过 MSI/MSI-X，退回传统 INTx。
+
+- Wi-Fi 仍能用 + 不再冻 → **MSI/A2X 中断路径确认是元凶**
+- Wi-Fi 完全不工作 → 该测试无效（说明没有中断就没有活动），转去查 DMA/IOMMU
+
+### 附带修掉的取证 bug
+
+`freeze_poller.sh` 原来每次启动 `: > "$OUT"` **清空**日志，
+导致"冻死→硬重启"后上一轮最后现场被抹掉（本次冻结的 gc 就这样丢了）。
+已改为：启动时把旧文件轮转成 `freeze-trace-<时间>.log`，然后**追加**写。

@@ -22,10 +22,15 @@ OUT="${1:-analysis/freeze-trace.log}"
 GAP="${2:-1}"
 TMP="$(mktemp -t ioregdump)"
 
-: > "$OUT"
+# 0.6.55：不再 truncate！
+# 之前每次启动都 `: > "$OUT"`，导致"冻死→硬重启"后上一轮的最后现场被抹掉。
+# 现在改为：启动时把旧文件轮转成带时间戳的历史文件，然后**追加**写。
+if [ -s "$OUT" ]; then
+    mv "$OUT" "${OUT%.log}-$(date '+%Y%m%d-%H%M%S').log" 2>/dev/null
+fi
 {
-    echo "# 开始 $(date '+%F %T')  间隔 ${GAP}s（实际受 ioreg 全量 dump 耗时限制）"
-    echo "# 格式: 时间 | 运行时长 | Slots | cmdMask/计数 | Glue"
+    echo "# ---- 新会话 $(date '+%F %T') 间隔 ${GAP}s ----"
+    echo "# 格式: gc=代码点 last=最后槽 seq Slots | cmdMask | Glue"
 } >> "$OUT"
 
 while true; do
