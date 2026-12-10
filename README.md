@@ -4,8 +4,12 @@
 **macOS 27 实验性 Wi-Fi 驱动移植**，x86_64 内核扩展（kext）。
 
 > **⚠️ 这是实验代码，不是可日常使用的驱动。**
-> 当前版本能让 kext 加载、能扫描、能把扫描结果送进 macOS 的 Wi-Fi 缓存，
-> **但还没有成功关联过任何一个网络**，并且**点击 Wi-Fi 菜单里的网络有可能导致整机卡死**。
+> kext 能加载、能扫描、扫描结果能进 macOS 的 Wi-Fi 缓存，
+> **但还没有成功关联过任何一个网络**。
+>
+> 历史上「点网络瞬间卡死」和「开着 Wi-Fi 过一会死机」两个问题已定位到根因
+> （虚表错位 + 闸门内 `setProperty` 死锁），0.6.44–0.6.52 逐个修掉；
+> **最新版本仍在验证中，且开机阶段偶发进不去系统**（本项目开发期间出现过 2 次）。
 > 装之前请先读 [RISKS.md](RISKS.md)，并把可启动的 EFI 备份到别的磁盘。
 
 ---
@@ -35,18 +39,20 @@ MediaTek MT7922 没有 Apple 原生驱动。本项目的做法是：
 血统与许可证见 [src093/UPSTREAM.md](src093/UPSTREAM.md)、[src093/CREDITS.md](src093/CREDITS.md)、
 [src093/THIRD_PARTY.md](src093/THIRD_PARTY.md)、[src093/MODIFICATIONS.md](src093/MODIFICATIONS.md)。
 
-## 当前状态（2026-12-09，macOS 27.2 / 26B123 / x86_64）
+## 当前状态（2026-12-10，macOS 27.2 / 26B123 / x86_64）
 
 **已经做到的：**
 
 | 项 | 证据 |
 |---|---|
-| 全量编译 | 58 个源文件，414 个 `ieee80211_*` 定义 / 958 个未定义符号（与可用基线一致） |
-| kext 加载 | `com.nullmoth.AirportMtkWlan (0.6.43)`，OpenCore 注入 + ad-hoc 签名 |
+| 全量编译 | 58 个源文件，414 个 `ieee80211_*` 定义 / 958 个未定义符号 |
+| kext 加载 | `com.nullmoth.AirportMtkWlan27`，OpenCore 注入 + ad-hoc 签名 |
 | PCI 匹配 | `14c3:0616`，`en1` 接口创建 |
 | 扫描 | `beginWCLScan` 被调用（`c0` 持续增长），信标持续投递（`bcnIn=bcnPost`） |
-| **扫描缓存** | **`wdutil info` → `Scan Cache Count: 23~25`**（不再是 0） |
+| **扫描缓存** | **`wdutil info` → `Scan Cache Count: 16~31`**（不再是 0） |
 | WCL 事件通道 | 四跳全通：`iface → mid → IO80211Glue → state`，就绪位 `gate=1` |
+| **虚表对齐** | 按名字修复后 **137/137 槽与 27 真值一致**（`SPV29Fixed=137`） |
+| 启动安全 | 已删 `OSBundleRequired`、bundle id 改名避开冲突、`mtkprobe=0` 可只加载不碰硬件 |
 
 **还卡住的：**
 
@@ -54,11 +60,54 @@ MediaTek MT7922 没有 Apple 原生驱动。本项目的做法是：
 |---|---|
 | 关联 | `beginWCLJoin` **一次都没被调用**（`cmdMask` 缺 bit 1，`join=0`） |
 | 链路 | `SSID`/`BSSID` 为 `None`，`en1 status: inactive` |
-| 稳定性 | **点击 Wi-Fi 菜单里的网络后，整机可能卡死**（硬重启） |
+| 稳定性 | 冻结根因已修（见下），但**最新版本仍在验证**；开机阶段偶发进不去系统 |
 
-**已排除的死路**（详见 [HANDOVER.md](HANDOVER.md) 与 [analysis/](analysis/)）：
-`postMessage(sync=false)`、`SimpleMtkWlanRoute` 探针、SSID 自检补丁、
-dyld 共享缓存打补丁、从 WCL 线程调 `setLinkState`。
+## 已查明的两个冻结根因
+
+### 1. 虚表错位（0.6.44 修）
+
+手写头文件比 27 的真实类少若干方法，虚表被"压缩"，偏移在 **-1 ~ -4** 之间漂移。
+用 `RTW89Wifi.kext`（同机正常工作、用真实私有头编译）的 vtable 反推出 27 的**权威槽位表**，
+发现 137 个能对上名字的槽里**只有 45 个正确，92 个落到错误函数**：
+
+| 27 要调 | 修复前实际落点 | 偏差 |
+|---|---|---|
+| 503 `getHW_SUPPORTED_CHANNELS` | `getTRAP_INFO` | -3 |
+| 535 `getWCL_CHANNELS_INFO` | `getRSN_XE` | -1 |
+| 556 `setCIPHER_KEY` | `setRATE` | -4 |
+| 603 `setWCL_SCAN_ABORT` | `setWCL_REAL_TIME_MODE` | -1 |
+
+点网络时 27 必然经过其中几个，全部"按错误结构写调用者的缓冲区" → 内核态无日志冻结。
+**常量位移（`mtkvt484` 的旧做法）原理上治不好**，因为偏移量不统一。
+现在改为**按名字查表**（`analysis/vtslots_gen.h`，137 条映射 + 7 个安全 stub）。
+
+详见 [analysis/RTW89-COMPARISON.md](analysis/RTW89-COMPARISON.md)。
+
+### 2. 闸门内 `setProperty` 死锁（0.6.45 / 0.6.51 / 0.6.52 修）
+
+`IOCommandGate` 不可重入。两个方向都出过问题：
+
+- **在闸门里再取闸门**（0.6.45）：14 处 `runAction` 改为 `mtkGateRun()`，已在闸门内就直调
+- **在闸门里拿注册表锁**（0.6.51 / 0.6.52）：`mtk_publish_ssids` 与 `mtk_opt_dump`
+  改为只写静态缓冲，由 watchdog 在闸门外发布
+
+第二条的定位方法值得记录：**用 boot-arg 二分**（`mtkstub603=1/2/3`），
+配合落盘轮询器抓到"603 首次命中即冻结"的现场。
+
+## 怎么复现与取证
+
+```bash
+# 1) 落盘轮询器：把诊断属性持续写文件，冻死也不丢（计数器重启会归零！）
+bash analysis/freeze_poller.sh analysis/freeze-trace.log 1
+
+# 2) 免点击复现 603 路径：watchdog 每 N 秒自己走一遍
+#    boot-args: mtkfake603=20 mtkcycle603=1
+
+# 3) 二分 603 路径：mtkstub603=1(不取闸门) / 2(取闸门不进 finishWCLScan)
+#                     / 3(进 finishWCLScan 但跳过 publish_ssids)
+```
+
+冻结时看 `freeze-trace.log` 最后一行：`last=<槽号>` 就是 27 最后进入的槽。
 
 ## 构建
 
@@ -117,18 +166,28 @@ PlistPath      = Contents/Info.plist
 驱动会把自己的状态发布成 ioreg 属性（只读，不影响行为）：
 
 ```bash
-ioreg -l -w0 | grep SimpleMtkWlanGlue    # WCL 事件通道四跳
+ioreg -l -w0 | grep SimpleMtkWlanSlots   # last=最后进入的槽 seq=次数 lvl=stub级别
+ioreg -l -w0 | grep SimpleMtkWlanGlue    # WCL 事件通道四跳（stage=0 g=1 为正常）
 ioreg -l -w0 | grep SimpleMtkWlanWcl     # 命令槽命中图 cmdMask
+ioreg -l -w0 | grep SPV29                # Fixed=137 Stubbed=7 为虚表修复生效
+ioreg -l -w0 | grep SP75Opt              # 27 直调虚槽命中（591..607）
 ioreg -l -w0 | grep SimpleMtkWlanScan    # 扫描缓存链
 ioreg -l -w0 | grep SimpleMtkWlanBss2    # BSS 交付内容
 wdutil info | grep "Scan Cache Count"
 ```
 
-判定表见 [analysis/PHASE2-FINDINGS.md](analysis/PHASE2-FINDINGS.md) 与
-[analysis/INSTALL-0.6.43-LOG.md](analysis/INSTALL-0.6.43-LOG.md)。
+`analysis/` 里的工具：
 
-`analysis/` 里还有一套离线反汇编 27.2 内核集合的工具（`kc_dump.py`、`mk_seg.py`、
-`dis27.py`），用来核对私有 ABI，不依赖运行期。
+| 文件 | 用途 |
+|---|---|
+| `kc_dump.py` / `mk_seg.py` / `dis27.py` | 离线反汇编 27.2 内核集合，核对私有 ABI |
+| `build_vtslots.py` + `vtslots_gen.h` | 从 RTW89 的 vtable 生成按名字修虚表的映射 |
+| `freeze_poller.sh` | 落盘轮询器（冻结取证必备） |
+| `RTW89-COMPARISON.md` | 架构对比 + 92 个错位槽清单 |
+| `PHASE2-FINDINGS.md` | 27.2 私有 ABI 反汇编结论 |
+| `INSTALL-0.6.43-LOG.md` | 装机过程与每次失败的原因记录 |
+
+判定表见 [analysis/PHASE2-FINDINGS.md](analysis/PHASE2-FINDINGS.md)。
 
 ## 兼容性
 
@@ -167,11 +226,18 @@ An **experimental macOS 27 kernel extension for the MediaTek MT7922 / AMD RZ616*
 Wi-Fi chipset, built on the MediaTek MT792x HAL from SimpleMtkWlan, OpenBSD
 net80211, and the AirportItlwm native front end.
 
-**Status:** the kext loads and scans, and beacons now reach the CoreWiFi scan
-cache (`Scan Cache Count` 23–25). Association is **not** working yet
-(`beginWCLJoin` is never called), and **clicking a network in the Wi-Fi menu may
-freeze the machine**. Treat this as research code: read [RISKS.md](RISKS.md)
-first, keep a bootable EFI backup, and expect to recover by hand.
+**Status:** the kext loads and scans, and beacons reach the CoreWiFi scan cache
+(`Scan Cache Count` 16–31). Association is **not** working yet (`beginWCLJoin`
+is never called).
+
+Two freeze root causes have been found and fixed: a **vtable slot mismatch**
+(92 of 137 slots pointed at the wrong function — now repaired by name, 137/137
+correct) and **`setProperty` while holding the command gate** (registry-lock
+ABBA deadlock — now deferred to the watchdog). The latest build is still being
+validated, and boot has occasionally failed during development.
+
+Treat this as research code: read [RISKS.md](RISKS.md) first, keep a bootable
+EFI backup, and expect to recover by hand.
 
 Build with `cd src093 && bash build.sh`. The resulting kext must define
 414 `ieee80211_*` symbols and 958 undefined ones — anything else means the
