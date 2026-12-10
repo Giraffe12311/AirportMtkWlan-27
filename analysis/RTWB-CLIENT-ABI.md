@@ -1337,3 +1337,30 @@ SIG18 capab in BIG at 0x7b800
 - **业务命令 GET_NIC_CAPAB + 响应 TLV 解析 + 读出 MAC** ✅ ← 本轮
 
 下一步：发 `SCAN_REQ`(UNI) 触发扫描并解析 scan-done 事件。
+
+---
+
+# 扫描尝试：SCAN_REQ 被接受，但暂无 SCAN_DONE 事件（2026-12-11 03:2x）
+
+实现 `mt76_connac_hw_scan_req`（version=0，active，wildcard SSID，channel_type=1 只 2.4GHz，
+dwell=120ms，timeout=360ms，sizeof=1186），用 UNI 命令 `0x16` 发送：
+
+```
+MYTXD scan_req len=1250 w0=410004e2 w1=80010000 w8=800004c2 w9=1001a016
+[scan_req] ack ring4 didx=5 len=36     ← 命令被固件接受（有 ACK 事件）
+之后 12 秒：ring0/ring4 均无新事件（无 SCAN_DONE）
+```
+
+## 分析 / 下一步
+
+1. HAL 在发扫描前会先 **`mwx_mcu_set_deep_sleep(sc, 0)`**（固件深睡眠时扫描会极慢甚至不出结果），
+   我们**没做这一步** → 很可能固件仍在深睡眠，扫描被忽略；
+2. SCAN_DONE 是 **UNI 事件 eid=0x0e**，应出现在 **ring0(0xD4500)**；
+   当前 `d0=0` 说明 ring0 的 DIDX 已回卷到 0，需要确认 CPU_IDX 发布是否正确；
+3. 建议下一步：先发 `set_deep_sleep(off)`（查 HAL 对应命令号），再发 SCAN_REQ，
+   并只盯 ring0 的 eid=0x0e 事件。
+
+## 里程碑（本轮新增）
+- **用户态读出 MAC = 00:41:0e:9f:94:f5**（与 HAL 一致）✅
+- **SCAN_REQ 命令已被固件接受**（有 ACK）✅
+- SCAN_DONE 事件 / 扫描结果：⏳ 待 deep-sleep 关闭后重试

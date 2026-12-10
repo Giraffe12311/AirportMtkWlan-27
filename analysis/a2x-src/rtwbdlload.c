@@ -130,6 +130,7 @@ static void find_capab(void){
   printf("  CAPAB signature 18020038 not found in WA buffer\n");
 }
 static void parse_capab(const uint8_t*b,int tag_off);
+static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag);
 static void scanall(const char*tag){
   const uint8_t *bufs[2]={WAV,BIG}; const char*nm[2]={"WAV","BIG"}; int sz[2]={0x100000,0xC0000};
   for(int k=0;k<2;k++){ for(int i=0;i<sz[k]-8;i++){ if(bufs[k][i]==0x18&&bufs[k][i+1]==0x02&&bufs[k][i+2]==0x00&&bufs[k][i+3]==0x38){ printf("  SIG18 %s in %s at 0x%x\n",tag,nm[k],i); parse_capab(bufs[k]+i,i); } } }
@@ -152,6 +153,46 @@ static void parse_capab(const uint8_t*b,int tag_off){
     }
   }
   for(int k=0;k<480;k++){ if(b[k]==0x00&&b[k+1]==0x41&&b[k+2]==0x0e&&b[k+3]==0x9f&&b[k+4]==0x94&&b[k+5]==0xf5){ printf("   *** MAC bytes found at frame+%d ***\n",k);} }
+}
+
+/* ---- minimal UNI hw scan (mt76_connac_hw_scan_req, version 0) ---- */
+#pragma pack(push,1)
+struct sc_ssid { uint32_t ssid_len; uint8_t ssid[32]; };
+struct sc_ch   { uint8_t band; uint8_t ch; };
+struct sc_req {
+  uint8_t seq_num, bss_idx, scan_type, ssid_type, ssids_num, probe_req_num, scan_func, version;
+  struct sc_ssid ssids[4];
+  uint16_t probe_delay_time, channel_dwell_time, timeout_value;
+  uint8_t channel_type, channels_num;
+  struct sc_ch channels[32];
+  uint16_t ies_len;
+  uint8_t ies[600];
+  uint8_t ext_channels_num, ext_ssids_num;
+  uint16_t channel_min_dwell_time;
+  struct sc_ch ext_channels[32];
+  struct sc_ssid ext_ssids[6];
+  uint8_t bssid[6], random_mac[6], pad[63], ssid_type_ext;
+};
+#pragma pack(pop)
+static int do_scan(uint8_t seq){
+  struct sc_req r; memset(&r,0,sizeof r);
+  r.seq_num=seq; r.bss_idx=0;
+  r.scan_type=1;            /* active */
+  r.ssid_type=1;            /* wildcard SSID */
+  r.ssids_num=0;
+  r.probe_req_num=1;
+  r.scan_func=0;
+  r.version=0;
+  r.probe_delay_time=0;
+  r.channel_dwell_time=120;
+  r.timeout_value=360;
+  r.channel_type=1;         /* only 2.4GHz */
+  r.channels_num=0;
+  r.ies_len=0;
+  printf("== SCAN_REQ (UNI 0x16) seq=%u sizeof=%zu ==\n",seq,sizeof r);
+  int rc=mcu_uniq(0x00020016u,7,&r,sizeof r,"scan_req");
+  printf("  scan_req rc=%d\n",rc);
+  return rc;
 }
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
@@ -260,7 +301,8 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  { uint32_t addr=0; int rc=mcu_uniq(0x000101edu,3,&addr,4,"eeprom"); printf("  eeprom rc=%d didx2=%u\n",rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("  eeprom data:"); for(int i=0;i<96;i++)printf("%02x",b[i]); printf("\n"); scanwa("eeprom"); }
  /* ---- business channel: GET_NIC_CAPAB -> read MAC ---- */
  { uint32_t d0=rr(RXR+0xc); wr(RXR+8,d0); last_rx=(int)d0; uint32_t d2=rr(0xd4540+0xc); wr(0xd4540+8,d2); last_rx2=(int)d2; printf("drained ring0=%u wa=%u\n",d0,d2);} printf("== GET_NIC_CAPAB options ==\n");
- { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } scanwa("capab"); find_capab(); scanall("capab"); }
+ { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } scanwa("capab"); find_capab(); scanall("capab"); do_scan(1); /* wait events */
+ { for(int t=0;t<120;t++){ int r=drain_ack("scan-wait",100); if(r==0){ uint8_t*b=(last_wa?WAV:BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    ev:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } } } }
  { uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
  rmw(GLO,0,0x5u);buslead(0);dmfree(a4);dmfree(a3);dmfree(a2);dmfree(a1);
  IOServiceClose(C);IOObjectRelease(svc);return 0;}
