@@ -1515,3 +1515,40 @@ MAC 寄存器已初始化，但 20s 内 ring0/ring4/RXDATA 仍无 SCAN_DONE 或 
 ## 里程碑（用户态已确证）
 固件下载(1.16MB 全ACK) → 启动 N9=0x3 → 读 MAC(00:41:0e:9f:94:f5) →
 EFUSE/通道域/满功率 → MAC 寄存器初始化 → 按 mt76 格式发 START_HW_SCAN。
+
+---
+
+# 🎉🎉 原生 HAL 驱动完整工作：attach 成功 + 扫描完成（2026-12-11 05:2x）
+
+去掉 gate 后，原生 `AirportMtkWlan27.kext`（0.6.43，含我们此前的修复）**完整跑通**：
+
+```
+HAL attach complete
+HAL attach result ok=1
+en1 = Wi-Fi，MAC 00:41:0e:9f:94:f5      （networksetup 确认 "Hardware Port: Wi-Fi / Device: en1"）
+
+mwx0: scan request t=13588 seq=1 channels=41 2g=14 5g=27 timeout=10840 dwell=120 min_dwell=120
+mwx0: scan done #1 t=19046 complete_ch=41 state=7 beacon_scan=37 probe_sum=37 nodes_before=29
+SP16ScanReqChans=41  SP16ScanChDone=41  SP16ScanExecMs=5458  SP16ScanRounds=1  SP92ScanDone=1
+SimpleMtkWlanWcl: nodes=29 bcnIn=34 ...
+无 panic，uptime 正常
+```
+
+## 重大意义
+
+- **原生驱动（路线 A）现在可用了**：固件加载 → MAC 初始化 → 接口建立 → **41 通道扫描完成、收到 37 个 beacon、发现 29 个节点**；
+- 之前"点网络卡死"是旧版本的问题；当前 0.6.43 + 修复后**开机自动扫描正常**；
+- 这意味着**可能不再需要用户态守护（路线 B）**——原生驱动直接给出系统级 Wi-Fi。
+
+## 状态
+
+| 路线 | 状态 |
+|---|---|
+| **A：原生 kext** | ✅ attach + 扫描成功（29 个网络） |
+| B：桥 + 用户态 | ✅ 已验证到固件启动 N9=0x3 + 读 MAC + MAC 寄存器初始化（可作为备用/研究路线） |
+
+## 下一步
+
+1. 在系统 UI 里确认能看到 Wi-Fi 网络列表；
+2. 谨慎测试**连接**（历史上有卡死风险；建议先备份/可随时断电重启）；
+3. 若连接稳定 → 路线 A 即完成，可把 B 作为技术存档。

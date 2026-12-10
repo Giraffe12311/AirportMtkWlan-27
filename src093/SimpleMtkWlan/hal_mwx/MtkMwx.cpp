@@ -7566,6 +7566,8 @@ mwx_init_hardware(struct mwx_softc *sc)
 	MWX_DEV_LOG(sc, "hardware init EEPROM setup ok\n");
 	MXGATE_RV(48, "before mac init", EAGAIN);
 	mwx_mac_init(sc);
+	MWX_DEV_LOG(sc, "mac init done\n");
+	MXGATE_RV(49, "after mac init", EAGAIN);
 	mwx_boot_mark(sc, 13, 0);
 
 	sc->sc_vif.vif_mn.wcid = MWX_WTBL_RESERVED;
