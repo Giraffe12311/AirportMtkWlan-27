@@ -1050,3 +1050,28 @@ mwx0: firmware N9_RDY=0x00000003 ... ← N9=0x3
 并在 ioreg 暴露（`SimpleMtkWlanTrace`），受控启用后在 gate=44 前 dump 出来，
 逐条与我们的用户态序列 diff。这需要改 kext+重签+注入（我们已有成熟流程），
 但这是唯一能"确定"差异的办法，避免继续盲试。
+
+---
+
+# 修复 ACK 读取后的真实行为（2026-12-11 01:3x）
+
+ACK 改为按 RX DIDX 读真实槽后，干净运行：
+```
+LPCTL fw_own=1 / drv_own=1
+FW_PWR_ON=1
+（前 3 条命令有响应，DIDX 到 3）
+patch_finish  no-new-ack (didx=3)     ← 无响应
+patch_sem_rel no-new-ack
+MISC after patch=0x1 / after ram=0x1
+fw_start     no-new-ack (didx=7)
+N9=0x1
+```
+结论：命令/数据都能发（TX DIDX 前进、数据全消费），但 **RX 响应稀疏且不一一对应**
+（patch_finish/sem_rel/fw_start 无响应）。这解释了此前"假 ACK 恒为 24 00 00 38"。
+
+## N9_ON 至今未解，已确证可用参考
+
+- **HAL 在本机 MT7922 上 `firmware loaded and ready`、N9=0x3**（gate=44 日志确证）；
+- 用户态已对齐所有协议参数仍 0x1，且 RX 响应链路不完整。
+- 下一步必须做 **HAL 寄存器/DMA 全量 trace 对照**（改 kext 暴露 trace 到 ioreg），
+  或取 A2X 的 MTK 守护实现；纯用户态盲试到此为止。
