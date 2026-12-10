@@ -97,7 +97,7 @@ static void buslead(uint64_t on){uint64_t in[1]={on},o[1]={0};uint32_t oc=0;IOCo
 #define RXOFF  0x79000u
 #define RX2OFF 0x81000u
 #define WA_CPU_OFF 0x40000u
-static volatile uint32_t *D17,*D16,*DRX,*DRX2,*DDATA; static uint8_t*DATAV; static uint64_t PDATA,DATAP; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
+static volatile uint32_t *D17,*D16,*DRX,*DRX2,*DDATA,*DTX; static uint8_t*TXWIV,*TXPAY; static uint64_t PTX,PTXWI,PTXPAY; static uint32_t txprod=0; static uint8_t g_first_bssid[6]; static int g_first_chan=0; static uint8_t*DATAV; static uint64_t PDATA,DATAP; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
 static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
@@ -336,6 +336,73 @@ static void hal_prescan_seq(void){
   printf(" SNIFFER(0x20024) sizeof=%zu\n",sizeof sn);
   printf("  rc=%d\n", mcu_uni2(0x00020024u,7,&sn,sizeof sn,"sniffer"));
 }
+
+/* ================= TX 通路（管理帧 auth） ================= */
+#define TXRING 0xd4300u
+struct txwi_t { uint32_t w[8]; uint16_t msdu_id[4]; struct { uint32_t b0; uint16_t len0, len1; uint32_t b1; } ptr[2]; };
+static void tx_kick(uint32_t cidx){ wr(TXRING+8, cidx & 255); }
+static int tx_send_frame(const uint8_t *frame, uint32_t flen, const char *tag){
+  struct txwi_t *t=(struct txwi_t*)TXWIV;
+  memset(TXWIV,0,64); memcpy(TXPAY,frame,flen);
+  uint32_t tb=(flen+32)&0xffffu;
+  /* w0: bytes | MT_TX_TYPE_CT(0) | Q_IDX(0) */
+  t->w[0]=tb;
+  /* w1: LONG_FORMAT | wcid0 | HDR_FORMAT_802_11 | HDR_INFO(hdrlen/2=12) */
+  t->w[1]=0x80000000u|0x00020000u|(12u<<11);
+  /* w2: FRAME_TYPE(0) | SUB_TYPE(11) | FIX_RATE | HTC_VLD */
+  t->w[2]=(0u<<4)|(11u&0x0f)|(1u<<31)|(1u<<13);
+  /* w3: REM_TX_COUNT(15) | BA_DISABLE */
+  t->w[3]=(15u<<11)|(1u<<28);
+  /* w6: FIXED_BW | rate(0 = CCK 1Mbps) */
+  t->w[6]=(1u<<2);
+  /* w7: TYPE/SUB_TYPE */
+  t->w[7]=((0u<<20)&0x00300000u)|((11u<<16)&0x000f0000u);
+  t->msdu_id[0]=0x8000;                 /* MT_MSDU_ID_VALID */
+  t->ptr[0].b0=(uint32_t)PTXPAY;
+  t->ptr[0].len0=(uint16_t)(flen|0x8000); /* MT_TXD_LEN_LAST */
+  __sync_synchronize();
+  uint32_t idx=txprod&255;
+  DTX[idx*4+0]=(uint32_t)PTXWI;
+  DTX[idx*4+1]=((64u&0x3fff)<<16)|(1u<<30);   /* SD_LEN0(64)|LAST_SEC0 */
+  DTX[idx*4+2]=0; DTX[idx*4+3]=0;
+  __sync_synchronize();
+  txprod++; tx_kick(txprod);
+  printf("  [%s] TXWI w0=%08x w1=%08x w2=%08x w3=%08x w6=%08x w7=%08x len=%u cidx=%u\n",
+         tag,t->w[0],t->w[1],t->w[2],t->w[3],t->w[6],t->w[7],flen,txprod&255);
+  int ok=0; for(int i=0;i<200;i++){ if((rr(TXRING+0xc)&255)==(txprod&255)){ok=1;break;} usleep(2000);} 
+  printf("  [%s] TX done=%d didx=%u HOST=0x%08x\n",tag,ok,rr(TXRING+0xc),rr(0xd4200));
+  return ok?0:-1;
+}
+
+/* HAL mt7921_mcu_set_chan_info(MCU_EXT_CMD_CHANNEL_SWITCH=0x8ed) */
+#pragma pack(push,1)
+struct chan_info_req { uint8_t control_ch, center_ch, bw, tx_streams_num, rx_streams, switch_reason,
+  band_idx, center_ch2; uint16_t cac_case; uint8_t channel_band, rsv0; uint32_t outband_freq;
+  uint8_t txpower_drop, ap_bw, ap_center_ch, rsv1[57]; };
+#pragma pack(pop)
+static int set_channel(int ch, int band){
+  struct chan_info_req r; memset(&r,0,sizeof r);
+  r.control_ch=(uint8_t)ch; r.center_ch=(uint8_t)ch; r.bw=0; /* 20MHz */
+  r.tx_streams_num=2; r.rx_streams=2; r.switch_reason=0; r.band_idx=0;
+  r.channel_band=(uint8_t)band;
+  printf("== CHANNEL_SWITCH ch=%d band=%d sizeof=%zu ==\n",ch,band,sizeof r);
+  int rc=mcu_ce(0x000008edu,&r,sizeof r,"chan_switch");
+  printf("  chan_switch rc=%d\n",rc);
+  usleep(100000);
+  return rc;
+}
+static int do_auth(const uint8_t *bssid, uint16_t authseq){
+  uint8_t f[64]; memset(f,0,sizeof f);
+  f[0]=0xb0; f[1]=0x00;                      /* mgmt / auth */
+  f[2]=0; f[3]=0;                            /* duration */
+  memcpy(f+4,bssid,6); memcpy(f+10,MYMAC,6); memcpy(f+16,bssid,6);
+  f[22]=0; f[23]=0;                          /* seq */
+  f[24]=0; f[25]=0;                          /* algo = open */
+  f[26]=(uint8_t)(authseq&0xff); f[27]=(uint8_t)(authseq>>8);
+  f[28]=0; f[29]=0;                          /* status success */
+  printf("== AUTH(open) -> %02x:%02x:%02x:%02x:%02x:%02x seq=%u ==\n",bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],authseq);
+  return tx_send_frame(f,30,"auth");
+}
 static int do_scan(uint8_t seq){
   mac_init(); scan_prereq(); hal_prescan_seq(); keep_full_power(); usleep(100000);
   struct sc_req r; memset(&r,0,sizeof r);
@@ -440,7 +507,12 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  uint64_t a1,a2,a3,a4; void*v1,*v2,*v3,*v4;
  if(dmalloc(0x1000,&a1,&P17,&v1))return 4; if(dmalloc(0x1000,&a2,&P16,&v2))return 4; if(dmalloc(0x1000,&a3,&PRX,&v3))return 4; {uint64_t a5; void*v5; if(dmalloc(0x2000,&a5,&P2,&v5))return 4; DRX2=(volatile uint32_t*)v5;}
  {uint64_t a6,a7; void*v6,*v7; if(dmalloc(0x100000,&a6,&PWA,&v6))return 4; if(dmalloc(0x1000,&a7,&PWA2,&v7))return 4; WAV=(uint8_t*)v6; memset(WAV,0,0x100000);
- {uint64_t a8,a9; void*v8,*v9; if(dmalloc(0x1000,&a8,&PDATA,&v8))return 4; if(dmalloc(0x80000,&a9,&DATAP,&v9))return 4; DDATA=(volatile uint32_t*)v8; DATAV=(uint8_t*)v9; memset((void*)DDATA,0,0x1000); memset(DATAV,0,0x80000); printf("RXDATA desc=0x%llx buf=0x%llx\n",(unsigned long long)PDATA,(unsigned long long)DATAP);} printf("PWA=0x%llx P2=0x%llx\n",(unsigned long long)PWA,(unsigned long long)P2); /*desc reuse DRX2*/ }
+ {uint64_t a8,a9; void*v8,*v9; if(dmalloc(0x1000,&a8,&PDATA,&v8))return 4; if(dmalloc(0x80000,&a9,&DATAP,&v9))return 4; DDATA=(volatile uint32_t*)v8; DATAV=(uint8_t*)v9; memset((void*)DDATA,0,0x1000); memset(DATAV,0,0x80000); printf("RXDATA desc=0x%llx buf=0x%llx\n",(unsigned long long)PDATA,(unsigned long long)DATAP);}
+ {uint64_t t1,t2,t3; void*v1,*v2,*v3;
+  if(dmalloc(0x1000,&t1,&PTX,&v1))return 4; if(dmalloc(0x1000,&t3,&PTXWI,&v3))return 4; if(dmalloc(0x1000,&t2,&PTXPAY,&v2))return 4;
+  DTX=(volatile uint32_t*)v1; TXWIV=(uint8_t*)v3; TXPAY=(uint8_t*)v2;
+  memset((void*)DTX,0,0x1000); memset(TXWIV,0,0x1000); memset(TXPAY,0,0x1000);
+  printf("TXRING desc=0x%llx txwi=0x%llx pay=0x%llx\n",(unsigned long long)PTX,(unsigned long long)PTXWI,(unsigned long long)PTXPAY);} printf("PWA=0x%llx P2=0x%llx\n",(unsigned long long)PWA,(unsigned long long)P2); /*desc reuse DRX2*/ }
  if(dmalloc(0xC0000,&a4,&BIGP,&v4))return 4;
  D17=(volatile uint32_t*)v1;D16=(volatile uint32_t*)v2;DRX=(volatile uint32_t*)v3;BIG=(uint8_t*)v4;
  memset((void*)D17,0,0x1000);memset((void*)D16,0,0x1000);memset((void*)DRX,0,0x1000);memset((void*)DRX2,0,0x1000);memset(BIG,0,0xC0000);
@@ -464,6 +536,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,512);wr(0xd4540+8,512);wr(0xd4540+0xc,0);
  for(int i=0;i<256;i++){DDATA[i*4]=(uint32_t)(DATAP+i*2048);DDATA[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DDATA[i*4+2]=0;DDATA[i*4+3]=0;}
  wr(0xd4520,(uint32_t)PDATA);wr(0xd4520+4,256);wr(0xd4520+8,256);wr(0xd4520+0xc,0);
+ for(int i=0;i<256;i++)DTX[i*4+1]=0; wr(TXRING,(uint32_t)PTX);wr(TXRING+4,256);wr(TXRING+8,0);wr(TXRING+0xc,0);
  {uint64_t i2[2]={4,4},oo[1]={0};uint32_t oc=1;IOConnectCallScalarMethod(C,1,i2,2,oo,&oc);} buslead(1);
  wr(0xd4600,0x4);wr(0xd4640,PF(0x340,4));wr(0xd4644,PF(0x380,4));wr(0xd4680,PF(0,4));
  wr(0xd420c,0xffffffffu);wr(0xd42f0,0);
@@ -515,9 +588,15 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
     if((int)d0!=last_rx){ printf("    ring0 didx=%u\n",d0); drain_ack("scan-ev0",200); uint8_t*b=BIG+RXOFF+last_slot*2048; printf("    ev0:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
     if((int)d2!=last_rx2){ printf("    ring4 didx=%u\n",d2); drain_ack("scan-ev4",200);
       uint8_t*b=WAV+WA_CPU_OFF+last_slot*2048; uint32_t c=DRX2[last_slot*4+1]; uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
-      printf("    EV4HEX %u %u ",d2,L); for(uint32_t i=0;i<L;i++)printf("%02x",b[i]); printf("\n"); }
+      printf("    EV4HEX %u %u ",d2,L); for(uint32_t i=0;i<L;i++)printf("%02x",b[i]); printf("\n");
+      for(uint32_t i=0;i+34<L;i++){ if(b[i]==0x80&&b[i+1]==0x00){ int ch=0; { uint32_t p=i+36+12; while(p+2<L){ uint8_t t=b[p],l=b[p+1]; if(p+2u+l>L)break; if(t==3&&l>=1){ch=b[p+2];break;} p+=2+l; } }
+         if(!g_first_bssid[0]){ g_first_chan=(ch>=1&&ch<=14)?ch:1; memcpy(g_first_bssid,b+i+16,6); printf("    FIRST BSSID %02x:%02x:%02x:%02x:%02x:%02x ch=%d\n",g_first_bssid[0],g_first_bssid[1],g_first_bssid[2],g_first_bssid[3],g_first_bssid[4],g_first_bssid[5],g_first_chan); } break; } } }
     usleep(100000);} 
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
+   /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
+   if(g_first_bssid[0]){ set_channel(g_first_chan,1); do_auth(g_first_bssid,1);
+     for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc); if(dd2){ printf("    RXDATA didx=%u\n",dd2);
+         for(uint32_t k=0;k<dd2&&k<4;k++){ uint32_t c=DDATA[k*4+1]; uint8_t*b=DATAV+k*2048; printf("      slot%u ctrl=0x%08x:",k,c); for(int j=0;j<96;j++)printf("%02x",b[j]); printf("\n"); } break; } usleep(50000);} }
    if(dd){ for(uint32_t i=0;i<dd&&i<8;i++){ uint32_t c=DDATA[i*4+1]; uint8_t*b=DATAV+i*2048; printf("   data[%u] ctrl=0x%08x len=%u:",i,c,(c>>16)&0x3fff); for(int k=0;k<48;k++)printf("%02x",b[k]); printf("\n"); } } } }
  { uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
  rmw(GLO,0,0x5u);buslead(0);dmfree(a4);dmfree(a3);dmfree(a2);dmfree(a1);

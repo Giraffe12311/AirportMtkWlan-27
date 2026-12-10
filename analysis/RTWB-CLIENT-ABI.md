@@ -1657,3 +1657,30 @@ DEV_INFO/BSS_INFO/EDCA/SNIFFER → KeepFullPwr → **START_HW_SCAN → 收到并
 
 > 结论：扫描已通；**"能连上并上网"还需要 TX 通路 + 关联/WPA2 + 数据面 + 守护集成**，
 > 属于 Wi-Fi 驱动剩余的主要工作量（不是几次迭代能收口）。
+
+---
+
+# A 路线（TX + 关联）首轮实现（2026-12-11 06:1x）
+
+## 已实现并验证
+1. **TX 通路**（此前完全没有）：
+   - TX 环 `0xD4300`（256 项）编程成功；
+   - 构造 64B `mt76_txwi`：`w0=bytes|TYPE_CT|Q_IDX`、`w1=LONG_FORMAT|HDR_FORMAT_802_11|HDR_INFO(12)`、
+     `w2=FRAME_TYPE|SUB_TYPE|FIX_RATE|HTC_VLD`、`w3=REM_TX_COUNT(15)|BA_DISABLE`、
+     `w6=FIXED_BW`、`w7=TYPE|SUB_TYPE`、`msdu_id[0]=VALID`、
+     `ptr[0]={payload_phys, len|LEN_LAST}`；
+   - 描述符 `buf0=TXWI 物理地址, ctrl=SD_LEN0(64)|LAST_SEC0`；
+   - **实测：`TX done=1 didx=1 HOST=0x0c500011` → 设备取走并完成发送** ✅
+2. **信道切换**：`MCU_EXT_CMD_CHANNEL_SWITCH(0x8ed)`（76B：control/center_ch、bw=20M、
+   streams=2、channel_band=1）→ **ACK** ✅
+3. **open auth 帧**（30B，0xB0/0x00，algo=0，seq=1）经 TX 环发出 ✅
+
+## 仍未通
+- **RX 数据环收不到 auth response**（`0xD4520` DIDX 未前进）。
+  可能原因：① RX 数据帧的 RXD 头解析未实现（我按 2048B 原始槽 dump 但未定位 802.11 起点与长度字段）；
+  ② 关联前需 `BSS_INFO_UPDATE`(conn_state/active) + `STA_REC_UPDATE` 建 peer（当前只发了 basic active）；
+  ③ 固件可能要求 `mt7921_mcu_set_bss_pm` / `mt7921_mcu_add_key` 前置。
+
+## 下一步（明确）
+用原生 HAL 抓一次"连接过程中的 TX/RX"（`mtk_gate` 放在 auth 之后），
+拿到 HAL 在 auth 前发送的 MCU 命令与 RX 数据帧的 RXD 头格式，再照抄。
