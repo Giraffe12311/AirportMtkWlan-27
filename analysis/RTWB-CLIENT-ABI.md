@@ -436,3 +436,29 @@ GLO_CFG 0x1010b870 -> 置 TX|RX EN -> 0x1010b875（TX_EN=1 RX_EN=1）✅ 再恢�
 5. 确认 MCU 命令环到底是 TX_MCU(**0xd4410**) 还是 TX ring0(0xd4300)。
 
 结论：**发送链路已搭好，但设备侧 DMA 尚未启动**，属"初始化不完整"，不是协议错误。
+
+---
+
+# M1-2b 续：补齐 WFSYS reset + dma_disable/queue_reset/dma_enable 全序列（仍未取描述符）
+
+`rtwbm1c.c` 已按 HAL 顺序完整实现：
+1. dma_disable(force)：清 GLO 的 EN/RX/CHAIN/OMIT_*、轮询 BUSY、清 EXT0 DMASHDL、置 DMASHDL bypass、RST 逻辑复位
+2. WFSYS reset：0xf0140 bit0 clear→50ms→set，轮询 bit4（INIT_DONE=1 ✅）
+3. queue_reset：描述符 ctrl=DMA_DONE，写 BASE/CNT/CPU_IDX/DMA_IDX=0
+4. RX fill：desc ctrl=SD_LEN0(2048)|LAST_SEC0，CPU_IDX=16
+5. TX 描述符+TXD(64B)+payload
+6. bus master：**实测 `busLead(1)` 会把 cfg cmd 从 0x100402 变成 0x100406（bit2 已置）✅**
+   （cfgWrite 直接写 cmd 被桥拒绝，属正常，必须用 busLead）
+7. dma_enable：prefetch/RST_DTX_PTR/PRI_DLY/GLO 全位/EN/MCU2HOST_INT/HOST_INT_ENA
+8. 踢 TX CIDX=1
+
+结果：GLO=0x5030b875（EN 置）、WFSYS INIT_DONE=1、bus master=1，
+但 **TX_DIDX=0 / RX_DIDX=0**，RX desc ctrl 仍是我们写的 0x48000000（无 DMA_DONE）。
+
+→ 引擎已"开"，但设备仍不 prefetch 我们的环。剩余怀疑点：
+1. **MCU 环号**：MT_TX_MCU_RING_BASE=0xd4410(=ring17?) 是否真是 MCU 命令环；
+   下一步同时试 TX ring0(0xd4300) 与 ring17，看哪个的 DIDX 前进；
+2. 未设置的 WFDMA 细节：`MT_WFDMA0_GLO_CFG_EXT1/GLO_CFG_EXT0` 其它位、
+   `MT_WFDMA0_TX_RING*_EXT_CTRL` 全量、`MT_WFDMA0_HOST_INT_ENA` 具体 ring 位、
+   `MT_WFDMA0_PRI_DLY_INT_CFG*`；
+3. 环 BASE 需 16 字节以上对齐（已满足），CNT 可能是 count-1（待验证）。
