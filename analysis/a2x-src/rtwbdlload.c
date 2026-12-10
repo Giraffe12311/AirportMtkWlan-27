@@ -816,6 +816,13 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    if(g_first_bssid[0]){ set_channel(g_first_chan,1);
      /* 正确时序：先 AUTH，收到 auth resp 再 ASSOC，成功后才做 BSS/RLM/PM/STA_REC */
      /* 先做最纯粹的发射测试：广播 probe request，看是否收到任何 probe response */
+     { uint32_t g=rr(GLO);
+       printf("  [diag] GLO=0x%08x TX_EN=%u RX_EN=%u | TXRING base=0x%08x cnt=%u cidx=%u didx=%u ext=0x%08x\n",
+         g,(g>>0)&1,(g>>1)&1, rr(0xd4300),rr(0xd4304),rr(0xd4308),rr(0xd430c),rr(0xd4600));
+       printf("  [diag] 强制 TX_EN|RX_EN\n"); wr(GLO, g|0x3u); printf("  [diag] GLO now=0x%08x\n",rr(GLO));
+       wr(0xd4600, 0x4u);
+       printf("  [diag] ext after=0x%08x\n", rr(0xd4600));
+     }
      do_probe_req();
      if(rx_scan_for(0x50, 6, "probe-resp")) printf("  ★★ TX 工作正常（收到 probe response）\n");
      else printf("  ✗ 连 probe response 都没有 → TX 未生效\n");
