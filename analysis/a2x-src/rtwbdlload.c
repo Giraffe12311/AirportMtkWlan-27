@@ -122,6 +122,48 @@ static int drain_ack(const char*tag,int ms){
   return 0;
 }
 
+
+/* 逐帧消费 RX 环（cons 指针），按 hdr_gap 剥离 RXD，识别 802.11 类型 */
+static void rx_consume(uint32_t base, volatile uint32_t *D, uint8_t *bufbase, uint64_t buf_phys, uint32_t count,
+                       uint32_t *cons, int *nbeacon, int *nauth, int *nassoc, int *ndata, int *nother){
+  for(;;){
+    uint32_t d = rr(base+0xc);
+    if (d == *cons) break;
+    uint32_t idx = (*cons) % count;
+    uint32_t c = D[idx*4+1];
+    uint8_t *b = bufbase + idx*2048;
+    (*cons)++;
+    uint32_t L = (c>>16)&0x3fff; if(L>2048) L=2048;
+    /* 重新武装该槽（RX 环必须回收缓冲，否则只收一批就停） */
+    D[idx*4+0] = (uint32_t)(buf_phys + (uint64_t)idx*2048);
+    D[idx*4+1] = ((2048u & 0x3fff)<<16) | (1u<<30);
+    D[idx*4+2] = 0; D[idx*4+3] = 0;
+    __sync_synchronize();
+
+    uint32_t r1 = *(uint32_t*)(b+4), r2 = *(uint32_t*)(b+8);
+    int nr = 6;
+    if(r1&(1u<<14)) nr+=4;
+    if(r1&(1u<<11)) nr+=4;
+    if(r1&(1u<<12)) nr+=2;
+    if(r1&(1u<<13)) nr+=2;
+    if(r1&(1u<<15)) nr+=18;
+    int pad = (r2>>14)&3;
+    int gap = nr*4 + 2*pad;
+    if ((uint32_t)gap + 24 > L) { (*nother)++; continue; }
+    uint8_t *f = b + gap;
+    uint8_t f0 = f[0], f1 = f[1];
+    if ((f0 & 0x03) != 0) { (*nother)++; continue; }
+    int ty = (f0>>2)&3, st = (f0>>4)&0xf;
+    if (ty==0 && (st==0x8 || st==0x5)) { (*nbeacon)++; }
+    else if (ty==0 && st==0xb) { (*nauth)++;
+        printf("      *** AUTH frame: fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x algo=%u seq=%u status=%u\n",
+          f0,f1, f[4],f[5],f[6],f[7],f[8],f[9], f[10],f[11],f[12],f[13],f[14],f[15],
+          f[24]|(f[25]<<8), f[26]|(f[27]<<8), f[28]|(f[29]<<8)); }
+    else if (ty==0 && st==0x1) { (*nassoc)++; printf("      *** ASSOC RESP: fc=%02x%02x status=%u\n", f0,f1, f[28]|(f[29]<<8)); }
+    else if (ty==2) { (*ndata)++; }
+    else { (*nother)++; }
+  }
+}
 static int SCAT17=0, SCAT16T=0;
 static int scatter17(const uint8_t*data,long len,const char*tag){
   long off=0; uint32_t total=0; const int MAXSLOT=8;
@@ -638,42 +680,17 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    bss_connect(g_first_bssid,g_first_chan,1); do_auth(g_first_bssid,1);
      for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc);
        if((t%10)==0) printf("    rxdata poll t=%d didx=%u HOST=0x%08x\n",t,dd2,rr(0xd4200));
-       if(dd2){ printf("    RXDATA didx=%u\n",dd2);
-         for(uint32_t k=0;k<dd2&&k<8;k++){ uint32_t c=DDATA[k*4+1]; uint8_t*b=DATAV+k*2048;
-           uint32_t r0=*(uint32_t*)b, r1=*(uint32_t*)(b+4), r2=*(uint32_t*)(b+8);
-           int nr=6;
-           if(r1&(1u<<14)) nr+=4;
-           if(r1&(1u<<11)) nr+=4;
-           if(r1&(1u<<12)) nr+=2;
-           if(r1&(1u<<13)) nr+=2;
-           if(r1&(1u<<15)) nr+=18;
-           int pad=(r2>>14)&3; int gap=nr*4+2*pad;
-           uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
-           /* 在 40..112 里扫描可解释的 802.11 头 */
-           int best=-1; const char *kind="?";
-           for(int o=40;o<112 && o+24<L;o++){
-             uint8_t f0=b[o], f1=b[o+1];
-             if((f0&0x03)!=0) continue;
-             int ty=(f0>>2)&3, st=(f0>>4)&0xf;
-             int ok=0;
-             if(ty==0 && (st==0x0||st==0x1||st==0xb||st==0xd)) ok=1;      /* assoc/auth/deauth */
-             if(ty==0 && (st==0x8||st==0x5)) ok=1;                        /* beacon/probe resp */
-             if(ty==2 && (st==0x0||st==0x8)) ok=1;                        /* data / QoS data */
-             if(!ok) continue;
-             /* addr2 不应全 0 或全 ff */
-             int z=0,ff=0; for(int i=0;i<6;i++){ if(b[o+10+i]==0)z++; if(b[o+10+i]==0xff)ff++; }
-             if(z==6||ff==6) continue;
-             best=o;
-             kind = (f0==0xb0)?"AUTH":(f0==0x80)?"BEACON":(f0==0x50)?"PROBE_RESP":(ty==2)?"DATA":"MGMT";
-             break;
-           }
-           printf("      slot%u L=%u nr=%d pad=%d gap=%d -> 802.11@%d %s",k,L,nr,pad,gap,best,kind);
-           if(best>=0){ printf(" fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x",b[best],b[best+1],
-              b[best+4],b[best+5],b[best+6],b[best+7],b[best+8],b[best+9],
-              b[best+10],b[best+11],b[best+12],b[best+13],b[best+14],b[best+15]); }
-           printf("\n");
-         } break; } usleep(50000);} }
-   if(dd){ for(uint32_t i=0;i<dd&&i<8;i++){ uint32_t c=DDATA[i*4+1]; uint8_t*b=DATAV+i*2048; printf("   data[%u] ctrl=0x%08x len=%u:",i,c,(c>>16)&0x3fff); for(int k=0;k<48;k++)printf("%02x",b[k]); printf("\n"); } } } }
+       if(dd2){
+         static uint32_t rd4 = 0; static int inited=0;
+         if(!inited){ rd4 = dd2 - 1; inited=1; }
+         int nb=0,na=0,ns=0,nd=0,no=0, total=0;
+         uint32_t before = rd4;
+         rx_consume(0xd4520, DDATA, DATAV, DATAP, 256, &rd4, &nb,&na,&ns,&nd,&no);
+         total = rd4 - before;
+         if(total) printf("    RX总=%d beacon=%d auth=%d assoc=%d data=%d other=%d (didx=%u)\n", total,nb,na,ns,nd,no,dd2);
+         wr(0xd4520+8, rd4);
+       }
+       } usleep(50000);} } }
  { uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
  rmw(GLO,0,0x5u);buslead(0);dmfree(a4);dmfree(a3);dmfree(a2);dmfree(a1);
  IOServiceClose(C);IOObjectRelease(svc);return 0;}

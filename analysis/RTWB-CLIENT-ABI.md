@@ -1979,3 +1979,26 @@ m_adj(m, hdr_gap);
 把 RX 数据环的读取改成"按 rd4 逐帧 + hdr_gap 剥离"，然后：
 - 从帧里筛 `fc=0xb0`(auth) / `0x80`(beacon)；
 - 验证 802.11 头 addr1/addr2/addr3 合理。
+
+---
+
+# RX 逐帧消费 + 重新武装（2026-12-11 05:5x）
+
+## 已实现
+- `rx_consume()`：用 cons 指针逐帧读、按 HAL `hdr_gap=num_rxd*4+2*pad` 剥离 RXD、
+  分类（beacon/auth/assoc/data/other），并**回收槽**（重写 buf0/ctrl 后 `__sync_synchronize`）。
+- 实测：`RX总=1 ... other=1 (didx=18)` —— 能消费，但**只收到一批就停**（DIDX 不再前进）。
+
+## 判断
+RX 环"消费后回收"的语义还不完全对。HAL 用 `mwx_buf_rearm()` + `mwx_queue_fill()`：
+1. 先 `bus_dmamap_sync(PREREAD)`；
+2. 重写 `buf0/ctrl`（ctrl 只含 SD_LEN0，**不一定带 LAST_SEC0**）；
+3. 更新 `mq_cons/mq_prod` 并写 CPU_IDX；
+4. DMA 完成后**再补齐**一次（fill），而不是原地重写就完事。
+
+用户态需按同一顺序：读 → 更新 CPU_IDX → 重写描述符 → **再次更新 CPU_IDX**（或按 HAL 的
+"fill 到 prod" 方式），否则设备认为无可用缓冲而停。
+
+## 下一步
+对照 `mwx_queue_fill()`/`mwx_buf_rearm()` 的精确顺序（含 CPU_IDX 写入时机与 ctrl 位），
+重写 rx_consume 的回收部分，然后验证 DIDX 持续前进、能统计出 beacon/auth。
