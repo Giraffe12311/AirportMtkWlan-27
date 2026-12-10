@@ -1,0 +1,21 @@
+{Ver:IZUBA_EVT_Gains_v0 Date:2025-10-16 14:48:24}
+<Ver:01>
+
+# The unit of each core ant gain value is 0.5dBm resolution.
+# group1: 5925~6105 MHz (unii5_1)
+# group2: 6106~6265 MHz (unii5_2)
+# group3: 6266~6425 MHz (unii5_3)
+# group4: 6426~6525 MHz (unii5_6)
+# group5: 6526~6875 MHz (unii5_7)
+# group6: 6876~7125 MHz (unii5_8)
+# Example1. group1, -7, -13, -13 means 5925~6105 MHz (unii5_1) SISO gain is -7(-3.5dB), CDD gain is -13(-6.5dB), MIMO gain is -13(-6.5dB)
+
+
+<ant_gain, siso, cdd, mimo>
+group1, 16, 16, 10
+group2, 14, 14, 8
+group3, 15, 16, 10
+group4, 15, 15, 9
+group5, 16, 16, 10
+group6, 15, 16, 10
+</ant_gain>

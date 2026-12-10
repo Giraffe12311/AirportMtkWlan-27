@@ -6940,6 +6940,15 @@ mwx_mcu_rx_event(struct mwx_softc *sc, struct mbuf *m)
 	uint8_t rxd_eid, rxd_ext_eid, rxd_seq;
 	int len, rxd_size;
 
+	{
+		uint8_t *q = mtod(m, uint8_t *);
+		int ql = mbuf_len(m);
+		int qi, qn = ql < 40 ? ql : 40;
+		char qb[3*40+1]; int qo=0;
+		for (qi = 0; qi < qn; qi++) { const char *hx="0123456789abcdef"; qb[qo++]=hx[(q[qi]>>4)&0xf]; qb[qo++]=hx[q[qi]&0xf]; }
+		qb[qo]=0;
+		MWX_DEV_LOG(sc, "RXEV len=%d hex=%s\n", ql, qb);
+	}
 	rxd_size = MT7921_MCU_RXD_SIZE;
 	if ((m = m_pullup(m, sizeof(*rxd) + rxd_size)) == NULL)
 		return;

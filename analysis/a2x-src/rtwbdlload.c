@@ -33,17 +33,18 @@ static void buslead(uint64_t on){uint64_t in[1]={on},o[1]={0};uint32_t oc=0;IOCo
 #define TXDOFF 0x78000u
 #define RXOFF  0x79000u
 #define RX2OFF 0x81000u
+#define WA_CPU_OFF 0x40000u
 static volatile uint32_t *D17,*D16,*DRX,*DRX2; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
 static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
-static int last_rx=0, last_rx2=0; static int ce_opt=7; static uint32_t last_slot=0,last_off=0;
+static int last_rx=0, last_rx2=0, last_wa=0; static int ce_opt=7; static uint32_t last_slot=0,last_off=0;
 static int drain_ack(const char*tag,int ms){ uint32_t d1=0,d2=0; int hit=0;
-  for(int t=0;t<ms;t++){ d1=rr(RXR+0xc); d2=rr(0xd4540+0xc); if((int)d1!=last_rx){hit=1;break;} if((int)d2!=last_rx2){hit=2;break;} usleep(1000);} 
+  for(int t=0;t<ms;t++){ d1=rr(RXR+0xc); d2=rr(0xd4540+0xc); if((int)d2!=last_rx2){hit=2;break;} if((int)d1!=last_rx){hit=1;break;} usleep(1000);} 
   if(!hit){printf("  [%s] no-new-ack (d0=%d d2=%d)\n",tag,last_rx,last_rx2);return -1;}
   uint32_t idx,c; uint8_t*b; volatile uint32_t*DR; uint32_t base;
-  if(hit==1){ last_rx=(int)d1; idx=(d1-1)&7; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; }
-  else { last_rx2=(int)d2; idx=(d2-1)&15; DR=DRX2; base=0xd4540; b=WAV+idx*8192; }
+  if(hit==1){ last_rx=(int)d1; idx=(d1-1)&7; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; last_wa=0; }
+  else { last_rx2=(int)d2; idx=(d2-1)&511; DR=DRX2; base=0xd4540; b=WAV+WA_CPU_OFF+idx*2048; last_wa=1; }
   last_slot=idx; last_off=0; c=DR[idx*4+1];
   printf("  [%s] ack ring%u didx=%u slot=%u ctrl=0x%08x len=%u d0=%02x%02x%02x%02x\n",tag,hit==1?0:4,hit==1?d1:d2,idx,c,(c>>16)&0x3fff,b[0],b[1],b[2],b[3]); wr(base+8,hit==1?d1:d2); return 0; }
 static int SCAT17=0, SCAT16T=0;
@@ -100,6 +101,10 @@ static int mcu(uint32_t cid,const void*payload,uint32_t len,const char*tag){
   return drain_ack(tag,800);
 }
 
+static void scanwa(const char*tag){ int f=-1; for(int i=0;i<0x100000;i++){ if(WAV[i]){f=i;break;} }
+  if(f<0){printf("  SCANWA %s all zero\n",tag);return;}
+  printf("  SCANWA %s first nonzero off=0x%x:",tag,f); for(int k=0;k<64;k++)printf("%02x",WAV[f+k]); printf("\n");
+  for(int i=0;i<0x100000-6;i++){ if(WAV[i]==0x00&&WAV[i+1]==0x41&&WAV[i+2]==0x0e&&WAV[i+3]==0x9f&&WAV[i+4]==0x94&&WAV[i+5]==0xf5){ printf("  *** MAC FOUND in WA buf at off=0x%x ***\n",i); break; } } }
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
   w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
@@ -158,8 +163,8 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  wr(R16,(uint32_t)P16);wr(R16+4,128);wr(R16+8,0);wr(R16+0xc,0);
  for(int i=0;i<8;i++){DRX[i*4]=(uint32_t)(BIGP+RXOFF+i*2048);DRX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX[i*4+2]=0;DRX[i*4+3]=0;}
  wr(RXR,(uint32_t)PRX);wr(RXR+4,8);wr(RXR+8,8);wr(RXR+0xc,0);
- for(int i=0;i<16;i++){DRX2[i*4]=(uint32_t)(PWA+i*8192);DRX2[i*4+1]=((8192u&0x3fff)<<16)|(1u<<30);DRX2[i*4+2]=0;DRX2[i*4+3]=0;}
- wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,16);wr(0xd4540+8,16);wr(0xd4540+0xc,0);
+ for(int i=0;i<512;i++){DRX2[i*4]=(uint32_t)(PWA+i*2048);DRX2[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX2[i*4+2]=0;DRX2[i*4+3]=0;}
+ wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,512);wr(0xd4540+8,512);wr(0xd4540+0xc,0);
  {uint64_t i2[2]={4,4},oo[1]={0};uint32_t oc=1;IOConnectCallScalarMethod(C,1,i2,2,oo,&oc);} buslead(1);
  wr(0xd4600,0x4);wr(0xd4640,PF(0x340,4));wr(0xd4644,PF(0x380,4));wr(0xd4680,PF(0,4));
  wr(0xd420c,0xffffffffu);wr(0xd42f0,0);
@@ -202,10 +207,10 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  printf("final HOST=0x%08x\n",rr(0xd4200));
  /* ---- EEPROM read: MCU_EXT_QUERY(EFUSE_ACCESS=0x01), addr=0x000 (covers 0x004 MAC) ---- */
  printf("== EEPROM read block0 (MAC@0x004) ==\n");
- { uint32_t addr=0; int rc=mcu_uniq(0x000101edu,3,&addr,4,"eeprom"); printf("  eeprom rc=%d didx2=%u\n",rc,rr(0xd4540+0xc)); uint8_t*b=BIG+last_off+last_slot*2048; printf("  eeprom data:"); for(int i=0;i<96;i++)printf("%02x",b[i]); printf("\n"); }
+ { uint32_t addr=0; int rc=mcu_uniq(0x000101edu,3,&addr,4,"eeprom"); printf("  eeprom rc=%d didx2=%u\n",rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("  eeprom data:"); for(int i=0;i<96;i++)printf("%02x",b[i]); printf("\n"); scanwa("eeprom"); }
  /* ---- business channel: GET_NIC_CAPAB -> read MAC ---- */
  { uint32_t d0=rr(RXR+0xc); wr(RXR+8,d0); last_rx=(int)d0; uint32_t d2=rr(0xd4540+0xc); wr(0xd4540+8,d2); last_rx2=(int)d2; printf("drained ring0=%u wa=%u\n",d0,d2);} printf("== GET_NIC_CAPAB options ==\n");
- { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=BIG+last_off+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } }
- { uint8_t*b=BIG+last_off+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
+ { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } scanwa("capab"); }
+ { uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
  rmw(GLO,0,0x5u);buslead(0);dmfree(a4);dmfree(a3);dmfree(a2);dmfree(a1);
  IOServiceClose(C);IOObjectRelease(svc);return 0;}
