@@ -499,3 +499,35 @@ TX ring16 DIDX=1 (取走了)
   2. 对照 HAL 生成的真实 TXD 字节（可用其日志/转储）逐字段核对；
   3. 把 RX ring0..5 全部编程并轮询，定位响应环；
   4. 若 TXD 正确仍无响应，考虑 MCU 命令实际要走 ring17，需查 ring17 预取配置。
+
+---
+
+# M1-2b 进展：固件确实消费了 ring16 的包（TX-done 中断出现），但仍无 MCU 响应
+
+`rtwbm1e.c`：编程全部 6 个 RX 环(0xd4500+0x10*i，各 16×2KB)，先踢 ring16 再踢 ring17。
+
+```
+GLO=0x5030b875  HOST_STA 初始=0x00000000
+踢 ring16 后：TX16_DIDX=1，HOST_STA=0x04000000(bit26)  ← ★ 有 TX-done 中断
+6 个 RX 环：DIDX 全 0，ctrl 全 0x48000000（无 DMA_DONE）
+踢 ring17 后：TX17_DIDX 仍 0（ring17 完全没被服务）
+```
+
+## 结论
+
+| 事实 | 含义 |
+|---|---|
+| ring16 DIDX 前进 + HOST_STA bit26 | **固件真的读走了 ring16 上的包** ✅ |
+| ring17 不服务 | MCU 命令环在本机不是 ring17（或 ring17 需要额外使能） |
+| 6 个 RX 环全无 DMA_DONE | 没有产生响应包 |
+
+也就是说：**发送通道已通到"固件收下"这一层**；但要么固件把这包当成
+FWDL 数据（不是 MCU 命令，所以不回），要么命令环/响应环另有配置。
+
+## 下一步（两个候选方向）
+
+1. **把 MCU 命令改走真正被服务的 ring16 但用正确 `MT_TX_MCU_PORT_RX_Q0`/seq/cid**，
+   若仍无回应，则 ring16 只做 FWDL；
+2. **让 ring17 被服务**：尝试不绕过 DMASHDL（EXT0 bit6 保持使能）、或
+   检查 `MT_WFDMA0_TX_RING17_EXT_CTRL` 需要的 prefetch 深度/位；
+   一旦 ring17 DIDX 能前进，就用它发命令并等 ring4(RX_MCU) 的响应。
