@@ -1105,3 +1105,35 @@ N9=0x1
 需要**完整 trace 落盘**：重新启用带 trace 的 HAL（gate=44），把 `ioreg` 的
 `SimpleMtkWlanBoot` 整段**保存到仓库文件**（避免重启丢失），再离线逐条 diff。
 另外要扩大 trace 环形缓冲/分段（例如只在 ram 阶段开始记录，保留全部 region/DMA 写）。
+
+---
+
+# 🎉🎉 N9 成功：用户态完整启动 MT7922 固件（2026-12-11 01:4x）
+
+`rtwbdlload`（raw scatter + CIDX 取模）干净运行结果：
+
+```
+LPCTL fw_own=1 / drv_own=1
+nic_power_ctrl ACK ; FW_PWR_ON=1
+patch_sem_get ACK ; init ACK
+patch sec0 35 片 ok → patch_finish ACK → sem_rel ACK
+ram 6 区: 85 / 72 / 4 / 3 / 29 片 全 ok（每区 init 均 ACK，DIDX 1..10 连续）
+fw_start ACK (override=0x91b000, option=1)
+N9_RDY=1  reg(0x7c0600f0)=0x00000003   ★★★ 成功！
+```
+
+**MT_CONN_ON_MISC = 0x3（FW_PWR_ON + FW_N9_ON）→ 固件已运行。**
+
+## 成功的关键（两个决定性修复）
+
+1. **FW_SCATTER 必须是 raw（不带 TXD）**，走 ring16；之前加 64B TXD 会让固件镜像错位 →
+   N9 永远起不来（虽然 TX DIDX 也会前进，骗过表面检查）；
+2. **CIDX 必须按环大小取模（&127）**，写绝对值会在环回绕处卡住 1 片。
+
+再加上此前已验证的：MCU driver-own、LPCTL fw_own→drv_own、patch AES mode 0x80000009、
+mcu_restart(NIC_POWER_CTRL)、override=0x91b000/option=1、RX 事件环 16 槽、INT 掩码 0x2c47fff5。
+
+## 意义
+
+**A2X 桥 + 纯用户态，首次在 macOS 27 上把 MT7922 固件完整下载并成功启动（N9=0x3）。**
+这是路线 B（桥+守护）的核心验证：整条"BAR0/DMA/环/MCU/固件启动"链路在用户态跑通。
