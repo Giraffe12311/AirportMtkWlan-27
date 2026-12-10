@@ -1808,3 +1808,34 @@ while ((d = rr(base+0xc)) != cons) { idx = cons % count; 读槽; cons = (cons+1)
 ## 当前仓库状态
 - 工具 `rtwbdlload.c` 处于"cons 模型（d-1 版）"，**帧读取暂时失效**；
 - 若要立即恢复扫描解析功能，回退到 git 上一版即可（`3c816fc` 版本可读真实帧，只是有偶发全 0）。
+
+---
+
+# ✅ RX 槽位 bug 修复：WA 环 CPU 偏移应为 0（不是 0x40000）2026-12-11 04:4x
+
+## 根因
+`WA_CPU_OFF` 之前设为 `0x40000`（早期"首个非零在 0x40000"的误判）。
+实际桥把 DMA 缓冲**原样映射**给用户态：**偏移为 0**。
+早期能读到真帧，只是当时帧恰好落在槽号 ≥128（0x40000/2048=128）的位置，属巧合。
+
+## 修复
+```c
+#define WA_CPU_OFF 0x0u      /* 之前误设为 0x40000 */
+rd4 = d2;                    /* cons = 排空时 DIDX；有效槽 = cons % 512 */
+idx = rd4 & 511; rd4++; wr(0xd4540+8, rd4);
+```
+
+## 实测（修复后一次运行）
+```
+EV4HEX 17 418 a2010138ff3b00804f0c0060…     ← 非零真实帧 ✅
+FIRST BSSID 00:26:ac:03:f1:19 ch=1          ← 稳定解析 ✅
+FIRST BSSID 00:26:ac:6f:a3:dd ch=1
+CHANNEL_SWITCH ch=1 rc=0                    ✅
+AUTH → TX done=1 didx=1 HOST=0x0c500011     ✅
+```
+
+## 仍待解决
+- **RX 数据环 `0xD4520` 仍为 0**：open auth 已发出（TX-done），但收不到 auth response。
+  可能：① 数据环需要不同的 RXD 处理/预取；② 未 associate 时固件丢弃；③ 目标 AP 未回（选的 BSSID 可能不在 ch1 或需重试）。
+- 下一步建议：把 `DDATA` 的 4 个槽在 auth 后强制 dump（含 ctrl），并同时看 `HOST_INT_STA` 的 RX 位，
+  确认是"没收到"还是"收到了但没读到"。
