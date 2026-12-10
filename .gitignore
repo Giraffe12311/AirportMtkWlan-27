@@ -34,3 +34,5 @@ RESULT.txt
 
 # 测试编译出来的可执行文件（源码是 .py，这些是 build 出来的）
 src093/tests/lifecycle/test-resume-sp4
+fw/up_patch.bin
+fw/up_ram.bin

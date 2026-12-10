@@ -912,3 +912,33 @@ N9_RDY timeout (CONN_ON_MISC=0)
 
 **完整固件下载链路 100% 可用**：patch(137472B)+ram(770896B 下载)=全部逐片 `didx` 排空、
 每条 MCU 命令 ACK、FW_PWR_ON 置位。仅差 MCU 主体固件启动（N9_ON）。
+
+---
+
+# 换用上游 linux-firmware 原始固件（2026-12-11 01:0x）
+
+发现：项目内 `FwBinary.cpp` 的 MT7922 固件与上游**不一致**：
+- patch 同尺寸但 **SHA 不同**（项目 7715c4f3… vs 上游 88170a04…，build 20231120 vs 20261202）；
+- ram 项目 1,018,692B vs 上游 **1,231,252B**（chip=0x10 MT7922，build 20260724）。
+
+已取上游原始固件（`fw/up_patch.bin`、`fw/up_ram.bin`，经 GitHub 镜像下载）重跑：
+
+```
+patch AES(0x80000009) 35 片 ok + patch_finish ACK + sem_rel ACK
+ram 各区(85/73/4/3/25 片) 全 ok
+fw_start ACK
+N9 = 0x1  (仍缺 bit1 N9_ON)
+```
+
+## 结论
+
+- **固件内容不是 N9 不亮的原因**（换上游原始固件仍 0x1）；
+- 下载链路对所有固件都稳定可用（全 ACK、FW_PWR_ON=1）；
+- 剩余问题在 **MCU 主体启动**：N9_ON 位始终不置，说明 `fw_start` 后固件未真正跑起来。
+
+## 剩余方向（更底层）
+
+1. `fw_start` 的 **override/option** 组合（试 override=0 / option=0/0x5）；
+2. patch 应用后读 **patch 状态寄存器**确认是否生效；
+3. 是否需要 **`mt7921_mcu_get_nic_capability`** 等后续 UNI 命令触发；
+4. 对照 `mt792x_load_firmware` 里 `MT_TOP_MISC_FW_STATE` 与 `FW_PWR_ON` 的完整时序（我们已到 PWR_ON=1）。
