@@ -1928,3 +1928,31 @@ slot2 ctrl=0xc0540000 len=0x54(84B)
 ## 下一步
 解析 RX 数据帧的 RXD 头（定位 802.11 起点），从 64 帧里找 auth/assoc 响应，
 或直接解析 beacon 的 BSSID/SSID/RSSI（比事件环更完整）。
+
+---
+
+# RX 帧布局：需要按 num_rxd 动态剥离 RXD 头（2026-12-11 05:3x）
+
+## 实测
+RX 数据环现已出帧（RFCR 修复后），但帧内**前若干 dword 是 RXD**，其后才是 802.11：
+```
+slot0: 7d000010 ff3b0088 4f040060 01010002 000000c0 00002400 …  ← RXD
+```
+试过清 `OMIT_RX_INFO_PFET2(bit21)`：布局不变（非此原因）。
+
+## HAL 的剥离逻辑（src093 MtkMwx.cpp:9909）
+```c
+hdr_gap = num_rxd * sizeof(uint32_t) + 2 * remove_pad;
+m_adj(m, hdr_gap);
+```
+- `num_rxd` 从 **RXD0 的字段**推导（与 pkt type / rx info 选项有关）；
+- `remove_pad` 与 802.11 头对齐填充有关；
+- 之后 `wh = mtod(m)` 即为 802.11 帧头。
+
+## 下一步（明确）
+1. 从 HAL 抄 `num_rxd` 的提取方式（RXD0 的 bit 域）与 `remove_pad` 判定；
+2. 在用户态按 `hdr_gap` 跳过，再解析 802.11（beacon 0x80 / auth 0xb0）；
+3. 之后从帧里筛 auth/assoc 响应。
+
+> 注：扫描事件帧（0xd4540/WA 环）的 802.11 起点是固定 56 字节，已验证可解析；
+> 数据环（0xd4520）的 RXD 长度是可变的，需要按上面公式算。
