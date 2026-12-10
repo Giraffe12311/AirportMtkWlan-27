@@ -378,3 +378,35 @@ BASE=phys、CNT=16、CIDX/DIDX=0 → 置/清 GLO_CFG 的 TX|RX DMA EN → 读回
 需要**重启一次**（同时清掉我们写进 MCU SRAM 的测试图样），再跑
 `rtwbm1a` 验证：环 BASE/CNT/CIDX/DIDX 是否被接受、GLO_CFG 的 TX/RX EN 能否置位。
 这是编程环的第一道真实性检查；通关后再进"发 TARGET_ADDRESS_LEN_REQ"。
+
+---
+
+# M1 第二阶段（a）成功：环编程通过（2026-12-10 23:4x）
+
+工具 `rtwbm1a.c` 实测：
+
+```
+dmaAlloc 0x2000 -> idx=1 phys=0x29e26000   va 映射 ok
+dmaAlloc 0x2000 -> idx=2 phys=0x29e58000
+dmaAlloc 0x8000 -> idx=3 phys=0x29e5a000
+
+写环后读回：
+  TX_MCU @0xd4410: BASE=0x29e26000 CNT=0x10 CIDX=0 DIDX=0   ✅
+  RX_MCU @0xd4540: BASE=0x29e58000 CNT=0x10 CIDX=0 DIDX=0   ✅
+GLO_CFG 0x1010b870 -> 置 TX|RX EN -> 0x1010b875（TX_EN=1 RX_EN=1）✅ 再恢复
+```
+
+## 两个关键修正（之前踩坑）
+
+1. **DMA 映射类型 = `0x1000 + idx`**（idx 是 dmaAlloc 返回的 1 基序号）。
+   例：idx=1 → `IOConnectMapMemory64(type=0x1001)`；之前误用 `0x1001+idx` 导致 BadArgument。
+2. **`dmaAlloc` 会瞬时返回 `0xE00002E1`（kIOReturnMessageTooLarge）**，
+   重试 1~7 次即成功；工具已加 32 次重试。物理地址均 <4GiB（0x29e2xxxx）。
+
+## 下一步（M1-2b：真正发 MCU 命令）
+
+1. 填 TX 描述符：`mwx_desc{buf0=数据物理地址, ctrl=SD_LEN0(len)|LAST_SEC0, buf1=0, info=0}`；
+   数据 = `mwx_mcu_txd`(48B) + `{addr,len,mode}`(12B)，cmd=`TARGET_ADDRESS_LEN_REQ(0x1)`；
+2. 填 RX 描述符：每项 buf0=rxdata 物理地址+偏移, ctrl=SD_LEN0(2048)；
+3. 使能 `TX_DMA_EN|RX_DMA_EN`，写 `TX_MCU CIDX=1` 踢门铃；
+4. 轮询 `RX_MCU DIDX` 前进，读 rxdesc.ctrl 的 DMA_DONE、从 buf 取响应。
