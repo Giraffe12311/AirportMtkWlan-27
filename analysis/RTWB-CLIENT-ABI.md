@@ -1552,3 +1552,30 @@ SimpleMtkWlanWcl: nodes=29 bcnIn=34 ...
 1. 在系统 UI 里确认能看到 Wi-Fi 网络列表；
 2. 谨慎测试**连接**（历史上有卡死风险；建议先备份/可随时断电重启）；
 3. 若连接稳定 → 路线 A 即完成，可把 B 作为技术存档。
+
+---
+
+# ★ 关键发现：扫描前缺失的命令序列（从 HAL 全量 trace 还原）2026-12-11 05:4x
+
+从 `analysis/hal-log-nogate.txt`（原生 HAL 完整 attach 的 TXDUMP）提取到**扫描前 HAL 实际发送的序列**：
+
+| 顺序 | 命令 | 名称 | len | txd |
+|---|---|---|---|---|
+| 1 | `0x0004005d` | SET_RATE_TX_POWER | 854 | mcu_txd(64) |
+| 2 | **`0x00020001`** | **UNI DEV_INFO_UPDATE**（含 MAC） | 16 | uni_txd(48) |
+| 3 | **`0x00020002`** | **UNI BSS_INFO_UPDATE** | 36 | uni_txd(48) |
+| 4 | `0x0004001d` | SET_EDCA_PARMS | 44 | mcu_txd |
+| 5 | `0x00020024` | UNI SNIFFER（enable=0） | 12 | uni_txd |
+| 6 | `0x000400ca` | CHIP_CONFIG（KeepFullPwr 1） | 328 | mcu_txd |
+| 7 | `0x00040003` | **START_HW_SCAN** | 1186 | mcu_txd |
+
+**我们此前只发了 6 和 7（外加 EFUSE/通道域），缺 2/3/4/5 —— 这就是固件不真正扫描的原因。**
+
+## 已实现（用户态）
+按 HAL 结构逐字段复刻：
+- `dev_info_req`（16B：hdr{omac_idx,band_idx,pad} + tlv{tag=0,len=12,active=1,pad,omac[6]}）
+- `bss_info_req`（36B：hdr{bss_idx,pad[3]} + basic{tag=0,len=32,active=1,conn_type=0x00010001,conn_state=1,…}）
+- `tx_req`（44B：4×edca{aifs=2,txop=0,cw_min=5,cw_max=10} + bss_idx/qos/wmm_idx/pad）
+- `sniffer_req`（12B：band_idx + tlv{tag=0,len=8,enable=0}）
+
+工具已编译通过；**需重启使 EFI 的桥模式生效**后验证。

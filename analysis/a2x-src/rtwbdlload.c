@@ -7,10 +7,24 @@
 #include <mach/mach.h>
 #include <IOKit/IOKitLib.h>
 
+
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
 static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag);
 static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len,const char*tag);
 static int drain_ack(const char*tag,int ms);
+static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
+static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag);
+static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len,const char*tag);
+static int drain_ack(const char*tag,int ms);
+static uint32_t rr(uint32_t o);
+static void wr(uint32_t o,uint32_t v);
+static uint32_t rg(uint32_t reg);
+static uint32_t rgr(uint32_t reg);
+static void mac_init(void);
+static void scan_prereq(void);
+static int keep_full_power(void);
+static void chan_domain_full(void);
+static void hal_prescan_seq(void);
 static io_connect_t C; static volatile uint8_t*BAR;
 static uint32_t rr(uint32_t o){return *(volatile uint32_t*)(BAR+o);} 
 static void wr(uint32_t o,uint32_t v){*(volatile uint32_t*)(BAR+o)=v;(void)rr(o);} 
@@ -240,6 +254,7 @@ static int keep_full_power(void);
 static void scan_prereq(void);
 static int keep_full_power(void);
 static void chan_domain_full(void);
+static void hal_prescan_seq(void);
 static void mac_init(void);
 static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len,const char*tag);
 static void scanall(const char*tag){
@@ -285,8 +300,44 @@ struct sc_req {
   uint8_t bssid[6], random_mac[6], pad[63], ssid_type_ext;
 };
 #pragma pack(pop)
+/* ==== HAL 扫描前序列（从 hal-log-nogate.txt 逐条还原）==== */
+#pragma pack(push,1)
+struct dev_info_req { uint8_t omac_idx, band_idx; uint16_t pad;
+  uint16_t tag, len; uint8_t active, pad2; uint8_t omac[6]; };
+struct bss_basic { uint16_t tag,len; uint8_t active,omac_idx,hw_bss_idx,band_idx;
+  uint32_t conn_type; uint8_t conn_state,wmm_idx; uint8_t bssid[6];
+  uint16_t bmc_tx_wlan_idx,bcn_interval; uint8_t dtim_period,phymode;
+  uint16_t sta_idx,nonht_basic_phy; uint8_t phymode_ext,pad1; };
+struct bss_info_req { uint8_t bss_idx; uint8_t pad[3]; struct bss_basic basic; };
+struct edca_e { uint16_t cw_min,cw_max,txop,aifs; uint8_t guardtime,acm; };
+struct tx_req { struct edca_e edca[4]; uint8_t bss_idx,qos,wmm_idx,pad; };
+struct sniffer_req { uint8_t band_idx; uint8_t pad[3]; uint16_t tag,len; uint8_t enable; uint8_t pad2[3]; };
+#pragma pack(pop)
+static const uint8_t MYMAC[6]={0x00,0x41,0x0e,0x9f,0x94,0xf5};
+static void hal_prescan_seq(void){
+  printf("== HAL pre-scan sequence ==\n");
+  struct dev_info_req d; memset(&d,0,sizeof d);
+  d.tag=0; d.len=12; d.active=1; memcpy(d.omac,MYMAC,6);
+  printf(" DEV_INFO_UPDATE(0x20001) sizeof=%zu\n",sizeof d);
+  printf("  rc=%d\n", mcu_uni2(0x00020001u,7,&d,sizeof d,"dev_info"));
+  struct bss_info_req b; memset(&b,0,sizeof b);
+  b.basic.tag=0; b.basic.len=32; b.basic.active=1;
+  b.basic.conn_type=0x00010001u; b.basic.conn_state=1;
+  printf(" BSS_INFO_UPDATE(0x20002) sizeof=%zu\n",sizeof b);
+  printf("  rc=%d\n", mcu_uni2(0x00020002u,7,&b,sizeof b,"bss_info"));
+  struct tx_req t; memset(&t,0,sizeof t);
+  { static const int to_aci[4]={1,0,2,3};
+    for(int ac=0;ac<4;ac++){ struct edca_e*e=&t.edca[to_aci[ac]];
+      e->aifs=2; e->txop=0; e->cw_min=5; e->cw_max=10; } }
+  printf(" SET_EDCA_PARMS(0x4001d) sizeof=%zu\n",sizeof t);
+  printf("  rc=%d\n", mcu_ce(0x0004001du,&t,sizeof t,"edca"));
+  struct sniffer_req sn; memset(&sn,0,sizeof sn);
+  sn.tag=0; sn.len=8; sn.enable=0;
+  printf(" SNIFFER(0x20024) sizeof=%zu\n",sizeof sn);
+  printf("  rc=%d\n", mcu_uni2(0x00020024u,7,&sn,sizeof sn,"sniffer"));
+}
 static int do_scan(uint8_t seq){
-  mac_init(); scan_prereq(); keep_full_power(); usleep(100000);
+  mac_init(); scan_prereq(); hal_prescan_seq(); keep_full_power(); usleep(100000);
   struct sc_req r; memset(&r,0,sizeof r);
   /* mt76_connac_mcu_hw_scan (connac2) 逐字段复刻 */
   r.seq_num = seq;            /* seq | band_idx<<7 */
