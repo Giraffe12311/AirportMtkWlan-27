@@ -850,3 +850,38 @@ fw_start -> ACK ✅   N9 timeout
 - 协议层（命令/信号量/模式/头解析）已全部正确，且**命令全部 ACK**；
 - 唯一剩余差异：**FW_SCATTER 数据该走哪个环/什么头**。下一步直接对照
   `__mt76_mcu_send_firmware` 的队列选择即可定论（很可能改走 ring17 或 FWDL+XTD）。
+
+---
+
+# ★★★ 完整固件镜像下载成功（逐片，全 ACK）2026-12-11 00:4x
+
+`rtwbdlload ... r16txd`，FW_SCATTER 走 **ring16 + TXD(cid=0xee)**，**1 片/批逐片排空**（照 mt76 tx_cleanup）：
+
+```
+patch_sem_get ACK
+patch sec0(0x900000,len=137472) → 35 片 ok
+patch_finish(0x07) ACK   sem_release ACK       ← patch 完成
+ram 6 regions:
+  reg0 0x91b000 341904 → 85 片 ok
+  reg1 0x2015c00 288720 → 72 片 ok
+  reg2 0x404400 15312  → 4 片 ok
+  reg3 0x210a000 8144  → 3 片 ok
+  reg4 0xe0200000 116816 → 29 片 ok
+fw_start(0x02,override=0x91b000) ACK
+N9_RDY timeout (CONN_ON_MISC=0)
+```
+
+**结论：patch + ram 共 1,156,324 字节全部成功下载，所有 MCU 命令均 ACK。**
+
+## 三个决定性要素（全部对齐 mt76 后才成功）
+
+1. **FW_SCATTER 走 ring16(FWDL)+带 64B TXD(cid=0xee)**（不是 raw、不是 ring17）；
+2. **严格 1 片/批、每片等排空**（模拟 mt76 的 `tx_cleanup`），批大小 >1 会在批尾卡 1 片；
+3. 命令序列：sem_get→(每 region)init(PATCH_START_REQ 0x05)→scatter→patch_finish(0x07)→sem_release→ram regions→fw_start(0x02)。
+
+## 仅剩 N9_RDY 未亮
+
+固件镜像已完整进芯片、`fw_start` 已 ACK，但 `CONN_ON_MISC` 仍 0。下一步排查：
+- fw_start 的 **option** 位（`FW_START_WORKING_PDA_CR4`=BIT2 / `FW_START_OVERRIDE`=BIT0）；
+- MT7921/22 可能需要 **WA 固件**（`mt7921_run_firmware` 同时 load WM+WA）；
+- 或 N9 需要更长启动时间/额外 `fw mode` 寄存。

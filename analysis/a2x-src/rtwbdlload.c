@@ -58,7 +58,7 @@ static int scatter17(const uint8_t*data,long len,const char*tag){
   printf("  [%s] scatter17 %u chunks ok\n",tag,total); return 0;
 }
 static int scatter16txd(const uint8_t*data,long len,const char*tag){
-  long off=0; uint32_t total=0; const int MAXSLOT=32;
+  long off=0; uint32_t total=0; const int MAXSLOT=1;
   while(off<len){ uint32_t slot=0;
     while(slot<MAXSLOT && off<len){ long n=len-off; if(n>4032)n=4032; uint8_t*va=BIG+slot*4096; memset(va,0,4096);
       uint32_t tot=64+(uint32_t)n; uint32_t*w=(uint32_t*)va; w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
