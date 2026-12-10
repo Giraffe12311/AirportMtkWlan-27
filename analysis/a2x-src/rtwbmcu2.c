@@ -25,12 +25,12 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);
  io_service_t svc=IOServiceGetMatchingService(kIOMainPortDefault,IOServiceMatching("RTW89Bridge"));
  if(!svc){printf("no svc\n");return 1;} if(IOServiceOpen(svc,mach_task_self(),0,&C)){printf("open fail\n");return 2;}
  mach_vm_address_t ba=0;mach_vm_size_t bs=0; if(IOConnectMapMemory64(C,0,mach_task_self(),&ba,&bs,kIOMapAnywhere))return 3; BAR=(volatile uint8_t*)ba;
- uint64_t mdi,mdp,fdi,fdp,rxi,rxp,bi,bp; void*mdv,*fdv,*rxv,*bv;
+ uint64_t mdi,mdp,fdi,fdp,rxi[3],rxp[3],bi,bp; void*mdv,*fdv,*rxv[3],*bv;
  if(dmalloc(0x1000,&mdi,&mdp,&mdv))return 4;   /* ring17 desc 256*16=4096 */
  if(dmalloc(0x1000,&fdi,&fdp,&fdv))return 4;   /* ring16 desc 128*16=2048 */
- if(dmalloc(0x1000,&rxi,&rxp,&rxv))return 4;   /* rx ring0 desc 8*16 */
- if(dmalloc(0x1000,&bi,&bp,&bv))return 4;      /* tx mcu data */
- uint8_t*txd=bv; memset(mdv,0,0x1000);memset(fdv,0,0x1000);memset(rxv,0,0x1000);memset(txd,0,0x1000);
+ for(int q=0;q<3;q++){ if(dmalloc(0x1000,&rxi[q],&rxp[q],&rxv[q]))return 4; }
+ if(dmalloc(0x20000,&bi,&bp,&bv))return 4;      /* tx mcu data + rx bufs */
+ uint8_t*txd=bv; memset(mdv,0,0x1000);memset(fdv,0,0x1000);for(int q=0;q<3;q++)memset(rxv[q],0,0x1000);memset(bv,0,0x20000);
  /* TXD for init_download */
  uint32_t tot=64+12; uint32_t*w=(uint32_t*)txd;
  w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
@@ -54,9 +54,10 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);
  wr(0xd4410,(uint32_t)mdp); wr(0xd4410+4,256); wr(0xd4410+8,0); wr(0xd4410+0xc,0);
  wr(0xd4400,(uint32_t)fdp); wr(0xd4400+4,128); wr(0xd4400+8,0); wr(0xd4400+0xc,0);
  /* RX event ring0 (0xd4500) size 8 */
- volatile uint32_t*RX=(volatile uint32_t*)rxv;
- for(int i=0;i<8;i++){RX[i*4]=(uint32_t)(bp+ (uint64_t)i*2048);RX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);RX[i*4+2]=0;RX[i*4+3]=0;}
- wr(0xd4500,(uint32_t)rxp); wr(0xd4500+4,8); wr(0xd4500+8,8); wr(0xd4500+0xc,0);
+ uint32_t rxbase[3]={0xd4500,0xd4520,0xd4540};
+ for(int q=0;q<3;q++){ volatile uint32_t*RX=(volatile uint32_t*)rxv[q];
+   for(int i=0;i<8;i++){RX[i*4]=(uint32_t)(bp+ (uint64_t)(q*8+i)*2048);RX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);RX[i*4+2]=0;RX[i*4+3]=0;}
+   wr(rxbase[q],(uint32_t)rxp[q]); wr(rxbase[q]+4,8); wr(rxbase[q]+8,8); wr(rxbase[q]+0xc,0); }
  /* bus + enable */
  {uint64_t i2[2]={4,4},oo[1]={0};uint32_t oc=1;IOConnectCallScalarMethod(C,1,i2,2,oo,&oc);} buslead(1);
  wr(0xd4600,0x4);                     /* TX_RING0_EXT_CTRL=0x4 (mt76) */
@@ -69,10 +70,11 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);
  wr(0xd4410+8,1);
  uint32_t d17=0;for(int t=0;t<400;t++){d17=rr(0xd4410+0xc);if(d17)break;usleep(2000);} 
  printf("ring17 DIDX=%u HOST=0x%08x\n",d17,rr(0xd4200));
+ wr(0xd4200,0xffffffffu); /* ack/clear host int */
  { wr(0xd4400+8,1); uint32_t d16=0; for(int t=0;t<200;t++){d16=rr(0xd4400+0xc);if(d16)break;usleep(2000);} printf("ring16(control) DIDX=%u\n",d16); }
  /* poll RX ring0 */
- uint32_t rxd=0,ct=0; for(int t=0;t<300;t++){rxd=rr(0xd4500+0xc);ct=((volatile uint32_t*)rxv)[1];if(rxd||(ct&0x80000000u))break;usleep(2000);} 
- printf("RX0 DIDX=%u ctrl=0x%08x\n",rxd,ct);
- if(rxd||(ct&0x80000000u)){uint8_t*b=(uint8_t*)bv;printf("RX64:");for(int i=0;i<64;i++)printf("%02x",b[i]);printf("\n");}
- rmw(GLO,0,0x5u); buslead(0); dmfree(bi);dmfree(rxi);dmfree(fdi);dmfree(mdi);
+ int hit=-1; for(int t=0;t<1500;t++){for(int q=0;q<3;q++){uint32_t d=rr(rxbase[q]+0xc);uint32_t c=((volatile uint32_t*)rxv[q])[1];if(d||(c&0x80000000u)){hit=q;break;}}if(hit>=0)break;usleep(2000);} 
+ for(int q=0;q<3;q++){uint32_t c=((volatile uint32_t*)rxv[q])[1];printf("RX@0x%x DIDX=%u ctrl=0x%08x %s\n",rxbase[q],rr(rxbase[q]+0xc),c,(c&0x80000000u)?"DONE":"");}
+ if(hit>=0){printf("== hit RX@0x%x ==\n",rxbase[hit]);uint8_t*b=(uint8_t*)(bv);/*dump*/for(int i=0;i<64;i++){printf("%02x",b[i]);}printf("\n");}
+ rmw(GLO,0,0x5u); buslead(0); dmfree(bi);for(int q=0;q<3;q++)dmfree(rxi[q]);dmfree(fdi);dmfree(mdi);
  IOServiceClose(C);IOObjectRelease(svc);return 0;}

@@ -744,3 +744,35 @@ mt792x_dma_enable(dev)
 **ring 尺寸与 RING0_EXT_CTRL 与上游不一致**。下一步应按 mt76 `dma.c` 的
 `mt76_queue_alloc/init_mcu_queue` + `mt792x_dma_enable` 逐条移植（尺寸 256/128、
 RX event ring0、精确 GLO/EXT_CTRL 位），而不是用 16 项小环近似。
+
+---
+
+# ★★★ 突破：MCU 命令通道打通（收到响应包）2026-12-11 00:2x
+
+关键补齐：**MCU driver-own 握手** + mt76 精确环配置 + RX 事件环。
+
+```
+LPCR BAND0(0x18060010)=DRV_OWN(0x2)，轮询 FW_OWN=0 → driver-own 成功
+ring17(MCU命令,256) kick CIDX=1 → DIDX=1  ✅ 命令被取
+ring16(FWDL,128) 对照 → DIDX=0（未发有效包，正常）
+HOST_STA = 0x08000001 (bit27 TX-done + bit0 RX-done)
+RX@0xd4500 = RX 事件环, DIDX=2, ctrl=0xc0240000(DMA_DONE)  ★ 收到响应
+响应前 64 字节:
+4c 00 00 41 00 00 01 80 00..00 2c 00 00 80 01 a0 03 01 ...
+```
+
+## 结论：**MCU 命令-响应通道完全打通**
+
+三要素缺一不可：
+1. 正确环号：命令=**ring17(0xd4410, 256)**、数据=**ring16(0xd4400,128)**、
+   事件=**RX ring0(0xd4500, 8)**；
+2. **MCU driver-own 握手**（`MT_TOP_LPCR_HOST_BAND0=0x18060010` 写 `DRV_OWN=0x2`，
+   轮询 `FW_OWN` 清零）——之前没做，导致 ring17/MCU 不工作；
+3. RX 事件环按 8×2KB 填描述符并发布 CPU_IDX=8。
+
+## 现在可以正式做固件下载
+
+- init_download：ring17（已验证可发、且能收到响应）；
+- FW_SCATTER 数据：ring16(0xd4400)，按 4032B/片；
+- fw_start：ring17；
+- 每步都能用 RX@0xd4500 收 ACK。
