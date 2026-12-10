@@ -15,6 +15,7 @@
 #include <net80211/ieee80211_ioctl.h>
 #include <net80211/ieee80211_priv.h>
 #include <pexpert/pexpert.h>   /* 0.4.99：-mtknogate 逃生开关 */
+extern "C" void mtk_nv_mark(unsigned code);   /* 0.6.56：代码点面包屑 */
 #include <libkern/c++/OSSymbol.h>   /* 0.5.09：属性查询拦截 */
 #include <libkern/c++/OSString.h>
 
@@ -743,6 +744,51 @@ static IOReturn mtk_vt_stub(void)
  * 与 init() 的区别：不碰 scanSource、不 initWCL（无定时器线程），
  * 只完成 Skywalk 超类注册与 MAC 绑定；角色/命名由调用方 setInterfaceRole(6) 完成。
  */
+/*
+ * 0.6.57：修 NVRAM a2x-panic 解出的内核 panic。
+ *
+ * 记录（analysis/A2X-NVRAM-PANIC.txt）：
+ *   panic: Kernel trap, type=14 page fault, CR2=0x0
+ *   RIP = IOSkywalkNetworkBSDClient::start(IOService*) + 0x31d
+ *   回溯 = startCandidate -> probeCandidates -> doServiceMatch（开机 ~20s）
+ *
+ * 反汇编 BootKC com.apple.iokit.IOSkywalkFamily 的该函数：
+ *   start+0x30f: movq 0xe8(%rbx),%rax   ; rax = fProvider
+ *   start+0x316: movq 0xc8(%rax),%rdi   ; rdi = provider+0xc8
+ *   start+0x31d: movq (%rdi),%rax       ; ← 崩在这：rdi == NULL
+ * 而 IONetworkController::init 把 +0xc8 清零、::start 里 IOLockAlloc 填上、
+ * ::free 又清零（IONetworkingFamily 反汇编已核对）。也就是说：当接口的
+ * start() 跑起来时，控制器**还没 start 完**，或者**已经在 release/free**，
+ * 这个成员就是 NULL，Apple 不做判空直接解引用 → 整机 panic。
+ *
+ * 对应到本驱动：start() 失败路径会调 releaseAll()（置 cleanupStarted、
+ * startupComplete=false），而已经注册的接口随后仍会被 config 线程 start，
+ * 于是撞上被释放的 provider 状态 → 这就是"有概率进不来系统"。
+ *
+ * 处理：start() 先看控制器是否处于可服务状态（startupComplete && !cleanupStarted），
+ * 不是就干净地拒绝启动（返回 false），不再调 super 进那条解引用路径。
+ * 需要强制放行时用 boot-arg mtkallowstart=1。
+ */
+bool AirportItlwmSkywalkInterface::start(IOService *provider)
+{
+    mtk_nv_mark(9040);                     /* 接口 start 进入 */
+    if (provider == nullptr) {
+        XYLog("[SP57] iface start: null provider, refuse\n");
+        return false;
+    }
+    int allow = 0;
+    PE_parse_boot_argn("mtkallowstart", &allow, sizeof(allow));
+    AirportItlwm *ctl = OSDynamicCast(AirportItlwm, provider);
+    if (!allow && ctl != nullptr && !ctl->mtkInterfaceStartAllowed()) {
+        XYLog("[SP57] iface start refused: controller not ready/tearing down (avoid +0xc8 NULL panic)\n");
+        mtk_nv_mark(9042);
+        return false;
+    }
+    mtk_nv_mark(9041);                     /* 交给 super::start */
+    /* 显式调基类实现（避免经 vtable 派回自身造成递归） */
+    return IO80211InfraInterface::start(provider);
+}
+
 bool AirportItlwmSkywalkInterface::
 initAwdlProbe(IOService *provider)
 {

@@ -78,6 +78,8 @@ public:
      * 供主接口 attach 成功后创建第二个角色为 AWDL 的接口实例。
      * 角色与 BSD 命名由调用方 setInterfaceRole(APPLE80211_VIF_AWDL) 完成。
      */
+    /* 0.6.57：防止 IOSkywalkNetworkBSDClient::start+0x31d 的空指针 panic */
+    virtual bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
     bool initAwdlProbe(IOService *provider);
 
     /*

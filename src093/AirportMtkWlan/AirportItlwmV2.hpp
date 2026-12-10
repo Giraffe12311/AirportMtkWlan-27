@@ -310,6 +310,13 @@ public:
     bool ownsWorkLoopReference = false;
     bool systemSleeping = false;
     bool sleepWasUp = false;
+    /*
+     * 0.6.57：供接口 start() 判断控制器是否处于可服务的生命周期。
+     * 见 AirportItlwmSkywalkInterface::start() 的说明（IOSkywalkNetworkBSDClient
+     * 会无判空解引用 provider+0xc8，即 IONetworkController::init 清零、start 里
+     * IOLockAlloc 填上、free 又清零的那把内部锁）。
+     */
+    bool mtkInterfaceStartAllowed() const { return startupComplete && !cleanupStarted; }
     bool cleanupStarted = false;
     bool startupComplete = false;
     IOTimerEventSource *pollTimer = nullptr;

@@ -71,3 +71,34 @@ Zone info:
   Metadata: 0xfffffff50100e000 - 0xfffffff52100e000
   Bitmaps : 0xfffffff52100e000 - 0xfffffff52400e000
   Extra   : 0 - 
+
+---
+
+## 修复（0.6.57）
+
+反汇编 BootKC `com.apple.iokit.IOSkywalkFamily` 的
+`IOSkywalkNetworkBSDClient::start`（静态基址 0xffffff800294a000，
+函数 0xffffff800294e5fa），+0x31d 处正是：
+
+```
+start+0x30f: movq 0xe8(%rbx),%rax   # rax = fProvider
+start+0x316: movq 0xc8(%rax),%rdi   # rdi = provider+0xc8
+start+0x31d: movq (%rdi),%rax       # ← 崩在这（rdi == NULL，CR2=0）
+```
+
+对照 IONetworkingFamily 反汇编：
+- `IONetworkController::init` 把 +0xc8 清 0
+- `IONetworkController::start` 里 `IOLockAlloc()` 后写入 +0xc8
+- `IONetworkController::free` 又读出并清 0
+
+即 +0xc8 是控制器内部锁；接口 `start()` 若在控制器尚未 start 完、
+或已经 release/free 之后运行，这里就是 NULL，Apple 未判空直接解引用。
+
+对应本驱动：`start()` 的失败路径会 `releaseAll()`（置 cleanupStarted、
+startupComplete=false），而已注册的接口随后仍会被 config 线程 start，
+撞上无效的 provider 状态 → 随机 panic（"有概率进不来系统"）。
+
+修复：`AirportItlwmSkywalkInterface::start()` 先检查
+`AirportItlwm::mtkInterfaceStartAllowed()`（startupComplete && !cleanupStarted），
+不满足则干净返回 false，不进 Apple 的解引用路径。boot-arg `mtkallowstart=1`
+可强制放行。面包屑 9040/9041/9042。
