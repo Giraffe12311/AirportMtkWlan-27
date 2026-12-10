@@ -1839,3 +1839,32 @@ AUTH → TX done=1 didx=1 HOST=0x0c500011     ✅
   可能：① 数据环需要不同的 RXD 处理/预取；② 未 associate 时固件丢弃；③ 目标 AP 未回（选的 BSSID 可能不在 ch1 或需重试）。
 - 下一步建议：把 `DDATA` 的 4 个槽在 auth 后强制 dump（含 ctrl），并同时看 `HOST_INT_STA` 的 RX 位，
   确认是"没收到"还是"收到了但没读到"。
+
+---
+
+# RX 数据环诊断结论：auth 后 DIDX 恒 0（固件未投递入站帧）2026-12-11 04:5x
+
+## 实测
+```
+AUTH -> 02:26:ac:8f:ab:d2  TX done=1 didx=1 HOST=0x0c500011   ✅ 帧已发出
+rxdata poll t=0..110  didx=0  HOST=0x0c500011                 ← 10 秒内 RX 数据环毫无变化
+```
+
+## 判断
+- **不是读槽 bug**（WA 环偏移已修正为 0，扫描帧读取稳定）；
+- **固件根本没有把入站帧写进 RX 数据环**（DIDX=0 恒定）。
+- 最可能原因：**未建立关联状态**（只有 DEV_INFO/BSS_INFO basic active，
+  没有 conn_state=connected、没有 STA_REC peer），MT7922 固件在此状态下不向主机投递
+  单播/管理响应帧。
+- 也可能需要：`mt7921_mcu_set_bss_pm`、`MT_WF_RFCR` 过滤设置（`sc_rxfilter`）、
+  或 auth 帧本身被 AP 丢弃（目标 BSSID 与信道需匹配）。
+
+## 下一步（按成本排序）
+1. **补 MCU 关联状态**：BSS_INFO_UPDATE(conn_state=1/connected, bssid=目标, phymode) +
+   STA_REC_UPDATE（建 peer，wlan_idx=0）→ 再发 auth，看 RX 数据环是否开始收帧；
+2. 检查 `MT_WF_RFCR(0)`（RX 过滤）是否把 mgmt 帧滤掉；
+3. 若仍无，用原生 HAL 抓一次 auth 前后的 MCU 命令序列（TXDUMP 已具备）。
+
+## 说明
+用户态已可用能力：固件下载/启动、读 MAC、MAC 寄存器初始化、扫描并解析真实网络、
+TX 通路（含 TX-done）。**关联（收响应）需要补齐 MCU 关联状态**。

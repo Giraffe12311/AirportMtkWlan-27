@@ -608,7 +608,9 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
    if(g_first_bssid[0]){ set_channel(g_first_chan,1); do_auth(g_first_bssid,1);
-     for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc); if(dd2){ printf("    RXDATA didx=%u\n",dd2);
+     for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc);
+       if((t%10)==0) printf("    rxdata poll t=%d didx=%u HOST=0x%08x\n",t,dd2,rr(0xd4200));
+       if(dd2){ printf("    RXDATA didx=%u\n",dd2);
          for(uint32_t k=0;k<dd2&&k<4;k++){ uint32_t c=DDATA[k*4+1]; uint8_t*b=DATAV+k*2048; printf("      slot%u ctrl=0x%08x:",k,c); for(int j=0;j<96;j++)printf("%02x",b[j]); printf("\n"); } break; } usleep(50000);} }
    if(dd){ for(uint32_t i=0;i<dd&&i<8;i++){ uint32_t c=DDATA[i*4+1]; uint8_t*b=DATAV+i*2048; printf("   data[%u] ctrl=0x%08x len=%u:",i,c,(c>>16)&0x3fff); for(int k=0;k<48;k++)printf("%02x",b[k]); printf("\n"); } } } }
  { uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("CAPAB[off=0x%x slot=%u]:",last_off,last_slot); for(int i=0;i<256;i++){printf("%02x",b[i]); if(i%32==31)printf("\n");} }
