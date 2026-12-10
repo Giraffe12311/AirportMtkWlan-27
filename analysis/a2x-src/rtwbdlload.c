@@ -578,6 +578,20 @@ static int do_assoc_req(const uint8_t *bssid){
   /* 管理帧 subtype 0：临时改 TXWI 的 subtype 需要独立函数，这里直接构造 */
   return tx_send_mgmt(f, (uint32_t)o, 0x00, 0x01);
 }
+
+/* Probe Request（广播）：最纯粹的"能否发射"测试，无需任何 peer/BSS 上下文 */
+static int do_probe_req(void){
+  uint8_t f[128]; memset(f,0,sizeof f);
+  static const uint8_t bc[6]={0xff,0xff,0xff,0xff,0xff,0xff};
+  f[0]=0x40; f[1]=0x00;
+  memcpy(f+4,bc,6); memcpy(f+10,MYMAC,6); memcpy(f+16,bc,6);
+  int o=24;
+  f[o++]=0x00; f[o++]=0x00;                       /* SSID: wildcard */
+  f[o++]=0x01; f[o++]=0x08;                       /* supported rates */
+  f[o++]=0x82; f[o++]=0x84; f[o++]=0x8b; f[o++]=0x96; f[o++]=0x0c; f[o++]=0x12; f[o++]=0x18; f[o++]=0x24;
+  printf("== PROBE_REQ (broadcast) len=%d ==\n", o);
+  return tx_send_frame(f,(uint32_t)o,0x04,"probe");
+}
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
   uint8_t f[64]; memset(f,0,sizeof f);
   f[0]=0xb0; f[1]=0x00;                      /* mgmt / auth */
@@ -801,6 +815,10 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    if(g_tbssid[0]){ memcpy(g_first_bssid,g_tbssid,6); g_first_chan=g_tchan; }
    if(g_first_bssid[0]){ set_channel(g_first_chan,1);
      /* 正确时序：先 AUTH，收到 auth resp 再 ASSOC，成功后才做 BSS/RLM/PM/STA_REC */
+     /* 先做最纯粹的发射测试：广播 probe request，看是否收到任何 probe response */
+     do_probe_req();
+     if(rx_scan_for(0x50, 6, "probe-resp")) printf("  ★★ TX 工作正常（收到 probe response）\n");
+     else printf("  ✗ 连 probe response 都没有 → TX 未生效\n");
      { static const uint32_t wc[3]={0,1,19}; static const uint32_t rt[2]={0,4};
        for(int wi=0;wi<3;wi++) for(int ri=0;ri<2;ri++){
          g_wcid=wc[wi]; g_rate=rt[ri];

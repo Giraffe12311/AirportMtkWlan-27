@@ -2293,3 +2293,35 @@ TXSDUMP 出现次数 = 0
 1. 手机热点"**黑名单/设备管理**"页面通常能列出"尝试接入"的 MAC（比"已连接"更早）；
 2. 家庭路由器后台的**无线日志/DHCP 日志**；
 3. 安卓第三方 App（多数只能看 AP 列表，看不了别人的 probe，作用有限）。
+
+---
+
+# ★★ 决定性测试：广播 Probe Request 也无任何响应 ⇒ TX 完全未生效（2026-12-11 08:0x）
+
+Probe Request 是**最纯粹的发射测试**：广播、无需任何 peer/BSS 上下文、任何 AP 都会立即回 probe response。
+
+```
+== PROBE_REQ (broadcast) len=36 ==
+[probe-resp] 未收到 fc=50
+✗ 连 probe response 都没有 → TX 未生效
+```
+
+结合"6 次 AUTH 后无任何 TXS"，可以**确定结论**：
+> **MT7922 在我们用户态驱动下完全没有把帧发射出去。** 问题 100% 在 TX 侧。
+
+## 与 mt76 公开源码(`mt76_connac_mac.c`)逐字段比对结果
+已确认我们的 w0/w1/w2/w3/w6/w7 + txwi.msdu_id/ptr 与
+`mt76_connac2_mac_write_txwi()` **基本一致**，仍不发 ⇒ 差异不在这几个字的内容上。
+
+## 剩余可疑点（下一步逐个验证）
+1. **TX 环描述符**：`MT_DMA_CTL_SD_LEN0 | LAST_SEC0` 之外，mt76 还要求该槽在
+   `mt76_dma_tx_queue_skb()` 里**先 `__sync` 后写 CIDX**，且 **CIDX 用 free-running 计数**；
+2. **TX 环是否真的使能**：`MT_WFDMA0_GLO_CFG` bit0 虽置位，但可能被后续
+   `rmw(GLO,0,clr)`（line 717 清了 bit0=0x1）**清掉**了 —— 需复查初始化顺序！
+   ⚠️ 这是一个高度可疑点：`clr` 里包含 `0x1u`（TX_DMA_EN），如果这行在使能之后执行就会关掉 TX。
+3. `MT_TXD5_PID`（pid=0 vs 1）；
+4. 是否需要 `MT_WFDMA0_TX_RING0_EXT_CTRL` 的 depth 参数不同。
+
+## 下一步（最高优先级）
+**复查 GLO_CFG 初始化顺序**：确认 `TX_DMA_EN(bit0)` 在真正发送时是 1（打印 GLO 值验证），
+以及 `clr` 那行是否把刚使能的 TX 关掉了。
