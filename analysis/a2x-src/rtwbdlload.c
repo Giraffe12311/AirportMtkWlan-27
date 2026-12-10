@@ -98,10 +98,10 @@ static uint32_t gen_mode(uint8_t fs,int is_wa){ uint32_t m=0; if(fs&1)m|=1u|8u; 
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
   w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
-  uint16_t cid=(uint16_t)(cmd & 0xffff);
-  *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=cid;
-  va[36]=0; va[37]=0xa0; va[38]=0; va[39]=(uint8_t)((p17&0xf)+1);
-  *(uint16_t*)(va+40)=0; va[42]=0; va[43]=(uint8_t)ce_opt;
+  uint8_t id=cmd&0xff, ext=(cmd>>8)&0xff, query=(cmd>>16)&1;
+  *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=0x8000;
+  va[36]=id; va[37]=0xa0; va[38]=query?2:1; va[39]=(uint8_t)((p17&0xf)+1);
+  va[40]=0; va[41]=ext; va[42]=0; va[43]=ext?1:0;
   memcpy(va+64,payload,len); __sync_synchronize();
   uint32_t idx=p17%256; D17[idx*4]=(uint32_t)(BIGP+TXDOFF);D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
   p17++; wr(R17+8,p17&255);
@@ -111,8 +111,10 @@ static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
 static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
   w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
-  *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=(uint16_t)(cmd & 0xffff);
-  va[36]=0; va[37]=0xa0; va[38]=0; va[39]=(uint8_t)((p17&0xf)+1); *(uint16_t*)(va+40)=0; va[42]=0; va[43]=(uint8_t)(option&0xff);
+  uint8_t id=cmd&0xff, ext=(cmd>>8)&0xff, query=(cmd>>16)&1;
+  *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=0x8000;
+  va[36]=id; va[37]=0xa0; va[38]=query?2:1; va[39]=(uint8_t)((p17&0xf)+1);
+  va[40]=0; va[41]=ext; va[42]=0; va[43]=ext?1:0;
   memcpy(va+64,payload,len); __sync_synchronize();
   uint32_t idx=p17%256; D17[idx*4]=(uint32_t)(BIGP+TXDOFF);D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
   p17++; wr(R17+8,p17&255);
