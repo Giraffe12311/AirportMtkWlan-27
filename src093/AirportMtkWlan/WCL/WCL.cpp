@@ -3007,8 +3007,12 @@ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *target, void *a0, vo
                 XYLog("[SP50] 603 stub=2 (gate, no finishWCLScan)\n");
                 return kIOReturnSuccess;
             }
-            mtk_nv_bc(9010);   /* case4 即将 finishWCLScan */
-            self->finishWCLScan(kIOReturnAborted);
+            /*
+             * 0.6.56：模仿 Realtek（RTW89）的薄前端 —— abort 只是"停掉扫描并返回"，
+             * 不跑 finishWCLScan 的全套（cancelTimeout→postMessage(ScanDone)→
+             * resumeWCLJoin→publish_ssids…）。实测那串就是点击瞬间的挂死点。
+             */
+            self->finishWCLScanAbortLight();
             return kIOReturnSuccess;
     }
     return kIOReturnUnsupported;
@@ -3471,6 +3475,32 @@ mtk_publish_ssids(ieee80211com *ic, IOService *target)
     mtk_ssids_buf[sizeof(mtk_ssids_buf) - 1] = 0;
     mtk_ssids_pending = 1;
     (void)target;
+}
+
+/*
+ * 0.6.56：轻量扫描中止（模仿 Realtek 的 setWCL_SCAN_ABORT 转发语义）。
+ *
+ * 只做状态清理，然后立刻返回：
+ *   - 不 postMessage(ScanDone)
+ *   - 不 resumeWCLJoin
+ *   - 不 publish_ssids（不 setProperty）
+ *   - 不 cancel 之外的任何阻塞操作
+ * 真正的扫描完成通知仍由 notifyBackgroundWCLScan / 正常 finishWCLScan 负责。
+ */
+void AirportItlwmSkywalkInterface::finishWCLScanAbortLight()
+{
+    mtk_nv_bc(9030);                 /* 轻量 abort 进入 */
+    scanPending = false;
+    scanCompleted = false;
+    wclScanId = 0;
+    if (scanSource)
+        scanSource->cancelTimeout();
+    if (fHalService) {
+        ieee80211com *ic = fHalService->get80211Controller();
+        if (ic)
+            ic->ic_wcl_scan_requested = false;
+    }
+    mtk_nv_bc(9031);                 /* 轻量 abort 完成 */
 }
 
 void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)

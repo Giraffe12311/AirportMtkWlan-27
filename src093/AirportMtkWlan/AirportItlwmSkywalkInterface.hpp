@@ -636,6 +636,8 @@ private:
     IOReturn mtkWclOptLeave(unsigned slot);
     IOReturn mtkWclOptAbort(unsigned slot);
     void finishWCLScan(IOReturn);
+    /* 0.6.56：模仿 Realtek 的轻量 abort（不跑 finishWCLScan 全套） */
+    void finishWCLScanAbortLight();
     void finishWCLJoin(uint16_t, uint16_t, IOReturn);
     void publishWCLBeacon(const ieee80211_node *, const uint8_t *, size_t);
     IOTimerEventSource *joinTimer;

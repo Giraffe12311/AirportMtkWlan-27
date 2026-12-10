@@ -58,3 +58,18 @@ publish_ssids…），就在这里面死掉。
 2. 下次冻结读 `gc=`（轮询器已修为追加，不再被清空），确认死在 9001/9002/9004/9005 哪一步。
 3. 若 603 修好仍不关联：检查 531 返回内容；538 当前要求 `ic_state==RUN`
    （关联后才成立），若 27 在关联前就需要它，需放宽为允许 pre-assoc 返回速率信息。
+
+## 实施（0.6.56）
+
+`wclCommand case 4`（603 的分发）改为调用新函数 `finishWCLScanAbortLight()`：
+
+```cpp
+scanPending = false;
+scanCompleted = false;
+wclScanId = 0;
+if (scanSource) scanSource->cancelTimeout();
+if (fHalService) ic->ic_wcl_scan_requested = false;
+```
+
+不 postMessage(ScanDone)、不 resumeWCLJoin、不 publish_ssids、不做任何可能阻塞的操作。
+面包屑：9030 进入 / 9031 完成。构建 414/958（零新增符号）。
