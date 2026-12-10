@@ -1579,3 +1579,30 @@ SimpleMtkWlanWcl: nodes=29 bcnIn=34 ...
 - `sniffer_req`（12B：band_idx + tlv{tag=0,len=8,enable=0}）
 
 工具已编译通过；**需重启使 EFI 的桥模式生效**后验证。
+
+---
+
+# 🎉🎉 B 路线扫描成功：用户态收到扫描结果事件（2026-12-11 05:5x）
+
+## 决定性修复
+**CE 命令必须用 `mcu_txd`(64B)，只有 UNI 命令才用 `uni_txd`(48B)。**
+此前把 `START_HW_SCAN(CE 0x03)` 用 uni_txd 发送 → 固件静默忽略。
+改用 mcu_txd 后（`w8=800004c2 w9=0701a003`，与 HAL TXDUMP 一致）立即生效。
+
+## 完整可用序列（用户态，全部 ACK）
+```
+固件下载 → N9=0x3 → GET_NIC_CAPAB(读 MAC) → EFUSE_BUFFER_MODE
+→ SET_CHAN_DOMAIN(13+25 通道) → MAC 寄存器初始化
+→ DEV_INFO_UPDATE(0x20001, 含 MAC) → BSS_INFO_UPDATE(0x20002)
+→ SET_EDCA_PARMS(0x4001d) → SNIFFER(0x20024, enable=0)
+→ CHIP_CONFIG(KeepFullPwr 1) → START_HW_SCAN(0x40003, mcu_txd)
+```
+
+## 结果
+```
+[start_hw_scan] ack ring4 len=418  d0=a2010138      ← 扫描结果事件开始
+ring4 didx 10 → 38：共收到 26+ 个 418B 扫描事件帧
+```
+
+## 里程碑
+用户态（桥 + arm64 守护）已实现：**固件下载 → 启动 → 读 MAC → 完整扫描并收到扫描结果事件**。

@@ -339,31 +339,24 @@ static void hal_prescan_seq(void){
 static int do_scan(uint8_t seq){
   mac_init(); scan_prereq(); hal_prescan_seq(); keep_full_power(); usleep(100000);
   struct sc_req r; memset(&r,0,sizeof r);
-  /* mt76_connac_mcu_hw_scan (connac2) 逐字段复刻 */
-  r.seq_num = seq;            /* seq | band_idx<<7 */
-  r.bss_idx = 0;
-  r.scan_type = 0;            /* n_ssids==0 -> passive */
-  r.probe_req_num = 0;
-  r.version = 1;
-  r.ssid_type = 1;            /* BIT(0) wildcard */
-  r.ssid_type_ext = 0;
-  r.ssids_num = 0;
-  /* duration = is_connac2 ? 0 : 60  -> connac2 为 0 */
-  r.timeout_value = 0;
-  r.channel_min_dwell_time = 0;
-  r.channel_dwell_time = 0;
-  r.channel_type = 4;         /* specified channels */
-  r.channels_num = 3;
-  r.ext_channels_num = 0;
-  r.channels[0].band=1; r.channels[0].ch=1;
-  r.channels[1].band=1; r.channels[1].ch=6;
-  r.channels[2].band=1; r.channels[2].ch=11;
-  r.ies_len = 0;
-  r.scan_func |= (1u<<5);     /* SCAN_FUNC_SPLIT_SCAN (connac2) */
+  /* 逐字段对齐 HAL mt7921_mcu_hw_scan() */
+  static const uint8_t ch2g[]={1,2,3,4,5,6,7,8,9,10,11,12,13,14};
+  static const uint8_t ch5g[]={36,40,44,48,52,56,60,64,68,96,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
+  int nchan=0;
+  for(unsigned i=0;i<sizeof ch2g && nchan<32;i++){ r.channels[nchan].band=1; r.channels[nchan].ch=ch2g[i]; nchan++; }
+  for(unsigned i=0;i<sizeof ch5g && nchan<32;i++){ r.channels[nchan].band=2; r.channels[nchan].ch=ch5g[i]; nchan++; }
+  r.seq_num=seq; r.bss_idx=0;
+  r.scan_type=0; r.probe_req_num=0; r.version=1;
+  r.ssid_type=1; r.ssid_type_ext=0; r.ssids_num=0;
+  r.channel_type=4; r.channels_num=(uint8_t)nchan; r.ext_channels_num=0;
+  r.timeout_value=(uint16_t)(nchan*120*2+1000);
+  r.channel_min_dwell_time=120; r.channel_dwell_time=120;
+  r.ies_len=0; r.scan_func=0;
   memset(r.bssid,0xff,6);
-  printf("== START_HW_SCAN (CE 0x03) seq=%u sizeof=%zu version=1 split_scan ==\n",seq,sizeof r);
-  /* mt76: mt76_mcu_skb_send_msg(..., MCU_CE_CMD(START_HW_SCAN), false) -> 不等响应 */
-  int rc=mcu_uni2(0x00040003u,0,&r,sizeof r,"start_hw_scan");
+  printf("== START_HW_SCAN seq=%u nchan=%d timeout=%u dwell=%u min_dwell=%u scan_func=0x%x ==\n",
+         seq,nchan,r.timeout_value,r.channel_dwell_time,r.channel_min_dwell_time,r.scan_func);
+  /* CE 命令必须用 mcu_txd(64B)，HAL TXDUMP: w8=800004c2 w9=0101a003 */
+  int rc=mcu_ce(0x00040003u,&r,sizeof r,"start_hw_scan");
   printf("  start_hw_scan rc=%d\n",rc);
   return rc;
 }
@@ -452,9 +445,9 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  D17=(volatile uint32_t*)v1;D16=(volatile uint32_t*)v2;DRX=(volatile uint32_t*)v3;BIG=(uint8_t*)v4;
  memset((void*)D17,0,0x1000);memset((void*)D16,0,0x1000);memset((void*)DRX,0,0x1000);memset((void*)DRX2,0,0x1000);memset(BIG,0,0xC0000);
  /* MT_CONN_ON_LPCTL fw_own->drv_own (HAL attach: mwx_mcu_fw_pmctrl + drv_pmctrl) */
- { uint32_t lp=0xe0010; /* 0x7c060010 */ wr(lp,0x1u); int ok=0; for(int t=0;t<200;t++){ if(rr(lp)&0x4u){ok=1;break;} usleep(5000);} 
+ { uint32_t lp=0xe0010; /* 0x7c060010 */ wr(lp,0x1u); int ok=0; for(int t=0;t<300;t++){ if(rr(lp)&0x4u){ok=1;break;} usleep(5000);} 
    printf("LPCTL fw_own=%d reg=0x%08x\n",ok,rr(lp));
-   wr(lp,0x2u); usleep(3000); ok=0; for(int t=0;t<200;t++){ if((rr(lp)&0x4u)==0){ok=1;break;} usleep(5000);} 
+   wr(lp,0x2u); usleep(3000); ok=0; for(int t=0;t<300;t++){ if((rr(lp)&0x4u)==0){ok=1;break;} usleep(5000);} 
    printf("LPCTL drv_own=%d reg=0x%08x\n",ok,rr(lp)); }
  uint32_t clr=0x1u|0x4u|0x8000u|0x10000000u|0x08000000u|0x00200000u; rmw(GLO,0,clr);
  for(int i=0;i<200;i++){if((rr(GLO)&0xau)==0)break;usleep(1000);} 
@@ -517,7 +510,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  /* ---- business channel: GET_NIC_CAPAB -> read MAC ---- */
  { uint32_t d0=rr(RXR+0xc); wr(RXR+8,d0); last_rx=(int)d0; uint32_t d2=rr(0xd4540+0xc); wr(0xd4540+8,d2); last_rx2=(int)d2; printf("drained ring0=%u wa=%u\n",d0,d2);} printf("== GET_NIC_CAPAB options ==\n");
  { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } scanwa("capab"); find_capab(); scanall("capab"); do_scan(1); /* wait events */
- { for(int t=0;t<200;t++){
+ { for(int t=0;t<300;t++){
     uint32_t d0=rr(RXR+0xc), d2=rr(0xd4540+0xc);
     if((int)d0!=last_rx){ printf("    ring0 didx=%u\n",d0); drain_ack("scan-ev0",200); uint8_t*b=BIG+RXOFF+last_slot*2048; printf("    ev0:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
     if((int)d2!=last_rx2){ printf("    ring4 didx=%u\n",d2); drain_ack("scan-ev4",200); uint8_t*b=WAV+WA_CPU_OFF+last_slot*2048; printf("    ev4:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
