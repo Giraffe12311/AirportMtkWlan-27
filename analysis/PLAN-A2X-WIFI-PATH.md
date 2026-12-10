@@ -79,3 +79,43 @@ ioreg -l -w0 -r -c RTW89Bridge
 - B 在**架构上正确**（唯一能绕开"无 IOMMU 裸 DMA"的方案）；
 - 但**关键两块源码缺失**，工作量与风险都显著高于继续修 A（原生驱动）；
 - 推荐顺序：**P0 半天验证 → 有源码/能加 id 再谈 5–8 周**。
+
+---
+
+## 7. P0 实测结果（2026-12-10 23:06，已执行）
+
+做法：复制桥 → 改 bundle id `com.nullmoth.RTW89BridgeMtk`、`IOPCIMatch=0x061614c3`、
+**二进制补丁 `probe()` 里硬编码的 `0x892210ec` → `0x061614c3`**、ad-hoc 签名、OC 注入。
+
+### 结果：**桥成功 attach 到 MT7922**
+
+```
++-o RTW89Bridge <class RTW89Bridge, ... registered, matched, active>
+      rtwb-version    = "1.0.2-park"
+      rtwb-abi        = 2              ← 不是 3（无 BAR0）
+      rtwb-metadata-abi = 1
+      rtwb-bar2-length = 32768         ← 只映射了 BAR2（32 KB）
+      rtwb-mapper      = No            ← 无 IOMMU mapper
+      rtwb-msi-index   = 0
+      rtww-state       = "waiting for the radio's address"
+      IOPCIMatch       = 0x061614c3    （补丁生效）
+```
+
+### 结论
+
+| 项 | 结论 |
+|---|---|
+| 桥能否绑定 MT7922 | **能**（probe 补丁后 attach 成功）✅ |
+| BAR 访问 | **只映射 BAR2 = 32 KB**；而我们的卡寄存器在 **BAR0 = 1 MiB** |
+| ABI 版本 | **2**（BAR0 暴露是 ABI 3 / patch -9）→ 此桥**不支持 BAR0** |
+| IOMMU | `rtwb-mapper = No`（与平台无 VTD 一致） |
+| 守护 | 没有 MTK 守护，`rtww-state` 停在等地址，属预期 |
+
+**即：B 在 PCI/经纪人这一层是通的，但卡在"桥 ABI 3 + BAR0"与"MTK 守护"两处，二者都需要桥/守护的源码。**
+
+### 下一步（需决策）
+
+1. 向 A2X 作者索取 `RTW89Bridge` + `rtwb`/`rtw89d` 源码（最省事，也是唯一低风险路径）；
+2. 或继续逆向：ABI3 的 BAR0 需要新增 memory 类型与分支（不是改常量能解决），
+   工作量与风险显著；可先试"把 BAR0 映射进 BAR2 槽"的常量补丁做可行性验证
+   （`bar0-bridge-plan.md` 提过这个捷径），但**没有 MTK 守护，仍无法真正连网**。
