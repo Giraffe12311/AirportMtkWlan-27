@@ -43,9 +43,9 @@ static int drain_ack(const char*tag,int ms){ uint32_t d1=0,d2=0; int hit=0;
   if(!hit){printf("  [%s] no-new-ack (d0=%d d2=%d)\n",tag,last_rx,last_rx2);return -1;}
   uint32_t idx,c; uint8_t*b; volatile uint32_t*DR; uint32_t base;
   if(hit==1){ last_rx=(int)d1; idx=(d1-1)&7; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; }
-  else { last_rx2=(int)d2; idx=(d2-1)&15; DR=DRX2; base=0xd4540; b=WAV+idx*2048; }
+  else { last_rx2=(int)d2; idx=(d2-1)&15; DR=DRX2; base=0xd4540; b=WAV+idx*8192; }
   last_slot=idx; last_off=0; c=DR[idx*4+1];
-  printf("  [%s] ack ring%u didx=%u slot=%u ctrl=0x%08x d0=%02x%02x%02x%02x\n",tag,hit==1?0:4,hit==1?d1:d2,idx,c,b[0],b[1],b[2],b[3]); wr(base+8,hit==1?d1:d2); return 0; }
+  printf("  [%s] ack ring%u didx=%u slot=%u ctrl=0x%08x len=%u d0=%02x%02x%02x%02x\n",tag,hit==1?0:4,hit==1?d1:d2,idx,c,(c>>16)&0x3fff,b[0],b[1],b[2],b[3]); wr(base+8,hit==1?d1:d2); return 0; }
 static int SCAT17=0, SCAT16T=0;
 static int scatter17(const uint8_t*data,long len,const char*tag){
   long off=0; uint32_t total=0; const int MAXSLOT=8;
@@ -158,7 +158,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  wr(R16,(uint32_t)P16);wr(R16+4,128);wr(R16+8,0);wr(R16+0xc,0);
  for(int i=0;i<8;i++){DRX[i*4]=(uint32_t)(BIGP+RXOFF+i*2048);DRX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX[i*4+2]=0;DRX[i*4+3]=0;}
  wr(RXR,(uint32_t)PRX);wr(RXR+4,8);wr(RXR+8,8);wr(RXR+0xc,0);
- for(int i=0;i<16;i++){DRX2[i*4]=(uint32_t)(PWA+i*2048);DRX2[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX2[i*4+2]=0;DRX2[i*4+3]=0;}
+ for(int i=0;i<16;i++){DRX2[i*4]=(uint32_t)(PWA+i*8192);DRX2[i*4+1]=((8192u&0x3fff)<<16)|(1u<<30);DRX2[i*4+2]=0;DRX2[i*4+3]=0;}
  wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,16);wr(0xd4540+8,16);wr(0xd4540+0xc,0);
  {uint64_t i2[2]={4,4},oo[1]={0};uint32_t oc=1;IOConnectCallScalarMethod(C,1,i2,2,oo,&oc);} buslead(1);
  wr(0xd4600,0x4);wr(0xd4640,PF(0x340,4));wr(0xd4644,PF(0x380,4));wr(0xd4680,PF(0,4));
