@@ -140,3 +140,42 @@ ioreg -l -w0 -r -c RTW89Bridge
 `rtwb-bar2-length` 应从 32768 变成 **1048576**。
 
 （该补丁与前面的 probe id 补丁叠加，均 ad-hoc 重签名。）
+
+---
+
+## 8. P0 最终结果（2026-12-10 23:2x，重启验证）：**BAR0 映射成功** ✅
+
+（注意：上一轮 `bar2-length=32768` 是"补丁尚未随重启生效"的误读——
+开机 23:09:07，而 EFI kext 改于 23:11:34。补丁实际在本轮才加载。）
+
+重启后实测：
+
+```
++-o RTW89Bridge <class RTW89Bridge, ... active>
+      rtwb-version     = "1.0.2-park"
+      rtwb-abi         = 2
+      rtwb-bar2-length = 1048576      ← ★ 1 MiB = MT7922 的 BAR0
+      rtwb-mapper      = No
+      rtwb-msi-index   = 0
+      rtww-state       = "waiting for the radio's address"
+```
+
+### 结论（P0 全部达成）
+
+| 验证项 | 结果 |
+|---|---|
+| Realtek 桥能否 bind MT7922（14c3:0616） | **能**（`probe()` 常量补丁 `0x892210ec→0x061614c3`）|
+| 桥能否映射 MT7922 的寄存器窗口 | **能**——把 start 里的映射寄存器 `0x18→0x10` 后，`rtwb-bar2-length` 由 **32768 → 1048576** |
+| 需要桥源码才能做到吗 | **不需要**——纯常量补丁即可，已证明 |
+| ABI3 是否必需 | 对**我们自写的守护**不必须：补丁桥已把 BAR0 呈现为 `memoryFor(type=0)`，守护按 BAR0 用即可 |
+
+### 对 B 的重新评估（比初版乐观）
+
+- **桥这一层：已验证可行，且不用源码**（两个常量补丁：probe id、BAR 寄存器）。
+- **剩下的唯一大工程 = 写一个 MTK 用户态守护**：
+  把 `mt76/mt7921` 接到 **LKPI（`wifi_kapi.h` 等）+ rtwb 客户端 ABI**，
+  通过桥的 `RTW89BridgeClient` 打开、映射 type0(BAR0)、申请 DMA(type 0x1001..0x2000)、
+  收 MSI index 0、加载 MT7922 固件、跑 mac80211 式的扫描/关联。
+- rtwb 用户客户端 ABI 可继续从 `rtw89d` 二进制逆向
+  （selector 表 + 共享内存布局 + DMA 描述符）；LKPI 头已有。
+- 工作量：**守护移植仍是 2–4 周量级**；桥侧已从"必须拿源码"降级为"已完成"。
