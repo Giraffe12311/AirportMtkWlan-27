@@ -73,3 +73,75 @@
 - `info()` idx1/idx2/idx6 的确切定义（对照 `RTWB_INFO_*` 枚举）；
 - LKPI 的 `lkpi_host_*` 宿主接口（patch9 已露出部分：`lkpi_host_bridge_bar0`、
   `lkpi_mmio_set_base`）。
+
+---
+
+# 补充：全部 selector 的参数/约束（完整逆向）
+
+## sel1 cfgRead(offset, len) → value  @0x2980
+- 校验：`len ∈ {1,2,4}`（位掩码 0x16）；`offset ≤ 0xFFF`；`offset+len ≤ 0x1000`
+- 按 len 调 configRead8/16/32，写入 `*out`
+- 失败返回 `0xE00002C2`
+
+## sel2 cfgWrite(offset, len, value)  @0x2a30
+- 同 cfgRead 的 len/offset 校验
+- 额外：与 **hidden 窗口表**（`bridge+0x130`，数量 `bridge+0x170`）比较，
+  凡落在被隐藏区域内的写一律拒绝
+- 用于 BAR 探测/电源/复位写
+
+## sel3 busLead(on ∈{0,1})  @0x2b40
+- `provider->setBusMasterEnable(on)`（vtable 0x8d8）
+- 记录 `bridge+0xe5 = on`
+- **平时保持 0（"bus lead OFF"）；只有要真正收发 DMA 时才置 1**
+
+## sel4 dmaAlloc(size) → (out0,out1,out2)  @0x2ba0
+handler 把 `scalarOutput[0..2]` 的地址作为三个 `Py` 传出。约束：
+| 项 | 值 | 证据 |
+|---|---|---|
+| 单次最小 | `0x1000`（4 KiB） | `cmpq $0x1000,%r15` |
+| 对齐 | 向下按 `0x1000` 对齐 | `andq $-0x1000,%r14` |
+| **单次上限** | **4 MiB** | `cmpq $-0x400000`(0xFFC00000) |
+| **总量上限** | **64 MiB** | `cmpq $0x4000000` |
+| **缓冲条目上限** | **4096** | `cmpl $0x1000,0xe8`；表 `0x28000/40` |
+| **物理地址上限** | **< 4 GiB** | `movabsq $0x100000000` 比较 |
+- 表项：`bridge+0x178` 起，每项 **40 字节**（`leaq (%rcx,%rcx,4),*8` = 5×8）
+- 返回后，守护用 `clientMemoryForType(0x1001 + idx)` 映射该缓冲
+
+## sel5 dmaFree(idx)  @0x31b0
+- 释放 `dmaAlloc` 返回的缓冲条目
+
+## sel6 irqArm(on ∈{0,1})  @0x32d0
+- 武装/解除中断（`cmpq $0x1,%rsi`）
+
+## sel7 irqWait(timeout, out*) → status  @0x3360
+- `timeout` 上限 **5000（ms）**（`cmpq $0x1388`）
+- 比较中断计数 `bridge+0xd8`，超时返回非 0
+
+## sel0x101 publishMac(6×u8) → out0,out1  @0x2650
+- 6 个标量各自 `≤ 0xFF` 校验
+- 写入 `bridge+0xc0` 起的 6 字节并做重注册（"permanent address published; re-registering"）
+
+## sel0 info() 10×u64  @0x2890（字段偏移已核对）
+```
+out+0x00 = 2               ; ABI 版本
+out+0x08 = cfg 读结果      ; chip/device 标识
+out+0x10 = *[0x90] 首字     ; BAR 描述符标识
+out+0x18 = BAR 长度         ; 1 MiB
+out+0x20 = byte[+0xe5]      ; busLead 状态
+out+0x28 = byte[+0xe6]      ; 另一个布尔
+out+0x30 = [0xd0]           ; 可能是 DMA 上限/段数
+out+0x38 = -1               ; mapper 句柄（无 IOMMU）
+out+0x40 = dword[+0xe8]     ; MSI index
+out+0x48 = [0xf0]           ; 其它（MSI 相关？）
+```
+
+## 完整调用时序（守护侧）
+```
+open → sel0x100(握手) → sel0 info()
+     → map type0 (BAR0 1MiB)
+     → sel4 dmaAlloc ×N + map type 0x1001+i
+     → sel1/2 cfgRead/cfgWrite（BAR 探测、电源、复位）
+     → sel0x101 publishMac
+     → sel3 busLead(1) 仅收发时
+     → loop: sel6 irqArm(1) / sel7 irqWait(timeout)
+```
