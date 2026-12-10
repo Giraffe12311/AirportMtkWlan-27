@@ -39,7 +39,7 @@ static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_
 static int last_rx=0;
 static int drain_ack(const char*tag,int ms){ uint32_t d=0; for(int t=0;t<ms;t++){d=rr(RXR+0xc); if((int)d!=last_rx)break; usleep(1000);} 
   if((int)d==last_rx){printf("  [%s] no-new-ack (didx=%d)\n",tag,last_rx);return -1;}
-  last_rx=(int)d; uint32_t idx=(d-1)&7; uint32_t c=DRX[idx*4+1]; uint8_t*b=BIG+RXOFF+idx*2048;
+  last_rx=(int)d; uint32_t idx=(d-1)&15; uint32_t c=DRX[idx*4+1]; uint8_t*b=BIG+RXOFF+idx*2048;
   printf("  [%s] ack didx=%u slot=%u ctrl=0x%08x d0=%02x%02x%02x%02x\n",tag,d,idx,c,b[0],b[1],b[2],b[3]); wr(RXR+8,d); return 0; }
 static int mcu(uint32_t cid,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
@@ -105,9 +105,9 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  if(!svc){printf("no svc\n");return 1;} if(IOServiceOpen(svc,mach_task_self(),0,&C)){printf("open fail\n");return 2;}
  mach_vm_address_t ba=0;mach_vm_size_t bs=0; if(IOConnectMapMemory64(C,0,mach_task_self(),&ba,&bs,kIOMapAnywhere))return 3; BAR=(volatile uint8_t*)ba;
  uint64_t a1,a2,a3,a4; void*v1,*v2,*v3,*v4;
- if(dmalloc(0x1000,&a1,&P17,&v1))return 4; if(dmalloc(0x1000,&a2,&P16,&v2))return 4; if(dmalloc(0x1000,&a3,&PRX,&v3))return 4; if(dmalloc(0xA0000,&a4,&BIGP,&v4))return 4;
+ if(dmalloc(0x1000,&a1,&P17,&v1))return 4; if(dmalloc(0x1000,&a2,&P16,&v2))return 4; if(dmalloc(0x1000,&a3,&PRX,&v3))return 4; if(dmalloc(0xC0000,&a4,&BIGP,&v4))return 4;
  D17=(volatile uint32_t*)v1;D16=(volatile uint32_t*)v2;DRX=(volatile uint32_t*)v3;BIG=(uint8_t*)v4;
- memset((void*)D17,0,0x1000);memset((void*)D16,0,0x1000);memset((void*)DRX,0,0x1000);memset(BIG,0,0xA0000);
+ memset((void*)D17,0,0x1000);memset((void*)D16,0,0x1000);memset((void*)DRX,0,0x1000);memset(BIG,0,0xC0000);
  /* MT_CONN_ON_LPCTL fw_own->drv_own (HAL attach: mwx_mcu_fw_pmctrl + drv_pmctrl) */
  { uint32_t lp=0xe0010; /* 0x7c060010 */ wr(lp,0x1u); int ok=0; for(int t=0;t<200;t++){ if(rr(lp)&0x4u){ok=1;break;} usleep(5000);} 
    printf("LPCTL fw_own=%d reg=0x%08x\n",ok,rr(lp));
@@ -122,13 +122,13 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  for(int i=0;i<256;i++)D17[i*4+1]=0u; for(int i=0;i<128;i++)D16[i*4+1]=0u;
  wr(R17,(uint32_t)P17);wr(R17+4,256);wr(R17+8,0);wr(R17+0xc,0);
  wr(R16,(uint32_t)P16);wr(R16+4,128);wr(R16+8,0);wr(R16+0xc,0);
- for(int i=0;i<8;i++){DRX[i*4]=(uint32_t)(BIGP+RXOFF+i*2048);DRX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX[i*4+2]=0;DRX[i*4+3]=0;}
- wr(RXR,(uint32_t)PRX);wr(RXR+4,8);wr(RXR+8,8);wr(RXR+0xc,0);
+ for(int i=0;i<16;i++){DRX[i*4]=(uint32_t)(BIGP+RXOFF+i*2048);DRX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX[i*4+2]=0;DRX[i*4+3]=0;}
+ wr(RXR,(uint32_t)PRX);wr(RXR+4,16);wr(RXR+8,16);wr(RXR+0xc,0);
  {uint64_t i2[2]={4,4},oo[1]={0};uint32_t oc=1;IOConnectCallScalarMethod(C,1,i2,2,oo,&oc);} buslead(1);
  wr(0xd4600,0x4);wr(0xd4640,PF(0x340,4));wr(0xd4644,PF(0x380,4));wr(0xd4680,PF(0,4));
  wr(0xd420c,0xffffffffu);wr(0xd42f0,0);
  uint32_t mm=0x40000000u|0x10000000u|0x00200000u|0x00008000u|0x00002000u|0x00001000u|0x00000800u|0x00000030u|0x00000040u;
- wr(GLO,rr(GLO)|mm); wr(GLO,rr(GLO)|0x5u); wr(0x2120,rr(0x2120)|2u); wr(0xd41f4,rr(0xd41f4)|1u); wr(0xd4204,0xffffffffu);
+ wr(GLO,rr(GLO)|mm); wr(GLO,rr(GLO)|0x5u); wr(0x2120,rr(0x2120)|2u); wr(0xd41f4,rr(0xd41f4)|1u); wr(0xd4204,0x2c47fff5u);
  printf("GLO=0x%08x\n",rr(GLO));
  /* MT76: mt76_connac_mcu_restart -> NIC_POWER_CTRL(0x04){power_mode=1}, then poll FW_PWR_ON */
  {uint8_t pw[4]={1,0,0,0}; mcu(0x04,pw,4,"nic_power_ctrl");}

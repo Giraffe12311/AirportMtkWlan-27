@@ -1224,17 +1224,26 @@ mwx_dbm_to_rssi(int dbm)
 	return dbm + 100;
 }
 
+#define MTKTR_N 512
+struct mtktr { uint32_t addr; uint32_t val; uint8_t op; };
+static struct mtktr mtktr_buf[MTKTR_N];
+static volatile uint32_t mtktr_idx;
+static inline void mtktr_rec(uint8_t op, uint32_t a, uint32_t v){ uint32_t i=mtktr_idx++; mtktr_buf[i%MTKTR_N].op=op; mtktr_buf[i%MTKTR_N].addr=a; mtktr_buf[i%MTKTR_N].val=v; }
+
 static inline uint32_t
 mwx_read(struct mwx_softc *sc, uint32_t reg)
 {
 	reg = mwx_reg_addr(sc, reg);
-	return bus_space_read_4(sc->sc_st, sc->sc_memh, reg);
+	uint32_t v = bus_space_read_4(sc->sc_st, sc->sc_memh, reg);
+	mtktr_rec(0, reg, v);
+	return v;
 }
 
 static inline void
 mwx_write(struct mwx_softc *sc, uint32_t reg, uint32_t val)
 {
 	reg = mwx_reg_addr(sc, reg);
+	mtktr_rec(1, reg, val);
 	bus_space_write_4(sc->sc_st, sc->sc_memh, reg, val);
 }
 
@@ -7900,6 +7909,18 @@ out:
 	MWX_DEV_LOG(sc, "firmware loaded and ready\n");
 	rv = 0;
 
+
+	{
+		uint32_t n = mtktr_idx; if (n > 128) n = 128;
+		uint32_t start = mtktr_idx - n; uint32_t k;
+		printf("SimpleMtkWlan-mwx: TRACE begin n=%u total=%u\n", n, mtktr_idx);
+		for (k = 0; k < n; k++) {
+			struct mtktr *t = &mtktr_buf[(start + k) % MTKTR_N];
+			printf("SimpleMtkWlan-mwx: TRC %c %08x %08x\n",
+			    t->op ? 'W' : 'R', t->addr, t->val);
+		}
+		printf("SimpleMtkWlan-mwx: TRACE end\n");
+	}
 fail:
 	if (buf != NULL)
 		free(buf, M_DEVBUF, buflen);
