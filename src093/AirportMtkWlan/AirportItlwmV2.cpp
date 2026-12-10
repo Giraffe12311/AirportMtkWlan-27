@@ -897,6 +897,26 @@ createAwdlBsdInterface(IO80211SkywalkInterface *skywalkIf,
 void
 timer_call_awdl_setup(AirportItlwm *drv)
 {
+    /*
+     * 0.6.63：**默认不再创建 AWDL 探测接口**。
+     *
+     * 证据：两次开机 panic 的 uptime 都是 ~20.0-20.4 秒，而这里正是
+     * 20 秒后触发 awdlSecondIfTimerFired 的定时器 —— 它会 new 一个
+     * AirportItlwmSkywalkInterface(轻量 init)、attachInterface，再调
+     * apple80211setVIRTUAL_IF_CREATE 让 Apple 创建虚拟接口。
+     * Apple 的 IOSkywalkNetworkVirtualInterface 随后被 config 线程
+     * startCandidate，而它的 provider+0xc8 尚未建立 → 空指针 panic
+     * （IOSkywalkNetworkBSDClient::start+0x31d，CR2=0）。
+     *
+     * AWDL 只服务 AirDrop/AirPlay，与基础 Wi-Fi 无关。默认关掉可消除这条
+     * 随机 panic；需要 AWDL 时用 boot-arg `mtkawdl=1` 打开做实验。
+     */
+    int awdlOn = 0;
+    (void)PE_parse_boot_argn("mtkawdl", &awdlOn, sizeof(awdlOn));
+    if (!awdlOn) {
+        drv->setProperty("SP51Stage", (UInt64)0xA0D10FF, 32);   /* AWDL off */
+        return;
+    }
     g_awdlDrv = drv;            /* 驱动生命周期长于 20s，不额外 retain */
     g_awdlTimer = IOTimerEventSource::timerEventSource(drv, awdlSecondIfTimerFired);
     if (!g_awdlTimer) {
