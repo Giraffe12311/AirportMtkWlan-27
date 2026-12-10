@@ -6485,10 +6485,25 @@ mwx_dma_rx_process(struct mwx_softc *sc, struct mbuf_list *ml)
 			normal_mcu_count++;
 			mwx_rx(sc, m, &mlout);
 			break;
-		case PKT_TYPE_NORMAL:
+		case PKT_TYPE_NORMAL: {
+			static uint32_t rxdump_n;
 			normal_count++;
+			if (rxdump_n < 12) {
+				uint8_t *q = mtod(m, uint8_t *);
+				int ql = (int)mbuf_len(m), qi, qn = ql < 96 ? ql : 96, qo = 0;
+				char qb[3 * 96 + 1];
+				for (qi = 0; qi < qn; qi++) {
+					const char *hx = "0123456789abcdef";
+					qb[qo++] = hx[(q[qi] >> 4) & 0xf];
+					qb[qo++] = hx[q[qi] & 0xf];
+				}
+				qb[qo] = 0;
+				MWX_DEV_LOG(sc, "RXDUMP len=%d hex=%s\n", ql, qb);
+				rxdump_n++;
+			}
 			mwx_rx(sc, m, &mlout);
 			break;
+		}
 		default:
 			if (unknown_count == 0) {
 				first_unknown_type = type;

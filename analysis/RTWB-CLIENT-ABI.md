@@ -1684,3 +1684,43 @@ DEV_INFO/BSS_INFO/EDCA/SNIFFER → KeepFullPwr → **START_HW_SCAN → 收到并
 ## 下一步（明确）
 用原生 HAL 抓一次"连接过程中的 TX/RX"（`mtk_gate` 放在 auth 之后），
 拿到 HAL 在 auth 前发送的 MCU 命令与 RX 数据帧的 RXD 头格式，再照抄。
+
+---
+
+# ★★ 卡死根因关键证据：我们的代码干净返回，卡死在 27 的 WCL 上层（2026-12-11 04:0x）
+
+## 卡死那轮的轮询器最后 3 行
+```
+03:55:32 | gc=9093 last=608 seq=142 | join=0 assoc=0      ← wclCommand 分发(9093)
+03:55:33 | gc=9083 last=609 seq=145 | join=1 assoc=1      ← setWCL_ASSOCIATE: gate 已返回(9083)
+03:55:34 | gc=9083 last=609 seq=149 | join=2 assoc=2      ← 最后一行，之后冻死
+```
+（后两次重启的 trace 停在 `gc=9093 last=608`，即反复扫描阶段，属正常）
+
+## 代码点语义（本次新加）
+| 代码点 | 含义 |
+|---|---|
+| 9081 | `setWCL_ASSOCIATE` 入口 |
+| 9082 | 即将 `mtkGateRun(assoc)` |
+| **9083** | **`mtkGateRun(assoc)` 已返回** |
+| 9023 | `mtkGateRun` 入口 |
+| 9091/9092/9093 | `wclCommand` 入口 / hook 返回 / 即将分发 |
+
+## 结论（重要）
+`gc=9083` = **我们的 `setWCL_ASSOCIATE` 已经完成闸门调用并正常返回**。
+也就是说：**卡死不发生在我们自己的代码里**，而是在返回给 27 的 WCL 调用者之后 ——
+27 在等待某个我们**没有发出**的东西（几乎肯定是：关联状态的 **WCL 事件/回调上报**
+，例如 `handleWCLEvent`/`postMessage` 的 join result、或 `setWCL_ASSOCIATE` 之后
+27 期望的异步完成通知）。
+
+且 `join=2 assoc=2`：第二次关联请求也已处理完（9083 写了），随后彻底冻死。
+
+## 下一步方向（比继续加面包屑更有效）
+1. 对比 **Realtek rtw89 守护**在同样调用序列下做了什么额外回调（它是官方支持路径，27 不会卡）；
+2. 检查我们是否需要在这条路径里**主动 postMessage / 事件上报**（AirportItlwm 的
+   `postMessage`/`reportJoinResult` 类调用），否则 27 会无限等待 → 表现为整机卡死；
+3. 也可用 `mtk_gate` 在 9093 之后立即 bail，验证"不返回/不回调"是否才是安全的。
+
+## 当前环境
+- EFI 已恢复**桥模式**（`[48]=true`，`[47]=false`），备份 `config.plist.bak-bridge4-*`；
+- 本次开机因用户手动关闭驱动，两个都未加载（重启后桥生效）。
