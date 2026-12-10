@@ -996,3 +996,18 @@ N9 10s 内 = 0x00000001            ← bit1 N9_ON 始终不置
    再与我们的序列对比找出差异——这是最直接的破局点；
 2. 或取 A2X `rtwb` 守护里 MTK 适配实现做对照；
 3. 在拿到参考序列前，继续盲调 N9 参数收益很低。
+
+---
+
+# 方案A 第一步：受控启用原生驱动，用 mtk_gate=44 抓"固件是否加载成功"（2026-12-11 01:2x）
+
+做法（EFI，可回退）：
+- `Kernel:Add[47] AirportMtkWlan27.kext Enabled=true`（原生驱动）
+- `Kernel:Add[48] RTW89BridgeMtk.kext Enabled=false`（避免抢设备）
+- boot-args 追加 `mtk_gate=44`
+- config 备份 `config.plist.bak-ctrlA-*`；`plutil -lint OK`
+
+原理：`MXGATE_RV(44,"after firmware load")` 位于 `rv=mwx_load_firmware(); if(rv!=0) goto fail;`
+之后。若驱动能走到 gate 44 并 bail，说明 **HAL 的固件加载（含 N9=0x3 轮询）返回成功**
+→ 证明 MT7922 硬件/固件本身能启动，问题在我们用户态序列的某处细节。
+判读：开机后 `ioreg -r -n WL00` 的 `SimpleMtkWlanSlots` 里 `gc=` 阶段号。
