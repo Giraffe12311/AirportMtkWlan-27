@@ -598,3 +598,29 @@ kick ring0/16/17: DIDX 全 0，HOST_STA=0x00200000
 
 已证明：**桥 + 用户态 BAR0/DMA 访问在 MT7922 上完全可用**（这是 B 的核心可行性）。
 剩余工作是 MCU 协议通道 + 完整 mt76 移植，属原估 2–4 周的守护工程。
+
+---
+
+# MCU 通道排查（续）：ROM 阶段只有 ring16 活着
+
+## 新证据
+
+1. **ring0 补上 `TX_RING0_EXT_CTRL=0xd4600 prefetch(0x140,4)` 后仍 DIDX=0**
+   → 不是"没配 prefetch"的问题，ring0 在 ROM 阶段根本不被服务。
+2. **RX 环 CPU_IDX 试 0 与 N 两种都无 DMA_DONE**（踢 ring16、cid=0x1）；
+   RX0..RX5 全部 DIDX=0。
+3. 唯一被服务的一直是 **ring16(0xd4400)**：任何包（cid=0x1/0xee）都会 DIDX 前进并给
+   HOST_STA bit26；但从不产生响应。
+
+## 结论（重要，改变路线）
+
+**当前设备处于 ROM/预固件阶段，只有 FWDL 环（ring16）在工作；MCU 命令环与 RX 环
+要等固件加载后才活。** 因此"先发 MCU 命令探测响应"这条路在 ROM 阶段走不通。
+
+→ 正确的下一步不是继续探 MCU 环，而是 **用 ring16 真正把固件写进去（FW_SCATTER）**：
+1. 先发 `TARGET_ADDRESS_LEN_REQ/ PATCH_START_REQ`（同样走 ring16，已被消费）；
+2. 按 4048 字节分片把 `mwx_mt7922_patch_mcu_1_1_hdr.bin` 写进 0x200000/0x900000；
+3. `FW_START_REQ` 启动；
+4. 之后再探 MCU/RX 环（届时应活）。
+
+这与 HAL 的 `mwx_mcu_send_firmware(SCATTER)` 走 `sc_txfwdlq` 完全一致。
