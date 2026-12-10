@@ -491,6 +491,24 @@ static int sta_rec_peer(const uint8_t *bssid){
   printf("  sta_rec rc=%d\n",rc);
   return rc;
 }
+
+/* HAL: UNI_BSS_INFO_RLM(2) 通道上下文 */
+#pragma pack(push,1)
+struct bss_rlm_req { uint8_t bss_idx; uint8_t pad[3];
+  uint16_t tag, len; uint8_t control_channel, center_chan, center_chan2, bw;
+  uint8_t tx_streams, rx_streams, short_st, ht_op_info; uint8_t sco, band, pad2[2]; };
+#pragma pack(pop)
+static int bss_rlm(int ch, int band){
+  struct bss_rlm_req r; memset(&r,0,sizeof r);
+  r.bss_idx=0; r.tag=2; r.len=(uint16_t)sizeof(r)-4;
+  r.control_channel=(uint8_t)ch; r.center_chan=(uint8_t)ch; r.center_chan2=0; r.bw=0;
+  r.tx_streams=2; r.rx_streams=2; r.short_st=1; r.ht_op_info=0;
+  r.sco=0; r.band=(uint8_t)(band==1?0:1);
+  printf("== BSS_INFO RLM ch=%d band=%d sizeof=%zu ==\n",ch,band,sizeof r);
+  int rc=mcu_uni2(0x00020002u,7,&r,sizeof r,"bss_rlm");
+  printf("  bss_rlm rc=%d\n",rc);
+  return rc;
+}
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
   uint8_t f[64]; memset(f,0,sizeof f);
   f[0]=0xb0; f[1]=0x00;                      /* mgmt / auth */
@@ -708,7 +726,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
    if(g_first_bssid[0]){ set_channel(g_first_chan,1);
    { int seen=0; for(int t=0;t<60;t++){ uint32_t d=rr(0xd4520+0xc); if(d){seen=1;printf("   BEACON-SNIFF rxdata didx=%u at %dms\n",d,t*50);break;} usleep(50000);} if(!seen) printf("   BEACON-SNIFF: 3s on ch%d 无任何 RX 数据帧（RX路径未工作）\n",g_first_chan); }
-   bss_connect(g_first_bssid,g_first_chan,1); sta_rec_peer(g_first_bssid); do_auth(g_first_bssid,1);
+   bss_connect(g_first_bssid,g_first_chan,1); bss_rlm(g_first_chan,1); sta_rec_peer(g_first_bssid); do_auth(g_first_bssid,1);
      for(int t=0;t<200;t++){ uint32_t dd2=rr(0xd4520+0xc);
        if((t%10)==0) printf("    rxdata poll t=%d didx=%u HOST=0x%08x\n",t,dd2,rr(0xd4200));
        if(dd2){

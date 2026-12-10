@@ -2082,3 +2082,26 @@ RX总=4 beacon=0 auth=0 assoc=0 data=0 other=4                  ← 仍无 auth 
 目标 BSSID/信道/STA_REC 都正确了，但固件仍未回投 auth response。
 剩余缺：**BSS_INFO RLM 通道 TLV**（HAL 在 basic 之后紧接着发 `UNI_BSS_INFO_RLM`）与
 `set_bss_pm`。这两个是 HAL `set_associated_bss(1)` 的后半段，我们只发了前半段。
+
+---
+
+# 关联 2/4：BSS_INFO RLM 通道 TLV 已实现（2026-12-11 06:3x）
+
+```
+== BSS_INFO RLM ch=1 band=1 sizeof=20 ==   bss_rlm rc=0   ✅
+STA_REC_UPDATE peer=02:26:ac:8f:a3:e4 rc=0                ✅
+AUTH(open) → 02:26:ac:8f:a3:e4 seq=1                      ✅ TX done
+RX总=4 beacon=0 auth=0 assoc=0 data=0 other=4             ← 仍无 auth response
+```
+
+RLM 结构：`bss_idx + {tag=2, len=16, control/center/center2_ch, bw, tx/rx_streams, short_st, ht_op_info, sco, band}`。
+
+## 现状判断（三条可能，按可能性）
+1. **TX 侧**：TX done 只代表 DMA 完成，不代表空口发出。我们的 TXWI `w6 rate=0`(CCK 1Mbps)、
+   `w0 q_idx=0` 等可能与 HAL 不一致 → 帧被硬件丢弃（AP 从未收到，自然无响应）；
+2. **缺 bss_pm / 密钥路径**；
+3. 目标 AP 为 WPA2，但 open auth 本应先有 auth response —— 若没有，更支持第 1 条。
+
+## 下一步（最有效）
+给 HAL 的**数据队列**也加 TXDUMP（现在只 dump MCU 队列），拿它一次真实 auth 的 64B TXWI，
+与我们逐字段对比 → 修正 TXWI → 再试。这比继续猜快得多。
