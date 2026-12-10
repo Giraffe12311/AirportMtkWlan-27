@@ -28,7 +28,7 @@ static void buslead(uint64_t on){uint64_t in[1]={on},o[1]={0};uint32_t oc=0;IOCo
 #define TXDOFF 0x78000u
 #define RXOFF  0x79000u
 static volatile uint32_t *D17,*D16,*DRX; static uint8_t*BIG; static uint64_t P17,P16,PRX,BIGP;
-static uint32_t p17=0,p16=0;
+static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 static int drain_ack(const char*tag,int ms){ uint32_t d=0; for(int t=0;t<ms;t++){d=rr(RXR+0xc); if(d)break; usleep(1000);} if(!d){printf("  [%s] no-ack\n",tag);return -1;} uint32_t c=DRX[1]; uint8_t*b=BIG+RXOFF; printf("  [%s] ack didx=%u ctrl=0x%08x d0=%02x%02x%02x%02x\n",tag,d,c,b[0],b[1],b[2],b[3]); wr(RXR+8,d); return 0; }
@@ -58,7 +58,7 @@ static int scatter17(const uint8_t*data,long len,const char*tag){
   printf("  [%s] scatter17 %u chunks ok\n",tag,total); return 0;
 }
 static int scatter16txd(const uint8_t*data,long len,const char*tag){
-  long off=0; uint32_t total=0; const int MAXSLOT=60;
+  long off=0; uint32_t total=0; const int MAXSLOT=32;
   while(off<len){ uint32_t slot=0;
     while(slot<MAXSLOT && off<len){ long n=len-off; if(n>4032)n=4032; uint8_t*va=BIG+slot*4096; memset(va,0,4096);
       uint32_t tot=64+(uint32_t)n; uint32_t*w=(uint32_t*)va; w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
@@ -67,8 +67,8 @@ static int scatter16txd(const uint8_t*data,long len,const char*tag){
       uint32_t di=(p16+slot)%128; D16[di*4]=(uint32_t)(BIGP+slot*4096); D16[di*4+1]=((tot&0x3fff)<<16)|(1u<<30); D16[di*4+2]=0; D16[di*4+3]=0; __sync_synchronize();
       slot++; off+=n; }
     p16+=slot; total+=slot; wr(R16+8,p16);
-    int ok=0; for(int t=0;t<8000;t++){ uint32_t d=rr(R16+0xc); if(d==p16 || ((d&127)==(p16&127))){ok=1;break;} usleep(1000);} 
-    if(!ok){printf("  [%s] scatter16txd TIMEOUT didx=%u p16=%u\n",tag,rr(R16+0xc),p16);return -1;} }
+    int ok=0; for(int t=0;t<12000;t++){ uint32_t d=rr(R16+0xc)&127; uint32_t delta=(d-last16)&127; cons16+=delta; last16=d; if(cons16>=p16){ok=1;break;} usleep(1000);} 
+    if(!ok){printf("  [%s] scatter16txd TIMEOUT didx=%u cons=%u p16=%u\n",tag,rr(R16+0xc),cons16,p16);return -1;} }
   printf("  [%s] scatter16txd %u chunks ok\n",tag,total); return 0;
 }
 static int scatter(const uint8_t*data,long len,const char*tag){
