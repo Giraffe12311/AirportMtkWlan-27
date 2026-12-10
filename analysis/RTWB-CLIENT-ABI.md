@@ -1137,3 +1137,33 @@ mcu_restart(NIC_POWER_CTRL)、override=0x91b000/option=1、RX 事件环 16 槽�
 
 **A2X 桥 + 纯用户态，首次在 macOS 27 上把 MT7922 固件完整下载并成功启动（N9=0x3）。**
 这是路线 B（桥+守护）的核心验证：整条"BAR0/DMA/环/MCU/固件启动"链路在用户态跑通。
+
+---
+
+# 固件运行后的业务通道探测（2026-12-11 02:0x）
+
+N9=0x3 后，向 MCU 发 **GET_NIC_CAPAB(CE 0x8a)**（改用 connac2 uni_txd：cid=0x8a, option=7）：
+
+```
+GET_NIC_CAPAB → ACK 出现在 ring4(0xd4540)  ★ 说明启动后 MCU 的响应走 RX_MCU 环(0xd4540)
+ctrl=0xc02c0000（有效长度 0x2c=44B）
+响应: 24 00 00 38 ... 18: 0c 00 07 00 01 00 00 00 fe 00 00 00 ...
+```
+
+## 关键进展
+
+- **启动后 MCU 的响应环是 RX_MCU(0xd4540)**，不是启动前的事件环 0xd4500；
+  我们已同时编程两个 RX 环并双环收 ACK；
+- 命令被消费、并有响应事件返回（疑似 `UNI_EVENT_CMD_RESULT`），但负载为空/错误
+  → **命令编码仍未完全正确**（CE 命令的 cid/option 期望可能是纯 uni 或不同字段）。
+
+## 下一步
+
+1. 校正 CE/UNI 命令编码（试 cid=0x8a, option=ACK(1)/ACK+SET(5) 等组合），让
+   GET_NIC_CAPAB 真正返回 **n_elements+TLV**，从 `MT_NIC_CAP_MAC_ADDR(type=7)` 取出 MAC；
+2. MAC 拿到后再发 **SCAN_REQ(UNI)** 触发扫描；
+3. 两条都通 → MCU 业务通道验证完成。
+
+## 附：当前已确证
+
+固件启动（N9=0x3）、MCU 命令发送、**启动后响应走 0xd4540** —— 全部打通。
