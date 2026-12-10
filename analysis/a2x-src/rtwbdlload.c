@@ -43,7 +43,7 @@ static int drain_ack(const char*tag,int ms){ uint32_t d1=0,d2=0; int hit=0;
   if(!hit){printf("  [%s] no-new-ack (d0=%d d2=%d)\n",tag,last_rx,last_rx2);return -1;}
   uint32_t idx,c; uint8_t*b; volatile uint32_t*DR; uint32_t base;
   if(hit==1){ last_rx=(int)d1; idx=(d1-1)&7; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; }
-  else { last_rx2=(int)d2; idx=(d2-1)&511; DR=DRX2; base=0xd4540; b=WAV+idx*2048; }
+  else { last_rx2=(int)d2; idx=(d2-1)&15; DR=DRX2; base=0xd4540; b=WAV+idx*2048; }
   last_slot=idx; last_off=0; c=DR[idx*4+1];
   printf("  [%s] ack ring%u didx=%u slot=%u ctrl=0x%08x d0=%02x%02x%02x%02x\n",tag,hit==1?0:4,hit==1?d1:d2,idx,c,b[0],b[1],b[2],b[3]); wr(base+8,hit==1?d1:d2); return 0; }
 static int SCAT17=0, SCAT16T=0;
@@ -138,7 +138,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  mach_vm_address_t ba=0;mach_vm_size_t bs=0; if(IOConnectMapMemory64(C,0,mach_task_self(),&ba,&bs,kIOMapAnywhere))return 3; BAR=(volatile uint8_t*)ba;
  uint64_t a1,a2,a3,a4; void*v1,*v2,*v3,*v4;
  if(dmalloc(0x1000,&a1,&P17,&v1))return 4; if(dmalloc(0x1000,&a2,&P16,&v2))return 4; if(dmalloc(0x1000,&a3,&PRX,&v3))return 4; {uint64_t a5; void*v5; if(dmalloc(0x2000,&a5,&P2,&v5))return 4; DRX2=(volatile uint32_t*)v5;}
- {uint64_t a6,a7; void*v6,*v7; if(dmalloc(0x100000,&a6,&PWA,&v6))return 4; if(dmalloc(0x1000,&a7,&PWA2,&v7))return 4; WAV=(uint8_t*)v6; /*desc reuse DRX2*/ }
+ {uint64_t a6,a7; void*v6,*v7; if(dmalloc(0x100000,&a6,&PWA,&v6))return 4; if(dmalloc(0x1000,&a7,&PWA2,&v7))return 4; WAV=(uint8_t*)v6; memset(WAV,0,0x100000); printf("PWA=0x%llx P2=0x%llx\n",(unsigned long long)PWA,(unsigned long long)P2); /*desc reuse DRX2*/ }
  if(dmalloc(0xC0000,&a4,&BIGP,&v4))return 4;
  D17=(volatile uint32_t*)v1;D16=(volatile uint32_t*)v2;DRX=(volatile uint32_t*)v3;BIG=(uint8_t*)v4;
  memset((void*)D17,0,0x1000);memset((void*)D16,0,0x1000);memset((void*)DRX,0,0x1000);memset((void*)DRX2,0,0x1000);memset(BIG,0,0xC0000);
@@ -158,8 +158,8 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  wr(R16,(uint32_t)P16);wr(R16+4,128);wr(R16+8,0);wr(R16+0xc,0);
  for(int i=0;i<8;i++){DRX[i*4]=(uint32_t)(BIGP+RXOFF+i*2048);DRX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX[i*4+2]=0;DRX[i*4+3]=0;}
  wr(RXR,(uint32_t)PRX);wr(RXR+4,8);wr(RXR+8,8);wr(RXR+0xc,0);
- for(int i=0;i<512;i++){DRX2[i*4]=(uint32_t)(PWA+i*2048);DRX2[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX2[i*4+2]=0;DRX2[i*4+3]=0;}
- wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,512);wr(0xd4540+8,512);wr(0xd4540+0xc,0);
+ for(int i=0;i<16;i++){DRX2[i*4]=(uint32_t)(PWA+i*2048);DRX2[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX2[i*4+2]=0;DRX2[i*4+3]=0;}
+ wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,16);wr(0xd4540+8,16);wr(0xd4540+0xc,0);
  {uint64_t i2[2]={4,4},oo[1]={0};uint32_t oc=1;IOConnectCallScalarMethod(C,1,i2,2,oo,&oc);} buslead(1);
  wr(0xd4600,0x4);wr(0xd4640,PF(0x340,4));wr(0xd4644,PF(0x380,4));wr(0xd4680,PF(0,4));
  wr(0xd420c,0xffffffffu);wr(0xd42f0,0);
