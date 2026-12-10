@@ -14,6 +14,8 @@
 #include <pexpert/pexpert.h>   /* 0.6.47：mtkprobe 闸门 */
 
 void smtw_log_init(void);
+/* 0.6.53：NVRAM 面包屑（定义在 WCL/WCL.cpp），用于定位开机/挂死阶段 */
+extern "C" void mtk_nv_mark(unsigned code);
 
 #define super IOService
 OSDefineMetaClassAndStructors(IOPCIEDeviceWrapper, IOService);
@@ -63,6 +65,7 @@ IOService* IOPCIEDeviceWrapper::
 probe(IOService *provider, SInt32 *score)
 {
     smtw_log_init();
+    mtk_nv_mark(9101);   /* probe 进入 */
     XYLog("%s\n", __PRETTY_FUNCTION__);
     /*
      * 0.6.47：probe 闸门（boot-arg mtkprobe=0）。
@@ -91,17 +94,21 @@ probe(IOService *provider, SInt32 *score)
         }
     }
     bool isMatch = false;
+    mtk_nv_mark(9102);   /* 即将 super::probe */
     super::probe(provider, score);
+    mtk_nv_mark(9103);   /* super::probe 返回 */
     UInt8 msiCap;
     UInt8 msixCap;
     IOPCIDevice* device = OSDynamicCast(IOPCIDevice, provider);
     if (!device)
         return NULL;
     /* MediaTek MT792x HAL from SimpleMtkWlan instead of iwx/iwm/iwn. */
+    mtk_nv_mark(9104);   /* 即将 mwx_match（碰硬件） */
     if (MtkMwx::mwx_match(device)) {
         isMatch = true;
         fHalService = new MtkMwx;
     }
+    mtk_nv_mark(9105);   /* mwx_match 返回 */
     if (isMatch) {
         XYLog("%s Found\n", __FUNCTION__);
         device->findPCICapability(PCI_CAP_ID_MSIX, &msixCap);
@@ -126,12 +133,14 @@ bool IOPCIEDeviceWrapper::
 start(IOService *provider)
 {
     XYLog("%s\n", __PRETTY_FUNCTION__);
+    mtk_nv_mark(9110);   /* start 进入 */
     ownedWorkLoop = IO80211WorkQueue::workQueue();
     _fWorkloop = static_cast<IO80211WorkQueue *>(ownedWorkLoop);
     if (!ownedWorkLoop) return false;
     if (!super::start(provider)) {
         return false;
     }
+    mtk_nv_mark(9111);   /* super::start 返回 */
     IOLog("%s::super start succeed\n", getName());
     UInt8 builtIn = 0;
     setProperty("built-in", OSData::withBytes(&builtIn, sizeof(builtIn)));
@@ -139,6 +148,7 @@ start(IOService *provider)
     registerPowerDriver(this, powerStateArray, 2);
     provider->joinPMtree(this);
     registerService();
+    mtk_nv_mark(9112);   /* start 完成 */
     return true;
 }
 

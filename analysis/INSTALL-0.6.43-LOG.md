@@ -458,3 +458,52 @@ SimpleMtkWlan* 属性  0 个（预期：控制器没启动）
 
 如果第二段又进不去：把 `mtkvt484` 改成 `0`（完全不做虚表替换）再试，
 就能把"虚表替换"这个变量排除掉。
+
+---
+
+## 十三、0.6.53：NVRAM 面包屑（跨硬重启取证）
+
+### 为什么需要
+
+1. kext 里的 `SimpleMtkWlanSlots` 等计数器是静态变量，**硬重启归零**，
+   冻死那一刻的值读不到（此前几次"重启后读 last=" 全部无效）。
+2. `shutdown_stall_*.shutdownStall` 是 Apple 私有 spindump 格式，
+   **macOS 27 已不提供 `spindump(1)`**；试过 base64 → zlib/gzip/bz2/lzma/
+   libcompression(LZ4/ZLIB/LZMA/LZFSE/LZ4_RAW/LZBITMAP) 全部失败，解不开。
+3. `log show` 在本机（A2X 转译层）会 SIGSEGV/SIGABRT，谓词解析也崩。
+
+### 做法
+
+用平台专家导出的 `PEWriteNVRAMProperty()`，把"最后进入的代码点"写进
+NVRAM 变量 `mtkWclBc`。**弱引用（weak_import）**：符号缺失也不影响加载。
+
+节流：普通槽位同码 1 秒内不重复写；关键码（≥9000 或 595..620）立即写。
+
+### 代码点含义
+
+| 代码 | 含义 |
+|---|---|
+| 9101..9105 | probe：进入 → super::probe → 即将 `mwx_match`（开始碰硬件）→ 返回 |
+| 9110..9112 | start：进入 → super::start 返回 → 完成 |
+| 9001..9006 | finishWCLScan：进入 → 即将 publish_ssids → 返回 → 即将 ScanDone → 即将 resumeWCLJoin → 结束 |
+| 9010 | wclCommand case4 即将 finishWCLScan |
+| 9020/9021/9022 | mtkGateRun：判断 inGate → 即将 runAction → 返回 |
+| 490/531/535/603/608/609/612 | 27 的虚表槽（见 RTW89-COMPARISON.md） |
+
+### 怎么读
+
+```bash
+bash analysis/nvram-bc.sh            # 读并翻译
+bash analysis/nvram-bc.sh --clear    # 清除
+```
+
+### 预期
+
+- 正常开机后应能看到 `c=9112 ...`（start 完成）或被后续槽位覆盖。
+- 冻死后硬重启，`c=` 的值就是**最后执行的代码点**：
+  - 停在 `9110~9111` → 卡在 `start`（开机失败类问题）
+  - 停在 `9104` → 卡在 `mwx_match`（碰硬件第一枪）
+  - 停在 `9021` → 卡在取 `commandGate`
+  - 停在 `9002` → 卡在 `publish_ssids`
+  - 停在 `9004` → 卡在 `postMessage(ScanDone)`
+  - 停在 `603` → 卡在 `setWCL_SCAN_ABORT` 入口

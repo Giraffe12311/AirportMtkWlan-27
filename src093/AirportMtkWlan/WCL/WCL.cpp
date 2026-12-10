@@ -276,14 +276,79 @@ static unsigned mtk_slot_hits[704];
 /* 0.6.46：点击后的快速发布窗口（200ms），由 watchdog 读取并递减 */
 unsigned long mtk_fastpub_ticks;
 
+/*
+ * 0.6.53：NVRAM 面包屑。
+ *
+ * 为什么需要：硬重启后，kext 里的静态计数器全部归零，冻死那一刻的
+ * SimpleMtkWlanSlots 读不到。而 shutdown_stall 文件是 Apple 私有格式，
+ * macOS 27 已不提供 spindump(1) 去解码（试过 zlib/gzip/bz2/lzma/LZFSE 全部失败）。
+ *
+ * 所以把"最后进入的代码点"写进 NVRAM：NVRAM 掉电不丢，硬重启后
+ * 用 `nvram -p | grep mtkWclBc` 就能看到。
+ *
+ * 用 PEWriteNVRAMProperty（平台专家导出函数）。**弱引用**：
+ * 万一这个符号在 27 上没导出，驱动照常加载，只是面包屑静默失效，
+ * 不会变成"装不上驱动"的失败模式。
+ *
+ * 编码：
+ *   490/531/535/603/608/609/612… = 直接是 27 的虚表槽号
+ *   9001.. = finishWCLScan 内部步骤
+ *   9010.. = wclCommand 内部分支
+ *   9020/9021 = mtkGateRun 走 runAction / 走内联
+ *   9101.. = probe / start 等启动阶段
+ *
+ * 写盘节流：普通槽位最多 1 秒一次；关键码（>=9000 或 595..620）立即写。
+ */
+extern "C" {
+typedef unsigned int mtk_boolean_t;
+extern mtk_boolean_t PEWriteNVRAMProperty(const char *symbol, const void *value,
+                                          const unsigned int len)
+    __attribute__((weak_import));
+}
+
+static unsigned long mtk_nv_seq_base;      /* 上次写 NVRAM 时的 seq */
+static uint64_t      mtk_nv_last_ns;
+static unsigned      mtk_nv_last_code = 0xffffffffu;
+static volatile unsigned long mtk_nv_writes;
+
+static void mtk_nv_bc(unsigned code)
+{
+    if (PEWriteNVRAMProperty == 0)
+        return;
+    uint64_t now = 0;
+    clock_get_uptime(&now);
+    const bool critical = (code >= 9000) || (code >= 595 && code <= 620);
+    /* 非关键码：同一码 1 秒内不重复写，避免 NVRAM 抖动 */
+    if (!critical && code == mtk_nv_last_code &&
+        (now - mtk_nv_last_ns) < 1000000000ULL)
+        return;
+    mtk_nv_last_code = code;
+    mtk_nv_last_ns = now;
+    char buf[64];
+    int n = snprintf(buf, sizeof(buf), "c=%u s=%lu t=%llu w=%lu",
+                     code, mtk_slot_seq,
+                     (unsigned long long)(now / 1000000ULL),
+                     mtk_nv_writes + 1);
+    if (n <= 0)
+        return;
+    if ((unsigned)n >= sizeof(buf))
+        n = (int)sizeof(buf) - 1;
+    if (PEWriteNVRAMProperty("mtkWclBc", buf, (unsigned)n + 1))
+        ++mtk_nv_writes;
+}
+
 void mtk_slot_note(unsigned slot)
 {
 	if (slot < 704) {
 		mtk_slot_hits[slot]++;
 		mtk_slot_last = slot;
 		mtk_slot_seq++;
+		mtk_nv_bc(slot);
 	}
 }
+
+/* 供其它文件/内部步骤调用 */
+void mtk_nv_mark(unsigned code) { mtk_nv_bc(code); }
 
 static uint32_t mtk_wcl_scan_req, mtk_wcl_scan_decode_fail;
 static uint32_t mtk_wcl_join_req, mtk_wcl_join_decode_fail;
@@ -2971,6 +3036,7 @@ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *target, void *a0, vo
                 XYLog("[SP50] 603 stub=2 (gate, no finishWCLScan)\n");
                 return kIOReturnSuccess;
             }
+            mtk_nv_bc(9010);   /* case4 即将 finishWCLScan */
             self->finishWCLScan(kIOReturnAborted);
             return kIOReturnSuccess;
     }
@@ -2983,6 +3049,7 @@ IOReturn AirportItlwmSkywalkInterface::mtkGateRun(IOCommandGate::Action act,
     if (_fCommandGate == nullptr)
         return kIOReturnNotReady;
     auto q = instance ? instance->getWorkQueue() : nullptr;
+    mtk_nv_bc(9020);   /* mtkGateRun 判断 inGate */
     if (q != nullptr && q->inGate()) {
         /* 已经在这把闸门里（27 的 WCL 调用栈）—— 直接跑 gated 体，绝不再等自己 */
         static unsigned long nInline;
@@ -2990,7 +3057,10 @@ IOReturn AirportItlwmSkywalkInterface::mtkGateRun(IOCommandGate::Action act,
             XYLog("[SP46] gate-inline #%lu\n", nInline);
         return act(nullptr, this, a0, a1, nullptr);
     }
-    return _fCommandGate->runAction(act, this, a0, a1);
+    mtk_nv_bc(9021);   /* 即将 runAction（可能阻塞） */
+    IOReturn rv = _fCommandGate->runAction(act, this, a0, a1);
+    mtk_nv_bc(9022);   /* runAction 返回 */
+    return rv;
 }
 
 IOReturn AirportItlwmSkywalkInterface::setWCL_SCAN_REQ(apple80211ScanRequest *request)
@@ -3434,6 +3504,7 @@ mtk_publish_ssids(ieee80211com *ic, IOService *target)
 
 void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)
 {
+    mtk_nv_bc(9001);   /* finishWCLScan 进入 */
     /*
      * 0.6.48：**这里不再调 mtk_mac_enforce()**（只做这一处最小改动）。
      *
@@ -3464,12 +3535,14 @@ void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)
         mtk_sd_start_ns = 0;
     }
     mtk_wcl_scandone_hit((int)status);
+    mtk_nv_bc(9002);   /* 即将 publish_ssids */
     if (mtkLevel603() == 3) {
         /* 0.6.50：跳过闸门内的 setProperty（注册表锁） */
         XYLog("[SP50] 603 stub=3 (skip publish_ssids)\n");
     } else {
         mtk_publish_ssids(fHalService->get80211Controller(), this);
     }
+    mtk_nv_bc(9003);   /* publish_ssids 返回 */
     if (!scanPending) {
         /*
          * macOS 27's airportd never issues beginWCLScan -- its command bitmap
@@ -3500,6 +3573,7 @@ void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)
     scanCompleted = false;
     scanSource->cancelTimeout();
     fHalService->get80211Controller()->ic_wcl_scan_requested = false;
+    mtk_nv_bc(9004);   /* 即将 postMessage(ScanDone) */
     {
         AirportWCL::ScanDonePayload done = wclScanId;
         if (done != 0) {
@@ -3511,7 +3585,9 @@ void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)
                                            sizeof(done), true));
     }
     // Clear/notify the scan before dispatching an association waiting on it.
+    mtk_nv_bc(9005);   /* 即将 resumeWCLJoin */
     resumeWCLJoin();
+    mtk_nv_bc(9006);   /* finishWCLScan 结束 */
 }
 
 void AirportItlwmSkywalkInterface::completeWCLScan()

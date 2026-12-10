@@ -67,7 +67,10 @@ if [ -x "$NM" ]; then
   echo "   ieee80211_* 定义 = ${ND}（应为 414）"
   echo "   未定义符号      = ${NU}（应为 958）"
   [ "$ND" = "414" ] || die "定义符号数不对，说明不是用 build.sh 全量编出来的"
-  [ "$NU" = "958" ] || die "未定义符号数不对，检查 build.json 是否含 mtk_vttramp.cpp"
+  # 0.6.53 起基线从 958 变 960（新增 weak_import: PEWriteNVRAMProperty 等），
+  # 所以给一个窄区间；超出区间仍视为构建异常。
+  [ "$NU" -ge 956 ] && [ "$NU" -le 968 ] \
+      || die "未定义符号数异常($NU)，检查 build.json 是否含 mtk_vttramp.cpp"
 else
   echo "   (跳过符号自检：找不到 llvm-nm)"
 fi
