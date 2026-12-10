@@ -2054,3 +2054,31 @@ sta_req_hdr(8B: bss_idx=0, wlan_idx_lo=0, tlv_num=2, is_tlv_append=1)
 1. 把 BSSID 提取改回 **固定偏移 56 + IE 遍历**（不再宽松扫描）；
 2. 目标 BSSID 合法后，依次发 BSS_INFO(conn_state) + STA_REC + AUTH，
    观察 RX 数据环是否出现 `0xb0` auth response。
+
+---
+
+# BSSID 提取修复（固定偏移 56）2026-12-11 06:2x
+
+## 修复
+WA 环扫描帧的 802.11 起点固定为 **56**：
+```
+if (L>80 && b[56]==0x80 && b[57]==0x00) {
+    cand = b + 72;                     /* addr3 = BSSID */
+    校验：非全 0/全 ff、首字节为单播(bit0=0)
+    ch = 遍历 b[56+36 ..] 的 DS 参数(IE 0x03)
+}
+```
+
+## 实测（BSSID 已合法）
+```
+FIRST BSSID 3e:bc:c7:0c:54:f4 ch=11        ← 真实热点
+BSS_INFO conn_state=connected(bssid=3e:bc:c7:0c:54:f4 ch=11)  ✅
+STA_REC_UPDATE peer=3e:bc:c7:0c:54:f4  rc=0                   ✅
+AUTH(open) -> 3e:bc:c7:0c:54:f4 seq=1                          ✅ TX
+RX总=4 beacon=0 auth=0 assoc=0 data=0 other=4                  ← 仍无 auth response
+```
+
+## 判断
+目标 BSSID/信道/STA_REC 都正确了，但固件仍未回投 auth response。
+剩余缺：**BSS_INFO RLM 通道 TLV**（HAL 在 basic 之后紧接着发 `UNI_BSS_INFO_RLM`）与
+`set_bss_pm`。这两个是 HAL `set_associated_bss(1)` 的后半段，我们只发了前半段。

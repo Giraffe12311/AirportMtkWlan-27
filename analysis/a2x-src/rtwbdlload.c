@@ -695,8 +695,14 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
     if(d2!=rd4){ printf("    ring4 didx=%u\n",d2); drain_ack("scan-ev4",50);
       uint8_t*b=WAV+WA_CPU_OFF+last_slot*2048; uint32_t c=DRX2[last_slot*4+1]; uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
       printf("    EV4HEX %u %u ",d2,L); for(uint32_t i=0;i<L;i++)printf("%02x",b[i]); printf("\n");
-      for(uint32_t i=0;i+34<L;i++){ if(b[i]==0x80&&b[i+1]==0x00){ int ch=0; { uint32_t p=i+36+12; while(p+2<L){ uint8_t t=b[p],l=b[p+1]; if(p+2u+l>L)break; if(t==3&&l>=1){ch=b[p+2];break;} p+=2+l; } }
-         if(!g_first_bssid[0]){ g_first_chan=(ch>=1&&ch<=14)?ch:1; memcpy(g_first_bssid,b+i+16,6); printf("    FIRST BSSID %02x:%02x:%02x:%02x:%02x:%02x ch=%d\n",g_first_bssid[0],g_first_bssid[1],g_first_bssid[2],g_first_bssid[3],g_first_bssid[4],g_first_bssid[5],g_first_chan); } break; } } }
+      if(L>80 && b[56]==0x80 && b[57]==0x00){ uint8_t*cand=b+72; int ok=1;
+        for(int q=0;q<6;q++) if(cand[q]==0x00||cand[q]==0xff) ok=0;
+        if(cand[0]&1) ok=0;
+        int ch=0; { uint32_t p=56+36; while(p+2<L){ uint8_t t=b[p],l=b[p+1]; if(p+2u+l>L)break; if(t==3&&l>=1){ch=b[p+2];break;} p+=2+l; } }
+        if(ok && !g_first_bssid[0]){ g_first_chan=(ch>=1&&ch<=14)?ch:1; memcpy(g_first_bssid,cand,6);
+          printf("    FIRST BSSID %02x:%02x:%02x:%02x:%02x:%02x ch=%d\n",g_first_bssid[0],g_first_bssid[1],g_first_bssid[2],g_first_bssid[3],g_first_bssid[4],g_first_bssid[5],g_first_chan); }
+      }
+    usleep(100000);}
     usleep(100000);} 
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
