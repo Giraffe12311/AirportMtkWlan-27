@@ -426,9 +426,22 @@ static void set_rate_txpower_2g(void){
 /* 排空 RX Ring 4 (0xd4540) 查看 TXS(type=0) / TX_FREE(type=1) 报告 */
 
 /* 在当前信道上静听 secs 秒，统计 RX 数据环里来自 target BSSID(addr2/addr3) 的帧 */
+
+/* 整环重填 RX 数据环(0xd4520)：把所有 256 个描述符重新交给硬件，CPU_IDX=255 */
+static void rx_ring_refill(void){
+  for(int i=0;i<256;i++){
+    DDATA[i*4+0]=(uint32_t)(DATAP + (uint64_t)i*2048);
+    DDATA[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);
+    DDATA[i*4+2]=0; DDATA[i*4+3]=0;
+  }
+  __sync_synchronize();
+  wr(0xd4520+8, 255);
+  printf("  [RXREFILL] all 256 desc returned, CPU_IDX=255, DIDX=%u\n", rr(0xd4520+0xc));
+}
 static int rx_sniff_target(const uint8_t *bssid, int secs){
   static uint32_t sc = 0xffffffffu; static int inited=0;
   int total=0, fromt=0, beacons=0;
+  uint32_t didx0 = rr(0xd4520+0xc);
   for(int t=0;t<secs*20;t++){
     uint32_t d=rr(0xd4520+0xc);
     if(!inited){ sc = (d>16)? d-16 : 0; inited=1; }
@@ -448,8 +461,8 @@ static int rx_sniff_target(const uint8_t *bssid, int secs){
     }
     usleep(50000);
   }
-  printf("  [SNIFF ch] 总帧=%d beacon=%d 来自目标BSSID=%d %s\n", total, beacons, fromt,
-         fromt>0?"✅ 信道/接收正常":"⚠️ 未收到目标帧");
+  printf("  [SNIFF ch] 总帧=%d beacon=%d 来自目标BSSID=%d DIDX %u→%u %s\n", total, beacons, fromt,
+         didx0, rr(0xd4520+0xc), fromt>0?"✅ 信道/接收正常":"⚠️ 未收到目标帧");
   return fromt;
 }
 static void poll_txs_wa(int ms){
@@ -968,6 +981,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      /* 扫描结束后固件可能重设 RX 过滤(丢 beacon)，重新清零 RFCR */
      wr(rg(0x820f5000u),0); wr(rg(0x820e5000u),0); usleep(50000);
      printf("  [diag] RFCR re-cleared after scan: b0=0x%08x b1=0x%08x\n", rgr(0x820f5000u), rgr(0x820e5000u));
+     rx_ring_refill();
      set_channel(g_first_chan,0); /* 0=2.4GHz */
      if(!rx_sniff_target(g_first_bssid, 2)){
        printf("  → 单信道扫描兜底 ch=%d\n", g_first_chan);
