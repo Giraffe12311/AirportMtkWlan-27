@@ -2521,3 +2521,27 @@ EFI/OC/Sunrise = 51 MiB          ← 早已放弃的 AppleSunrise 实验残留�
 ## 预期
 - 先验证：**EFI 有空间后开机是否恢复正常**（这是最可能的根因）；
 - 若仍不稳，再叠加 `mtk_delayms=15000` 或 `mtk_txdump=0`。
+
+---
+
+# 开机挂死自检清单（2026-12-11 14:5x）
+
+## 已确认无问题
+| 项 | 结论 |
+|---|---|
+| EFI kext == 本地构建 | ✅ 哈希一致 `5533237b…` |
+| 代码签名 | ✅ `codesign --verify --deep --strict` 通过 |
+| 只启用一个 Wi-Fi kext | ✅ `AirportMtkWlan27=true`，`AirportMtkWlan/MtkWirelessWifi/RTWBuildgeMtk/AppleSunrise=false` |
+| boot-args 无危险开关 | ✅ 无 `mtk_gate/mtk_noscan/mtk_delayms/mtk_txdump/mtk_bootscan` |
+| 热路径日志已移除 | ✅ 二进制里 `RXDUMP` 计数 0（`TXDUMP` 仅剩 opt-in 可控） |
+| EFI 空间 | ✅ 可用 109 MB（此前写满 0 KB 是重要隐患） |
+| 已清理残留 | ✅ `Sunrise/`、`*.prev`、`_backups/`、`AppleSunrise.kext` |
+
+## 仍需注意的风险点（无法完全排除）
+1. `sc_wcl_ready_pending=1` + 立即上报 `DRIVER_READY`：这是新路径，
+   若 27 在 **SCAN 状态之前**就收到 READY，可能触发其它握手逻辑（表现可能仍是启动卡住）；
+2. `begin_scan` 内部仍会在用户打开 Wi-Fi 时执行（`SCAN_REQ`），那条路若卡住**只影响 Wi-Fi**，不影响开机；
+3. `sizeof(struct ieee80211com)` 内的 `sc_wcl_ready_pending` 依赖 HAL 结构布局，已沿用原有字段。
+
+## 结论
+除上述新路径风险外，**没有其余已知问题**。
