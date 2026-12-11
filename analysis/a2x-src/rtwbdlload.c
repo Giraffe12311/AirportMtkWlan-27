@@ -602,14 +602,14 @@ static void poll_txs_wa(int ms){
 #define TXRING 0xd4300u
 struct txwi_t { uint32_t w[8]; uint16_t msdu_id[4]; struct { uint32_t b0; uint16_t len0, len1; uint32_t b1; } ptr[2]; };
 static void tx_kick(uint32_t cidx){ wr(TXRING+8, cidx & 255); }
-static uint32_t g_wcid=0, g_rate=0;
+static uint32_t g_wcid=0, g_rate=0, g_qidx=3, g_txstatus=0;
 static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, const char *tag){
   struct txwi_t *t=(struct txwi_t*)TXWIV;
   memcpy(TXPAY,frame,flen); __sync_synchronize();
   memset(TXWIV,0,64);
   uint32_t tb=(flen+32)&0xffffu;
   /* w0: bytes | MT_TX_TYPE_CT(0) | Q_IDX=3 (VO, HAL 管理帧队列) */
-  t->w[0]=tb | (3u<<25);
+  t->w[0]=tb | ((g_qidx&0x1f)<<25);
   /* w1: LONG_FORMAT | wcid | HDR_FORMAT_802_11 | HDR_INFO(hdrlen/2=12) */
   t->w[1]=0x80000000u|0x00020000u|(12u<<11)|(g_wcid&0x3ffu);
   /* w2: FRAME_TYPE(0) | SUB_TYPE | FIX_RATE | HTC_VLD | MULTICAST(若 addr1 为组播/广播) */
@@ -617,7 +617,7 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, 
   /* w3: REM_TX_COUNT(15) | BA_DISABLE */
   t->w[3]=(15u<<11)|(1u<<28);
   /* w5: 严格照 26 工作驱动 = PID=1（无 TX_STATUS_HOST 位） */
-  t->w[5]=1u;
+  t->w[5]= g_txstatus ? ((1u<<10)|1u) : 1u;
   /* w6: FIXED_BW | rate (0x3fff 保留 MT_TX_RATE_MODE 位，如 OFDM 6M=0x4b) */
   t->w[6]=(1u<<2)|((g_rate&0x3fffu)<<16);
   /* w7: 26 工作驱动为 0 */
@@ -1222,7 +1222,17 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      g_wcid=19; g_rate=0; /* 广播 probe 用 MWX_WTBL_RESERVED(19) + CCK 1Mbps */
      do_probe_req();
      if(g_target[0]) do_probe_ssid(g_target);
-     rx_list_frames(2, 16);
+     /* Q_IDX 0..3 扫描：每档发定向probe,开TX_STATUS_HOST看TXS,再查probe-resp */
+     { for(uint32_t q=0;q<4;q++){
+         g_qidx=q; g_txstatus=1;
+         printf("  --- QIDX=%u probe ---\n", q);
+         if(g_target[0]) do_probe_ssid(g_target); else do_probe_req();
+         poll_txs_wa(120);
+         if(rx_scan_for(0x50, 2, "probe-resp")) printf("  ★★ QIDX=%u 收到 probe response!\n", q);
+       }
+       g_qidx=3; g_txstatus=0;
+     }
+     rx_list_frames(1, 8);
      do_self_rx_test();
      poll_txs_wa(200);
      if(rx_scan_for(0x50, 6, "probe-resp")) printf("  ★★ TX 工作正常（收到 probe response）\n");
