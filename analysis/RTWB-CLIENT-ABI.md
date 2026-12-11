@@ -2593,3 +2593,28 @@ PROBE_REQ(broadcast) →
 TX 已能"发出并回 TXS"，但**没有任何 AP 回应**。下一步必须拿到 **AUTH（单播）的 TXS ACKERR**：
 - ACKERR=0 → AP 收到 → 问题在 RX 解析/auth response 识别；
 - ACKERR=1 → AP 没收到 → TX 功率/速率/帧内容仍有问题。
+
+---
+
+# 信道修复验证（2026-12-11 16:3x）关键结论
+
+## 结果（CANCEL_HW_SCAN + 切信道 + 单信道扫描兜底）
+```
+scan wait done: ring4=30 RXDATA=43
+== CANCEL_HW_SCAN then set_channel ==
+== CHANNEL_SWITCH ch=1 band=0 ==
+[SNIFF] 总帧=16 beacon=3 来自目标=0     ← CANCEL 前为 0/16；现在有 beacon 了
+→ 单信道扫描兜底 ch=1
+[SNIFF] 总帧=14 beacon=6 来自目标=0
+```
+**CANCEL_HW_SCAN 有效**：beacon 从 0 → 3 → 6，说明射频开始真正落在目标信道。
+但**仍未收到"目标 BSSID"的 beacon**，且 probe/auth 仍 ACKERR=1。
+
+## 重要推论
+- RX 能收到同信道其他 AP 的 beacon（说明信道与接收正常）；
+- 但**任何 AP 都不回应我们的 probe**（ch1 有强信号 DZU_net 也不回）；
+- TXS 显示 ACKERR=1 且 rate=0x28(idx=40，非法)。
+
+### → 瓶颈已收敛为"TX 帧无法被 AP 解码"
+最可能：TXWI 的固定速率字段未生效 / 速率非法 / 或 TX 帧 payload 未被硬件正确读取。
+下一诊断：SNIFF 打印收到的 beacon 的 BSSID+SSID（确认落在哪个信道），并针对**强信号 AP(DZU_net)** 做 probe 响应测试。
