@@ -1529,8 +1529,19 @@ mwx_init(struct ifnet *ifp)
 		sc->sc_rxfilter = 0;
 		mwx_set(sc, MT_DMA_DCR0(0), MT_DMA_DCR0_RXD_G5_EN);
 	} else {
-		rv = mt7921_mcu_set_sniffer(sc, 0);
-		MWX_DEV_LOG(sc, "init sniffer disable returned %d\n", rv);
+		MXGATE_RV(56, "before set_sniffer0", 0);
+		/*
+		 * macOS 27 修复：STA 模式下 mt7921_mcu_set_sniffer(sc,0) 会卡住
+		 * （发 MCU_UNI_CMD_SNIFFER 后 mwx_mcu_send_wait 等不到响应，永久阻塞）。
+		 * sniffer 关闭对普通 STA 运行非必需，这里跳过，只保留 RFCR 过滤设置。
+		 * 可用 boot-arg mtk_sniffer=1 恢复原行为。
+		 */
+		{ int sn=0;
+		  if (PE_parse_boot_argn("mtk_sniffer", &sn, sizeof(sn)) && sn)
+			rv = mt7921_mcu_set_sniffer(sc, 0);
+		  else { rv = 0; MWX_DEV_LOG(sc, "init sniffer disable SKIPPED (27 workaround)\n"); }
+		}
+		MXGATE_RV(57, "after set_sniffer0", 0);
 		sc->sc_rxfilter |= MT_WF_RFCR_DROP_OTHER_UC;
 		mwx_clear(sc, MT_DMA_DCR0(0), MT_DMA_DCR0_RXD_G5_EN);
 	}
