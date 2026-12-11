@@ -512,6 +512,9 @@ static void rx_list_frames(int secs, int maxn){
       uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
       uint8_t*b=DATAV+idx*2048; int o=find11(b,L);
       if(o>=0){ uint8_t f0=b[o],f1=b[o+1];
+        /* 记录 AP MAC：数据帧 a2 就是 AP；用于后续对该 AP 发 auth */
+        if(((f0>>2)&3)==2){ uint8_t*ap=b+o+10; int z=0,ff=0; for(int q=0;q<6;q++){if(!ap[q])z++;if(ap[q]==0xff)ff++;}
+          if(z<6&&ff<6){ memcpy(g_seen_bssid,ap,6); } }
         printf("    fc=%02x%02x ty=%d st=%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x a3=%02x:%02x:%02x:%02x:%02x:%02x len=%u\n",
           f0,f1,(f0>>2)&3,(f0>>4)&0xf, b[o+4],b[o+5],b[o+6],b[o+7],b[o+8],b[o+9],
           b[o+10],b[o+11],b[o+12],b[o+13],b[o+14],b[o+15], b[o+16],b[o+17],b[o+18],b[o+19],b[o+20],b[o+21], L);
@@ -796,6 +799,7 @@ static int wa_scan_for(uint8_t want_fc, int secs, const char *tag, int dump_othe
         if(!((ty==0&&(st==0x8||st==0x5||st==0xb||st==0x1||st==0xd))||(ty==2&&(st==0||st==8)))) continue;
         uint8_t*a2=b+o+10; int zz=0,ff=0; for(int q=0;q<6;q++){ if(!a2[q])zz++; if(a2[q]==0xff)ff++; }
         if(zz==6||ff==6) continue;
+        if((want_fc&0x0c)==0 && (f1&0x03)) continue;
         if(f0==want_fc){
           printf("      [%s] ★FOUND@%u fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x\n",
             tag,o,f0,f1, b[o+4],b[o+5],b[o+6],b[o+7],b[o+8],b[o+9], b[o+10],b[o+11],b[o+12],b[o+13],b[o+14],b[o+15]);
