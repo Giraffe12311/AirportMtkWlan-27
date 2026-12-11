@@ -425,20 +425,26 @@ static void set_rate_txpower_2g(void){
 
 /* 排空 RX Ring 4 (0xd4540) 查看 TXS(type=0) / TX_FREE(type=1) 报告 */
 static void poll_txs_wa(int ms){
+  static uint32_t wac = 0xffffffffu; static int winit=0;
   for(int t=0;t<ms;t++){
     uint32_t d2=rr(0xd4540+0xc);
-    if((rd4 & 511u) == (d2 & 511u)){ usleep(1000); continue; }
-    while((rd4 & 511u) != (d2 & 511u)){
-      uint32_t idx = rd4 & 511u; rd4++;
+    if(!winit){ wac = d2; winit=1; }
+    if(wac == d2){ usleep(1000); continue; }
+    int n=0;
+    while(wac != d2 && n<32){
+      uint32_t idx = wac & 511u; wac++; n++;
       uint32_t c = DRX2[idx*4+1];
       uint32_t L = (c>>16)&0x3fff; if(L>2048) L=2048;
       uint8_t *b = WAV + WA_CPU_OFF + idx*2048;
       uint32_t w0 = *(uint32_t*)b;
       uint32_t ptype = (w0>>27)&0x1fu;
-      if(ptype==0 || ptype==1 || L<128){
-        printf("    [WA-TXS] slot=%u ptype=%u L=%u:", idx, ptype, L);
-        for(uint32_t i=0; i+4<=L && i<64; i+=4) printf(" %08x", *(uint32_t*)(b+i));
-        printf("\n");
+      if(ptype==0){   /* TXS */
+        uint32_t txs0=w0, ackerr=(txs0>>16)&7u, rate=txs0&0x3fffu;
+        uint32_t mode=(rate&0x3c0u)>>6, ridx=rate&0x3fu;
+        printf("    [TXS] slot=%u ACKERR=%u rate(mode=%u idx=%u) txs0=%08x w1=%08x w2=%08x w3=%08x w4=%08x\n",
+          idx, ackerr?1:0, mode, ridx, txs0, *(uint32_t*)(b+4), *(uint32_t*)(b+8), *(uint32_t*)(b+12), *(uint32_t*)(b+16));
+      } else if(ptype==6){
+        printf("    [NOTIFY] slot=%u L=%u w0=%08x w1=%08x\n", idx, L, w0, *(uint32_t*)(b+4));
       }
       DRX2[idx*4+0]=(uint32_t)(PWA + (uint64_t)idx*2048);
       DRX2[idx*4+1]=((2048u&0x3fff)<<16)|(1u<<30);
@@ -929,6 +935,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      }
      g_wcid=19; g_rate=0; /* 广播 probe 用 MWX_WTBL_RESERVED(19) + CCK 1Mbps */
      do_probe_req();
+     poll_txs_wa(300);
      if(rx_scan_for(0x50, 6, "probe-resp")) printf("  ★★ TX 工作正常（收到 probe response）\n");
      else printf("  ✗ 连 probe response 都没有 → 检查上方 [WA-TXS] 输出\n");
      sta_rec_peer(g_first_bssid);
