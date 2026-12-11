@@ -101,7 +101,7 @@ static void buslead(uint64_t on){uint64_t in[1]={on},o[1]={0};uint32_t oc=0;IOCo
 static volatile uint32_t *D17,*D16,*DRX,*DRX2,*DDATA,*DTX; static uint8_t*TXWIV,*TXPAY; static uint64_t PTX,PTXWI,PTXPAY; static uint32_t txprod=0; static uint8_t g_first_bssid[6]; static int g_first_chan=0; static uint8_t g_ssid[32]; static int g_ssid_len=0;
 static char g_target[33]; static uint8_t g_tbssid[6]; static int g_tchan=0;
 static uint8_t g_seen_bssid[6]; static int g_seen_ch=0; static uint8_t*DATAV; static uint64_t PDATA,DATAP; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
-static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
+static uint32_t p17=0,p16=0; static int g_wa_n=512; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 static int last_rx=0, last_rx2=0, last_wa=0; static uint32_t rd0=0, rd4=0; static int ce_opt=7; static uint32_t last_slot=0,last_off=0;
@@ -116,7 +116,7 @@ static int drain_ack(const char*tag,int ms){
       uint32_t i0=rd0&7; if(!(DRX[i0*4+1]&0x80000000u)){ usleep(1000); continue; }
       idx=i0; rd0++; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; last_wa=0;
     } else {
-      uint32_t i4=rd4&511; if(!(DRX2[i4*4+1]&0x80000000u)){ usleep(1000); continue; }  /* 只消费已填充槽 */
+      uint32_t i4=rd4 % (uint32_t)g_wa_n; if(!(DRX2[i4*4+1]&0x80000000u)){ usleep(1000); continue; }  /* 只消费已填充槽 */
       idx=i4; rd4++; DR=DRX2; base=0xd4540; b=WAV+WA_CPU_OFF+idx*2048; last_wa=1;
     }
     last_slot=idx; last_off=0;
@@ -569,7 +569,7 @@ static void poll_txs_wa(int ms){
     if(wac == d2){ usleep(1000); continue; }
     int n=0;
     while(wac != d2 && n<32){
-      uint32_t idx = wac & 511u; wac++; n++;
+      uint32_t idx = wac % (uint32_t)g_wa_n; wac++; n++;
       uint32_t c = DRX2[idx*4+1];
       uint32_t L = (c>>16)&0x3fff; if(L>2048) L=2048;
       uint8_t *b = WAV + WA_CPU_OFF + idx*2048;
@@ -1089,7 +1089,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  mach_vm_address_t ba=0;mach_vm_size_t bs=0; if(IOConnectMapMemory64(C,0,mach_task_self(),&ba,&bs,kIOMapAnywhere))return 3; BAR=(volatile uint8_t*)ba;
  uint64_t a1,a2,a3,a4; void*v1,*v2,*v3,*v4;
  if(dmalloc(0x1000,&a1,&P17,&v1))return 4; if(dmalloc(0x1000,&a2,&P16,&v2))return 4; if(dmalloc(0x1000,&a3,&PRX,&v3))return 4; {uint64_t a5; void*v5; if(dmalloc(0x2000,&a5,&P2,&v5))return 4; DRX2=(volatile uint32_t*)v5;}
- {uint64_t a6,a7; void*v6,*v7; if(dmalloc(0x100000,&a6,&PWA,&v6))return 4; if(dmalloc(0x1000,&a7,&PWA2,&v7))return 4; WAV=(uint8_t*)v6; memset(WAV,0,0x100000);
+ {uint64_t a6,a7; void*v6,*v7; g_wa_n=512; if(dmalloc(0x100000,&a6,&PWA,&v6)){ printf("  1MB WA alloc failed, fallback 512KB (WA ring=256)\n"); g_wa_n=256; a6=0; if(dmalloc(0x80000,&a6,&PWA,&v6))return 4; } if(dmalloc(0x1000,&a7,&PWA2,&v7))return 4; WAV=(uint8_t*)v6; memset(WAV,0,(size_t)g_wa_n*2048);
  {uint64_t a8,a9; void*v8,*v9; if(dmalloc(0x1000,&a8,&PDATA,&v8))return 4; if(dmalloc(0x80000,&a9,&DATAP,&v9))return 4; DDATA=(volatile uint32_t*)v8; DATAV=(uint8_t*)v9; memset((void*)DDATA,0,0x1000); memset(DATAV,0,0x80000); printf("RXDATA desc=0x%llx buf=0x%llx\n",(unsigned long long)PDATA,(unsigned long long)DATAP);}
  {uint64_t t1,t2,t3; void*v1,*v2,*v3;
   if(dmalloc(0x1000,&t1,&PTX,&v1))return 4; if(dmalloc(0x1000,&t3,&PTXWI,&v3))return 4; if(dmalloc(0x1000,&t2,&PTXPAY,&v2))return 4;
@@ -1115,8 +1115,8 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  wr(R16,(uint32_t)P16);wr(R16+4,128);wr(R16+8,0);wr(R16+0xc,0);
  for(int i=0;i<8;i++){DRX[i*4]=(uint32_t)(BIGP+RXOFF+i*2048);DRX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX[i*4+2]=0;DRX[i*4+3]=0;}
  wr(RXR,(uint32_t)PRX);wr(RXR+4,8);wr(RXR+8,7);wr(RXR+0xc,0);
- for(int i=0;i<512;i++){DRX2[i*4]=(uint32_t)(PWA+i*2048);DRX2[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX2[i*4+2]=0;DRX2[i*4+3]=0;}
- wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,512);wr(0xd4540+8,511);wr(0xd4540+0xc,0);
+ for(int i=0;i<g_wa_n;i++){DRX2[i*4]=(uint32_t)(PWA+i*2048);DRX2[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX2[i*4+2]=0;DRX2[i*4+3]=0;}
+ wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,(uint32_t)g_wa_n);wr(0xd4540+8,(uint32_t)(g_wa_n-1));wr(0xd4540+0xc,0);
  for(int i=0;i<256;i++){DDATA[i*4]=(uint32_t)(DATAP+i*2048);DDATA[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DDATA[i*4+2]=0;DDATA[i*4+3]=0;}
  wr(0xd4520,(uint32_t)PDATA);wr(0xd4520+4,256);wr(0xd4520+8,255);wr(0xd4520+0xc,0);
  for(int i=0;i<256;i++)DTX[i*4+1]=0; wr(TXRING,(uint32_t)PTX);wr(TXRING+4,256);wr(TXRING+8,0);wr(TXRING+0xc,0);
