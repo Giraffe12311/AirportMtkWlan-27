@@ -439,6 +439,47 @@ static void rx_ring_refill(void){
   wr(0xd4520+8, 255);
   printf("  [RXREFILL] all 256 desc returned, CPU_IDX=255, DIDX=%u\n", rr(0xd4520+0xc));
 }
+
+/* 诊断：把 RX 数据环里 N 帧完整 dump（RXD 全部 dword + 前 96 字节 hex）
+   用于离线确定 RXD 头长度与 802.11 起点，避免解析器错位误判 */
+static void rx_dump_frames(int nframes){
+  static uint32_t dc = 0xffffffffu; static int din=0;
+  int got=0; printf("== RX FULL DUMP (最多 %d 帧) ==\n", nframes);
+  for(int t=0;t<60 && got<nframes;t++){
+    uint32_t d=rr(0xd4520+0xc);
+    if(!din){ dc=(d>16)?d-16:0; din=1; }
+    while(dc!=d && got<nframes){
+      uint32_t idx=dc%256; dc++;
+      uint32_t c=DDATA[idx*4+1];
+      if((c&0x80000000u)==0) continue;
+      uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
+      uint8_t*b=DATAV+idx*2048;
+      printf("  FRM slot=%u ctrl=0x%08x L=%u\n", idx, c, L);
+      printf("    dw0-7:");
+      for(int i=0;i<8;i++) printf(" %08x", *(uint32_t*)(b+i*4));
+      printf("\n    hex:");
+      uint32_t zmax=(L<96)?L:96;
+      for(uint32_t z=0;z<zmax;z++){ if(z%16==0)printf(" |"); printf("%02x",b[z]); }
+      printf("\n");
+      /* 尝试在 0..80 找 802.11 合理头，打印候选 */
+      for(uint32_t o=0;o+24<L && o<80;o++){
+        uint8_t f0=b[o],f1=b[o+1];
+        if((f0&0x03)!=0 || f1!=0) continue;
+        int ty=(f0>>2)&3, st=(f0>>4)&0xf;
+        if(!((ty==0&&(st==0x8||st==0x5||st==0xb||st==0x1||st==0xd))||(ty==2&&(st==0||st==8)))) continue;
+        uint8_t*a2=b+o+10; int zz=0,ff=0; for(int q=0;q<6;q++){ if(!a2[q])zz++; if(a2[q]==0xff)ff++; }
+        if(zz==6||ff==6) continue;
+        printf("    cand@%u fc=%02x ty=%d st=%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x a3=%02x:%02x:%02x:%02x:%02x:%02x\n",
+          o,f0,ty,st, b[o+4],b[o+5],b[o+6],b[o+7],b[o+8],b[o+9], b[o+10],b[o+11],b[o+12],b[o+13],b[o+14],b[o+15],
+          b[o+16],b[o+17],b[o+18],b[o+19],b[o+20],b[o+21]);
+        break;
+      }
+      got++;
+    }
+    usleep(50000);
+  }
+  printf("== RX FULL DUMP END (%d 帧) ==\n", got);
+}
 static int rx_sniff_target(const uint8_t *bssid, int secs){
   static uint32_t sc = 0xffffffffu; static int inited=0;
   int total=0, fromt=0, beacons=0;
@@ -1055,7 +1096,9 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      rx_ring_refill();
      set_rx_path(g_first_chan,0);
      set_channel(g_first_chan,0); /* 0=2.4GHz */
-     if(!rx_sniff_target(g_first_bssid, 2)){
+     rx_sniff_target(g_first_bssid, 2);
+     rx_dump_frames(5);
+     if(0){
        printf("  → 单信道扫描兜底 ch=%d\n", g_first_chan);
        g_scan_only_ch=g_first_chan; g_scan_only_band=0;
        do_scan(2); usleep(200000);
