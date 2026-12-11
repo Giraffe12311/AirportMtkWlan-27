@@ -566,12 +566,12 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, 
   t->w[2]=(0u<<4)|(subtype&0x0f)|(1u<<31)|(1u<<13)|((flen>=5 && (frame[4]&1))?(1u<<10):0u);
   /* w3: REM_TX_COUNT(15) | BA_DISABLE */
   t->w[3]=(15u<<11)|(1u<<28);
-  /* w5: MT_TXD5_TX_STATUS_HOST(bit10) | PID(>=3, 触发硬件回 TXS) */
-  t->w[5]=(1u<<10)|3u;
+  /* w5: 严格照 26 工作驱动 = PID=1（无 TX_STATUS_HOST 位） */
+  t->w[5]=1u;
   /* w6: FIXED_BW | rate (0x3fff 保留 MT_TX_RATE_MODE 位，如 OFDM 6M=0x4b) */
   t->w[6]=(1u<<2)|((g_rate&0x3fffu)<<16);
-  /* w7: TYPE/SUB_TYPE */
-  t->w[7]=((0u<<20)&0x00300000u)|((subtype<<16)&0x000f0000u);
+  /* w7: 26 工作驱动为 0 */
+  t->w[7]=0u;
   static uint32_t g_msdu=2; g_msdu++;
   if(g_msdu > 0x7ff0u) g_msdu = 3;
   t->msdu_id[0]=(uint16_t)(0x8000u | (g_msdu & 0x7fffu)); /* VALID|唯一idx(>=3) */
