@@ -112,11 +112,15 @@ static int drain_ack(const char*tag,int ms){
     if(d2!=rd4) hit=2; else if(d1!=rd0) hit=1;
     if(!hit){ if(got) break; usleep(1000); continue; }
     uint32_t idx; uint32_t base;
-    if(hit==1){ idx=rd0&7; rd0++; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; last_wa=0; }
-    else { idx=rd4&511; rd4++; DR=DRX2; base=0xd4540; b=WAV+WA_CPU_OFF+idx*2048; last_wa=1; }
+    if(hit==1){
+      uint32_t i0=rd0&7; if(!(DRX[i0*4+1]&0x80000000u)){ usleep(1000); continue; }
+      idx=i0; rd0++; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; last_wa=0;
+    } else {
+      uint32_t i4=rd4&511; if(!(DRX2[i4*4+1]&0x80000000u)){ usleep(1000); continue; }  /* 只消费已填充槽 */
+      idx=i4; rd4++; DR=DRX2; base=0xd4540; b=WAV+WA_CPU_OFF+idx*2048; last_wa=1;
+    }
     last_slot=idx; last_off=0;
     uint32_t c=DR[idx*4+1];
-    if((c & 0x80000000u)==0 && hit==2){ /* DMA_DONE 未置：跳过但仍推进 */ }
     printf("  [%s] ack ring%u slot=%u ctrl=0x%08x len=%u d0=%02x%02x%02x%02x\n",tag,hit==1?0:4,idx,c,(c>>16)&0x3fff,b[0],b[1],b[2],b[3]);
     wr(base+8, hit==1? rd0 : rd4);
     got=1;
@@ -827,7 +831,10 @@ static int rx_scan_for(uint8_t want_fc, int secs, const char *tag){
         int o = find11(b, L);
         if(o>=0){
           uint8_t *f = b + o;
-          if(f[0]==want_fc){
+          int okm=1;
+          if((want_fc & 0x0c)==0){ if(f[1]&0x03) okm=0; }          /* 管理帧不应有 ToDS/FromDS */
+          { int zz=0,ff=0; for(int q=0;q<6;q++){ if(!f[q+4])zz++; if(f[q+4]==0xff)ff++; } if(zz==6||ff==6) okm=0; }
+          if(okm && f[0]==want_fc){
             match = 1; mf0 = f[0]; mf1 = f[1];
             memcpy(ma1, f+4, 6); memcpy(ma2, f+10, 6);
           }
