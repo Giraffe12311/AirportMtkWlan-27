@@ -2848,3 +2848,19 @@ fc=1422/e479/047b ... (control 类)
 ## B 路线最终结论
 可达成：桥/BAR/DMA/固件下载/启动/读MAC/寄存器/扫描/混杂收帧/TX 提交。
 无法达成：让 TX 帧被 AP 接收 → 因此无法关联/WPA2/上网。
+
+---
+
+# 2026-12-11 22:0x 审核发现：桥 dmaAlloc 返回 0xE00002BD=kIOReturnNoMemory
+
+## 现象
+干净启动后工具在 `dmalloc 0x100000`(1MB, WA环) 失败：0xE00002BD = **kIOReturnNoMemory**。
+之前的 4×4KB + 8KB 小分配都成功 → 说明不是完全没内存，而是 1MB 分配失败（碎片/上限/被占用）。
+
+## 可能原因
+1. 我们把 27 的 AppleSunriseWlan.dext 换成了 26 版，kernelmanagerd "realize" 该 dext 时可能占用了
+   IOKit/PCI 资源，影响桥的 DMA 分配 → 已**恢复 27 原版 dext**（arm64e，已签名）以排除；
+2. 桥 DMA 堆碎片/上限。
+
+## 待验证
+重启后重跑；若仍 NoMemory，则把 WA 环从 512 降到 256(512KB) 并分块分配。
