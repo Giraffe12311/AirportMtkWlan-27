@@ -6243,7 +6243,12 @@ mwx_dma_tx_enqueue(struct mwx_softc *sc, struct mwx_queue *q, struct mbuf *m)
 
 	nsegs = md->md_map->dm_nsegs;
 
-	if (q == &sc->sc_txmcuq) {
+	/* 仅记录前 24 个数据帧，限制量级以免拖慢启动（上次无限量导致 boot 挂起） */
+	static uint32_t txd_data_n;
+	if (q == &sc->sc_txq && txd_data_n >= 24)
+		; /* 超出配额：不打印 */
+	else if (q == &sc->sc_txq || q == &sc->sc_txmcuq) {
+		if (q == &sc->sc_txq) txd_data_n++;
 		uint32_t *tp = mtod(m, uint32_t *);
 		int ml = mbuf_pkthdr_len(m);
 		MWX_DEV_LOG(sc, "TXDUMP len=%d w0..w15: %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x bw0=%u/%u\n",
