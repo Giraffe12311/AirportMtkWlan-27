@@ -424,6 +424,30 @@ static void set_rate_txpower_2g(void){
 }
 
 /* 排空 RX Ring 4 (0xd4540) 查看 TXS(type=0) / TX_FREE(type=1) 报告 */
+
+/* 在当前信道上静听 secs 秒，统计 RX 数据环里来自 target BSSID(addr2/addr3) 的帧 */
+static void rx_sniff_target(const uint8_t *bssid, int secs){
+  static uint32_t sc = 0xffffffffu; static int inited=0;
+  int total=0, fromt=0, beacons=0;
+  for(int t=0;t<secs*20;t++){
+    uint32_t d=rr(0xd4520+0xc);
+    if(!inited){ sc = (d>16)? d-16 : 0; inited=1; }
+    while(sc != d && total < 400){
+      uint32_t idx = sc%256; sc++; total++;
+      uint32_t c=DDATA[idx*4+1]; uint8_t*b=DATAV+idx*2048;
+      uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
+      for(uint32_t o=0;o+24<L && o<160;o++){
+        if((b[o]&0x03)!=0) continue;
+        int ty=(b[o]>>2)&3;
+        if(ty==0 && b[o+1]==0 && ((b[o]>>4)&0xf)==0x8){ beacons++;
+          if(!memcmp(b+o+10,bssid,6)||!memcmp(b+o+16,bssid,6)) fromt++; break; }
+      }
+    }
+    usleep(50000);
+  }
+  printf("  [SNIFF ch] 总帧=%d beacon=%d 来自目标BSSID=%d %s\n", total, beacons, fromt,
+         fromt>0?"✅ 信道/接收正常":"⚠️ 未收到目标帧");
+}
 static void poll_txs_wa(int ms){
   static uint32_t wac = 0xffffffffu; static int winit=0;
   for(int t=0;t<ms;t++){
@@ -928,6 +952,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
    if(g_tbssid[0]){ memcpy(g_first_bssid,g_tbssid,6); g_first_chan=g_tchan; }
    if(g_first_bssid[0]){ set_channel(g_first_chan,0); /* 0=2.4GHz */
+     rx_sniff_target(g_first_bssid, 2);
      /* 正确时序：先广播 probe 测试空口发射 + TXS，再 STA_REC + AUTH → ASSOC → BSS/RLM/PM */
      { uint32_t g=rr(GLO);
        printf("  [diag] GLO=0x%08x TX_EN=%u RX_EN=%u | TXRING base=0x%08x cnt=%u cidx=%u didx=%u ext=0x%08x\n",
