@@ -447,15 +447,10 @@ int bus_dmamem_alloc(bus_dma_tag_t tag, bus_size_t size, bus_size_t alignment, b
 	segs->buf = alloc_dma_memory(size, alignment);
 	if (segs->buf == 0)
 		return 1;
+	CM("adm:pre-getpa");
 	segs->ds_addr = segs->buf->getPhysicalAddress();
 	segs->ds_len = size;
-	{
-		IOByteCount sl = 0;
-		addr64_t a0 = segs->buf->getPhysicalSegment(0, &sl, 0);
-		CMF("adm:phys paddr=0x%llx seg0=0x%llx len=%llu size=%zu",
-		    (unsigned long long)segs->ds_addr,
-		    (unsigned long long)a0, (unsigned long long)sl, (size_t)size);
-	}
+	CMF("adm:phys paddr=0x%llx size=%zu", (unsigned long long)segs->ds_addr, (size_t)size);
 	if (rsegs)
 		*rsegs = 1;
 	return 0;
@@ -485,7 +480,9 @@ int bus_dmamem_map(bus_dma_tag_t tag, bus_dma_segment_t *segs, int nsegs, size_t
 	// ignore flags, the memory is already mapped as one segment by the call to bus_dmamem_alloc so just return the virtual address
 	if (segs == 0 || segs->buf == 0 || kvap == 0)
 		return 1;
+	CM("adm:map-pre");
 	*kvap = segs->buf->getBytesNoCopy();
+	CMF("adm:map-post va=%p", *kvap);
 	return 0;
 }
 
