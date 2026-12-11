@@ -442,6 +442,20 @@ static void rx_ring_refill(void){
 
 /* 诊断：把 RX 数据环里 N 帧完整 dump（RXD 全部 dword + 前 96 字节 hex）
    用于离线确定 RXD 头长度与 802.11 起点，避免解析器错位误判 */
+
+/* 802.11 起点：实测 RX 数据环为 offset 56（与 WA 扫描帧一致）。带回退扫描。 */
+static int find11(const uint8_t *b, uint32_t L){
+  int cands[4]={56,40,64,72};
+  for(int i=0;i<4;i++){ int o=cands[i]; if((uint32_t)o+24>L) continue;
+    uint8_t f0=b[o]; if((f0&3)!=0) continue; int ty=(f0>>2)&3; if(ty>2) continue; int st=(f0>>4)&0xf;
+    if(ty==0 && !(st==8||st==5||st==0xb||st==1||st==0xd||st==0xc||st==0xa||st==0x9)) continue;
+    if(ty==2 && !(st==0||st==8||st==4)) continue;
+    uint8_t*a2=b+o+10; int zz=0,ff=0; for(int q=0;q<6;q++){if(!a2[q])zz++;if(a2[q]==0xff)ff++;}
+    if(zz==6||ff==6) continue;
+    return o;
+  }
+  return -1;
+}
 static void rx_dump_frames(int nframes){
   static uint32_t dc = 0xffffffffu; static int din=0;
   int got=0; printf("== RX FULL DUMP (最多 %d 帧) ==\n", nframes);
@@ -495,17 +509,21 @@ static int rx_sniff_target(const uint8_t *bssid, int secs){
       { static int dumped=0; if(dumped<3 && L>32){ dumped++;
           printf("      DUMP slot=%u ctrl=0x%08x L=%u:", idx, c, L);
           for(uint32_t z=0; z<L && z<64; z++) printf("%02x", b[z]); printf("\n"); } }
-      for(uint32_t o=0;o+24<L && o<160;o++){
-        if((b[o]&0x03)!=0) continue;
-        int ty=(b[o]>>2)&3;
-        if(ty==0 && b[o+1]==0 && ((b[o]>>4)&0xf)==0x8){ beacons++;
-          if(!g_seen_bssid[0]){ uint8_t*bm=b+o+16; int z=0; for(int q2=0;q2<6;q2++) if(!bm[q2])z++;
-            if(z<6){ memcpy(g_seen_bssid,bm,6); g_seen_ch=g_first_chan;
-              printf("      [SEEN] 用当前信道实收的AP: %02x:%02x:%02x:%02x:%02x:%02x\n",bm[0],bm[1],bm[2],bm[3],bm[4],bm[5]); } }
-          if(beacons<=6){ uint8_t*bm=b+o+16; char ss[33]; int sl=0;
-            uint32_t q=(uint32_t)o+36; while(q+2<L){ uint8_t t2=b[q],l2=b[q+1]; if(q+2u+l2>L)break; if(t2==0&&l2<=32){memcpy(ss,b+q+2,l2);sl=l2;break;} q+=2+l2; }
-            ss[sl]=0; printf("      beacon %02x:%02x:%02x:%02x:%02x:%02x '%s'\n",bm[0],bm[1],bm[2],bm[3],bm[4],bm[5],ss); }
-          if(!memcmp(b+o+10,bssid,6)||!memcmp(b+o+16,bssid,6)) fromt++; break; }
+      { int o=find11(b,L);
+        if(o>=0){ uint8_t f1=b[o+1]; int ty=(b[o]>>2)&3, st=(b[o]>>4)&0xf;
+          if(ty==0 && st==0x8){
+            beacons++;
+            uint8_t*bm=b+o+16;
+            if(!g_seen_bssid[0]){ int z=0; for(int q2=0;q2<6;q2++) if(!bm[q2])z++;
+              if(z<6){ memcpy(g_seen_bssid,bm,6); g_seen_ch=g_first_chan;
+                printf("      [SEEN] 当前信道实收AP: %02x:%02x:%02x:%02x:%02x:%02x\n",bm[0],bm[1],bm[2],bm[3],bm[4],bm[5]); } }
+            if(beacons<=6){ char ss[33]; int sl=0;
+              uint32_t q=(uint32_t)o+36; while(q+2<L){ uint8_t t2=b[q],l2=b[q+1]; if(q+2u+l2>L)break; if(t2==0&&l2<=32){memcpy(ss,b+q+2,l2);sl=l2;break;} q+=2+l2; }
+              ss[sl]=0; printf("      beacon %02x:%02x:%02x:%02x:%02x:%02x '%s'\n",bm[0],bm[1],bm[2],bm[3],bm[4],bm[5],ss); }
+            if(!memcmp(b+o+10,bssid,6)||!memcmp(bm,bssid,6)) fromt++;
+          }
+          (void)f1;
+        }
       }
     }
     usleep(50000);
@@ -781,16 +799,9 @@ static int rx_scan_for(uint8_t want_fc, int secs, const char *tag){
       int match = 0;
       uint8_t mf0=0, mf1=0, ma1[6]={0}, ma2[6]={0};
       if(L >= 30){
-        uint32_t r1 = *(uint32_t*)(b+4), r2 = *(uint32_t*)(b+8);
-        int nr = 6;
-        if(r1&(1u<<14)) nr+=4;
-        if(r1&(1u<<11)) nr+=4;
-        if(r1&(1u<<12)) nr+=2;
-        if(r1&(1u<<13)) nr+=2;
-        if(r1&(1u<<15)) nr+=18;
-        int gap = nr*4 + 2*((r2>>14)&3);
-        if((uint32_t)gap+24 <= L){
-          uint8_t *f = b + gap;
+        int o = find11(b, L);
+        if(o>=0){
+          uint8_t *f = b + o;
           if(f[0]==want_fc){
             match = 1; mf0 = f[0]; mf1 = f[1];
             memcpy(ma1, f+4, 6); memcpy(ma2, f+10, 6);
