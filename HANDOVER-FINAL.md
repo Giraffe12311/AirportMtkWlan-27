@@ -140,3 +140,41 @@ sudo tcpdump -i wlan0mon -e -y IEEE802_11 -c 100
 - ✅ RX 三环收帧（事件/WA/数据）
 - ✅ TX 环 + TXWI 完整实现（描述符被硬件消费）
 - ⚠️ TX 上空气未成功（已定位到桥/固件边界）
+
+---
+
+## 附录 A：2026-12-11 当日深度进展（B 路线桥+用户态）
+
+### A.1 已确认可达的能力（B 路线）
+- 桥绑定 MT7922 / BAR0 1MiB / DMA / 各 WFDMA 环
+- 完整固件下载（1.16MB 全 ACK）→ 启动 N9=0x3 → 读 MAC `00:41:0e:9f:94:f5`
+- MAC 寄存器初始化 / 通道域 / EFUSE / RX 过滤(RFCR)
+- **扫描并解析真实 SSID/BSSID/信道**（多次成功，含用户热点 iQOO Neo7）
+- **RX 数据环确认可正常收帧**（`DMA_DONE` 校验后修正了此前误判）
+- TX 通路（TXWI + TX prefetch + TXS 状态报告）、`MAC_INIT_CTRL`/`txpower`/`EDCA`/`BSS`/`RLM`/`STA_REC` 全 rc=0
+
+### A.2 唯一未攻克：TX 帧恒 `ACK_TIMEOUT`
+- 所有 TX（广播 probe / 单播 auth）TXS 恒 `ACKERR=1`（`MT_TXS0_ACK_TIMEOUT`）
+- 已排除的可控变量：TXWI 字段（与 mt76 逐字段一致）、TX_DMA_EN、TX prefetch、
+  wcid/rate 组合、WTBL(hdr_trans)、D-cache 一致性(`__builtin___clear_cache`)、
+  目标 AP 在场性、txpower 命令（均被固件接受）
+- 结论：剩余在固件/PHY 内部（发射功率校准 / band-phy enable 时序 / bridge TX DMA 语义），
+  无空口抓包条件下只能盲试。
+
+### A.3 关键踩坑补充
+1. **RX 数据环读槽必须校验 `ctrl & (1<<31)`（DMA_DONE）**，否则会读到未填充的陈旧槽
+   （`ctrl=0x48000000, len=2048`），导致误判"收不到帧"。
+2. `CHANNEL_SWITCH(0x8ed)` 返回 rc=0 但需配合 `SET_RX_PATH(0x4eed)`；扫描后建议先
+   `CANCEL_HW_SCAN(0x4001b)`。
+3. 测试目标用**稳定 AP**（不要用手机热点，随时开关/换信道）。
+4. `SET_RATE_TX_POWER(0x4005d)` HAL 是 fire-and-forget（不等 ACK），
+   构造须 `ver=0/len=0/n_chan=8/alpha2="00"`。
+
+### A.4 A 路线（原生 kext）现状
+- 外部修复包（独立 IOWorkLoop / 异步 thread_call join / 异步 DRIVER_READY via task_add）
+  已合入并可编译（仅新增内核导出符号 `IOWorkLoop::workLoop`，其他 kext 已在用，可注入）；
+- **但开机仍挂起**（比不加补丁的定位更靠后），本机暂不可用 → EFI 已回退桥模式。
+
+### A.5 引导故障根因（已修）
+EFI `Kexts/AppleSunrise.kext` 被删除但 `config.plist` 仍引用 → OpenCore 悬空引用导致引导不稳。
+已从 `Kernel.Add` 移除该条目；现 EFI 配置一致、无缺失 kext、桥模式、系统稳定。
