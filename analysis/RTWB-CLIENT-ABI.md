@@ -2913,3 +2913,31 @@ fc=1422/e479/047b ... (control 类)
 
 → 再次印证：B 路线（用户态+桥）的 TX 上空气问题，卡在"CPU→设备 DMA 缓冲一致性/未关联态固件行为"，
 无桥级同步 API 可用，用户态无法修复。
+
+---
+
+# A 路线（原生 kext）27 开机挂起：二分 + NVRAM 面包屑 + 代码审查 汇总（2026-12-12 00:3x）
+
+## 二分结果（干净、单 kext、自动定位 EFI）
+```
+gate=43 ✅ → 49 ✅ → 50 ❌ → 62 ❌ → 60 ❌ → 66 ❌ → 72 ❌ → 70 ❌
+```
+→ 挂点在 `mwx_init`→`mwx_preinit` 后半段（init_hardware 之后：deep_sleep(1) / 通道表 / drv_pmctrl 之间）。
+
+## NVRAM 面包屑
+- NVRAM 写入方式可行（读到 `mtk-mark`），但**只稳定记录到早期**：最近一次仍为
+  `adm:prep-dir rv=0`（DMA alloc 的 prepare 成功返回后）。后续阶段可能因 NVRAM 写不稳定未留存。
+
+## 代码审查：这个 27 移植本身已内建多处"macOS 27 DMA 已知故障"的临时规避
+- compat.cpp:224 `bus_dmamap_create` 建 cursor 会**死锁**（已改为惰性/不建）
+- compat.cpp:255/357 `inTaskWithPhysicalMask` 在 27 被忽略 → 物理地址落在 >4GB，32位基址寄存器无法编程
+- compat.cpp:305 `IOBufferMemoryDescriptor::prepare()` 在 27 **死锁**（mode 1/2 处理）
+- compat.cpp:694 27 每次只回一页，需手工合并连续段
+- MtkMwx.cpp:234 "prepare() 在 27 卡死"
+- MtkMwx.cpp:6022 27 改变了 IOBufferMemoryDescriptor 的返回
+
+→ 结论：**27 的 IOKit DMA 层与 26 有实质不兼容**，现有移植用一堆 workaround 硬撑，
+真正跑通需要在 DMA 层做系统性适配，属较大工程；不是一两行能修好。
+
+## 当前处置
+EFI 已恢复**安全配置**（所有 WiFi kext 关闭），可正常开机。备份齐全。
