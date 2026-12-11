@@ -2890,3 +2890,26 @@ fc=1422/e479/047b ... (control 类)
 ## 可行的真正解法
 - **A：修 27 原生 kext 的开机挂起**（0.4.93 在 26 已验证可用；gate 已定位到 begin_scan 之后）。
 - **B：日常用 26**（Wi-Fi 确定可用）。
+
+---
+
+# 2026-12-11 22:1x 对照"小螃蟹"(Realtek) 驱动实现
+
+## 反汇编 /Library/NullMoth/wifi/rtw89d（带符号）
+1. **桥 ABI 完全一致**：原始 `RTW89Bridge.kext` 的 externalMethod 选择子同样是 **0–7 + 0x100/0x101**，
+   与我们反汇编的 RTW89BridgeMtk 一致 → **没有额外的 TX kick / DMA sync 选择子**。
+2. **TX kick**：`__rtw89_pci_tx_kick_off` = 读环结构的两个 u32，然后
+   `rtw89_write16(reg=idx_reg, val=ring_index&0xffff)` —— **就是写一个 16 位门铃索引**。
+   与我们写 MT_DMA_CPU_IDX(32位) 本质相同（只是 16/32 位与寄存器不同）。
+3. **HCI DMA TX 使能**：`rtw89_mac_ctrl_hci_dma_tx` 只是 `write32_set/clr` 一个 DMA 控制位。
+4. **GLO/EXT_CTRL**：我们已逐位比对，我们的 `MT_WFDMA0_GLO_CFG` 掩码与 HAL
+   `mt7921_dma_enable` 的 set 位**完全一致**（TX_WB_DDONE/FIFO_LITTLE_ENDIAN/CLK_GAT_DIS/
+   OMIT_TX_INFO/DMA_SIZE(3)/FIFO_DIS_CHECK/RX_WB_DDONE/CSR_DISP/OMIT_RX_INFO_PFET2 + TX/RX_DMA_EN）。
+
+## 结论
+**"小螃蟹"驱动做的事和我们完全一样**：桥只提供 BAR+DMA；TX=写门铃；DMA/GLO 配置一致。
+**没有可借鉴的隐藏技巧**。它能成是因为它是**内核驱动**（真正的 bus_dmamem 一致内存 + 完整芯片初始化），
+不是桥给了特殊能力。
+
+→ 再次印证：B 路线（用户态+桥）的 TX 上空气问题，卡在"CPU→设备 DMA 缓冲一致性/未关联态固件行为"，
+无桥级同步 API 可用，用户态无法修复。
