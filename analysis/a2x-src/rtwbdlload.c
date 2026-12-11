@@ -962,6 +962,9 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    if(g_first_bssid[0]){
      printf("== CANCEL_HW_SCAN then set_channel ==\n");
      mcu_ce(0x0004001bu,NULL,0,"cancel_scan"); usleep(200000);
+     /* 扫描结束后固件可能重设 RX 过滤(丢 beacon)，重新清零 RFCR */
+     wr(rg(0x820f5000u),0); wr(rg(0x820e5000u),0); usleep(50000);
+     printf("  [diag] RFCR re-cleared after scan: b0=0x%08x b1=0x%08x\n", rgr(0x820f5000u), rgr(0x820e5000u));
      set_channel(g_first_chan,0); /* 0=2.4GHz */
      if(!rx_sniff_target(g_first_bssid, 2)){
        printf("  → 单信道扫描兜底 ch=%d\n", g_first_chan);
