@@ -2565,3 +2565,31 @@ EFI/OC/Sunrise = 51 MiB          ← 早已放弃的 AppleSunrise 实验残留�
 1. 让 `mcu_ce` 对该命令**同时接受事件**（或直接忽略 ACK 继续）；
 2. 或改为按 HAL 精确构造（ver=0/len=0/n_chan=8/alpha2="00"）；
 3. TXS 解码：TXS0 含速率，TXS 其余字含重传/ACK，可据此判断"是否真的被 AP 收到"。
+
+---
+
+# B 路线 TX 进展（修复包后，2026-12-11 16:1x）
+
+## 干净启动下的实测结果（重要）
+```
+txpower_2g n=8 last=0 rc=0      ← 功率表发送成功（fire-and-forget）
+TARGET SSID 'iQOO Neo7' -> e6:41:12:51:69:18 ch=1
+scan wait done: ring0=0 ring4=33 RXDATA=54 HOST=0x0c500005   ← 扫描/收包正常
+CHANNEL_SWITCH ch=1 band=0 rc=0                             ← 信道切对（2.4G band=0 已修）
+PROBE_REQ(broadcast) →
+[WA-TXS] ptype=0 txs0=00010028                              ← TX 执行并回状态报告
+[probe-resp] 未收到 fc=50
+```
+
+## TXS0=0x00010028 解码（按 HAL `smtw_txs_account`）
+```
+(1) ackerr 位 = (0x00010028 >> 16) & 7 = 1  → HAL: if (txs0 & (7<<16)) ackerr++
+(2) rate = 0x28 → mode=(0x28&0x3c0)>>6=0(CCK), idx=0x28&0x3f=40
+```
+- ackerr=1 对**广播 probe** 属正常（广播无 ACK）；**关键要看 AUTH（单播）的 TXS**；
+- 但 rate 显示 idx=40 可疑（CCK 合法 idx 仅 0..3），说明 TXWI 的 g_rate 可能未被硬件采用或有误。
+
+## 结论方向
+TX 已能"发出并回 TXS"，但**没有任何 AP 回应**。下一步必须拿到 **AUTH（单播）的 TXS ACKERR**：
+- ACKERR=0 → AP 收到 → 问题在 RX 解析/auth response 识别；
+- ACKERR=1 → AP 没收到 → TX 功率/速率/帧内容仍有问题。
