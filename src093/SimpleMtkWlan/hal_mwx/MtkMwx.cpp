@@ -1543,6 +1543,7 @@ mwx_init(struct ifnet *ifp)
 		int bs = 0;
 		if (!(PE_parse_boot_argn("mtk_bootscan", &bs, sizeof(bs)) && bs)) {
 			MWX_DEV_LOG(sc, "init begin scan DEFERRED (boot scan off)\n");
+			MXGATE_RV(54, "before manual driver ready", 0);
 			sc->sc_wcl_ready_pending = 1;
 #ifdef AIRPORT_WCL
 			if (ic->ic_event_handler)
@@ -1572,6 +1573,7 @@ mtk_boot_scan_done:
 	 * ieee80211_begin_scan() ends up scheduling mwx_newstate_task().
 	 * Wait until the transition to SCAN state has completed.
 	 */
+	MXGATE_RV(55, "end of mwx_init", 0);
 
 	return 0;
 }
