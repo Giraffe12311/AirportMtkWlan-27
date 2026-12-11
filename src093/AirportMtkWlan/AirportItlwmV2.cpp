@@ -260,6 +260,13 @@ void AirportItlwm::releaseAll()
     startupComplete = false;
     systemSleeping = true;
     traceStage("cleanup:begin");
+#ifdef AIRPORT_WCL
+    /* 主动撤销已注册到 I/O Kit 的 BSD 接口，阻止 Apple 配置线程在控制器
+     * 释放后再 start() 该接口（IOSkywalkNetworkBSDClient::start 空解引用）。*/
+    if (bsdInterface) {
+        bsdInterface->terminate();
+    }
+#endif
     smtw_log_stop_publisher();
     // Cancel hardware producers before freeing HAL state or the gate.
     if (pollTimer) {
@@ -1608,10 +1615,12 @@ bool AirportItlwm::startImpl(IOService *provider)
     setLinkStatus(kIONetworkLinkValid);
     if (TAILQ_EMPTY(&fHalService->get80211Controller()->ic_ess))
         fHalService->get80211Controller()->ic_flags |= IEEE80211_F_AUTO_JOIN;
+    /* 先置 startupComplete，再 registerService：保证接口被配置线程看到时
+     * 控制器已完成初始化，避免 IOSkywalkNetworkBSDClient::start 解引用空锁。*/
+    startupComplete = true;
 #ifdef AIRPORT_WCL
     bsdInterface->registerService();
 #endif
-    startupComplete = true;
     if (pollIntervalMS) {
         pollTimer = IOTimerEventSource::timerEventSource(this,
             OSMemberFunctionCast(IOTimerEventSource::Action, this, &AirportItlwm::pollAction));

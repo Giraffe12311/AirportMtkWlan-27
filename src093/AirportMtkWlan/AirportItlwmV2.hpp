@@ -329,8 +329,12 @@ public:
          * 而 panic 的真实成因是"控制器已被 releaseAll/free 拆掉"——那时
          * cleanupStarted 一定为 true。只判这一项即可挡住 panic，
          * 且对正常启动零影响。
+         *
+         * 0.6.59：恢复完整生命周期判断。配合 startupComplete 提前置真
+         * （registerService 之前），接口只有在"控制器初始化完成(startupComplete)
+         * 且未清理(cleanupStarted)、不在睡眠(systemSleeping)"时才允许 start()。
          */
-        return !cleanupStarted;
+        return startupComplete && !cleanupStarted && !systemSleeping;
     }
     bool cleanupStarted = false;
     bool startupComplete = false;

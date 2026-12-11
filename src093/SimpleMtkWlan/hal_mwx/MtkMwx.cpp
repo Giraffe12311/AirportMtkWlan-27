@@ -255,6 +255,19 @@ mtk27_prep_mode(void)
 	return mtk_prep_mode_val;
 }
 
+extern "C" int
+mtk_att_stage(void)
+{
+	static int st = -2;
+	if (st == -2) {
+		int v = 99;   /* 默认：不早停 */
+		if (!PE_parse_boot_argn("mtk_att", &v, sizeof(v)))
+			v = 99;
+		st = v;
+	}
+	return st;
+}
+
 extern "C" void
 mtk_prep_advance(void)
 {
@@ -11583,6 +11596,10 @@ MtkMwx::attach(IOPCIDevice *device)
 
 	MWX_LOG("HAL attach begin device=%p\n", (void *)device);
 	MXMARK("hal:attach-begin");
+	if (mtk_att_stage() <= 0) {
+		printf("SimpleMtkWlan-mwx: mtk_att<=0 -> attach skipped (safe boot)\n");
+		return false;
+	}
 	mtk_prep_advance();
 
 	mtk_wk_self = this;
@@ -11634,6 +11651,8 @@ MtkMwx::mtkAttachBody(IOPCIDevice *device)
 
 	/* One-shot: which allocator can still hand out memory below 4 GB. */
 	mtk27_probe_alloc();
+	if (mtk_att_stage() <= 1)
+		return false;
 
 	MXMARK("hal:taskq-enter");
 	if (!taskq_init()) {
@@ -11642,6 +11661,8 @@ MtkMwx::mtkAttachBody(IOPCIDevice *device)
 		return false;
 	}
 	MXMARK("hal:taskq-ready");
+	if (mtk_att_stage() <= 2)
+		return false;
 	taskQueueOwned = true;
 	gMwxHal = this;
 	com->sc_regdev = device;
@@ -11654,6 +11675,8 @@ MtkMwx::mtkAttachBody(IOPCIDevice *device)
 	strlcpy(com->sc_dev.dv_xname, "mwx0", sizeof(com->sc_dev.dv_xname));
 	MWX_LOG("HAL attach pci_id=0x%08x workloop=%p\n",
 	    pci->pa_id, (void *)pci->workloop);
+	if (mtk_att_stage() <= 3)
+		return false;
 	if (!mwx_attach(NULL, (struct device *)com, pci)) {
 		MWX_LOG("HAL attach failed inside mwx_attach\n");
 		MXMARK("hal:mwx-attach-fail");

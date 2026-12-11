@@ -394,13 +394,15 @@ probe_md(const char *tag, IOBufferMemoryDescriptor *m)
 		return;
 	}
 	pa_before = (uint64_t)m->getPhysicalAddress();
-	rv = m->prepare(kIODirectionOutIn);
+	rv = kIOReturnSuccess;
+	if (mtk27_prep_mode() != 0)
+		rv = m->prepare(kIODirectionOutIn);
 	pa_after = (uint64_t)m->getPhysicalAddress();
 	CMF("probe %s: pa=0x%llx prep=%d after=0x%llx low=%d", tag,
 	    (unsigned long long)pa_before, (int)rv,
 	    (unsigned long long)pa_after,
 	    (pa_after != 0 && pa_after <= UINT32_MAX) ? 1 : 0);
-	if (rv == kIOReturnSuccess)
+	if (rv == kIOReturnSuccess && mtk27_prep_mode() != 0)
 		m->complete(kIODirectionOutIn);
 	m->release();
 }
