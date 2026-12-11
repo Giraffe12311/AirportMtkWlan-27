@@ -236,11 +236,23 @@ mtk27_clear_crash(void)
  * No NVRAM involvement any more: mode 1 is hard-coded because the earlier
  * breadcrumb runs showed it gets past the whole DMA allocation stage.
  */
-static int mtk_prep_mode_val = 1;
+static int mtk_prep_mode_val = -1;   /* -1 = 未初始化 */
 
 extern "C" int
 mtk27_prep_mode(void)
 {
+	if (mtk_prep_mode_val < 0) {
+		/* 可调：默认 1(prepare(direction))；桥用的是 IODMACommand 不用 prepare，
+		 * 27 上 prepare 会死锁，可设 mtk_prep=0 跳过 prepare 验证。 */
+		int v = 1;
+		if (PE_parse_boot_argn("mtk_prep", &v, sizeof(v)) &&
+		    v >= 0 && v <= 2)
+			mtk_prep_mode_val = v;
+		else
+			mtk_prep_mode_val = 1;
+		printf("SimpleMtkWlan-mwx: prep-mode=%d (boot-arg mtk_prep)\n",
+		    mtk_prep_mode_val);
+	}
 	return mtk_prep_mode_val;
 }
 
