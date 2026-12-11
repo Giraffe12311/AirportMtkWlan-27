@@ -91,7 +91,6 @@ extern "C" int mtk27_gate_level(void);
 extern "C" void mtk27_probe_alloc(void);
 #define MXGATE_RV(n, name, rv)                                            \
 	do {                                                              \
-		mtk_nv_mark("gate:" name);                                \
 		if (mtk27_gate_level() == (n)) {                          \
 			printf("SimpleMtkWlan-mwx: MTK27GATE bail before " \
 			    "%s (gate=%d)\n", (name), (int)(n));          \
