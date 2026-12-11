@@ -449,6 +449,9 @@ static int rx_sniff_target(const uint8_t *bssid, int secs){
       uint32_t idx = sc%256; sc++; total++;
       uint32_t c=DDATA[idx*4+1]; uint8_t*b=DATAV+idx*2048;
       uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
+      { static int dumped=0; if(dumped<3 && L>32){ dumped++;
+          printf("      DUMP slot=%u ctrl=0x%08x L=%u:", idx, c, L);
+          for(uint32_t z=0; z<L && z<64; z++) printf("%02x", b[z]); printf("\n"); } }
       for(uint32_t o=0;o+24<L && o<160;o++){
         if((b[o]&0x03)!=0) continue;
         int ty=(b[o]>>2)&3;
