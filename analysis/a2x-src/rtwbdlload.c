@@ -440,6 +440,9 @@ static int rx_sniff_target(const uint8_t *bssid, int secs){
         if((b[o]&0x03)!=0) continue;
         int ty=(b[o]>>2)&3;
         if(ty==0 && b[o+1]==0 && ((b[o]>>4)&0xf)==0x8){ beacons++;
+          if(beacons<=6){ uint8_t*bm=b+o+16; char ss[33]; int sl=0;
+            uint32_t q=(uint32_t)o+36; while(q+2<L){ uint8_t t2=b[q],l2=b[q+1]; if(q+2u+l2>L)break; if(t2==0&&l2<=32){memcpy(ss,b+q+2,l2);sl=l2;break;} q+=2+l2; }
+            ss[sl]=0; printf("      beacon %02x:%02x:%02x:%02x:%02x:%02x '%s'\n",bm[0],bm[1],bm[2],bm[3],bm[4],bm[5],ss); }
           if(!memcmp(b+o+10,bssid,6)||!memcmp(b+o+16,bssid,6)) fromt++; break; }
       }
     }
