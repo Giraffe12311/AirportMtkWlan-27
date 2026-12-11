@@ -378,6 +378,7 @@ static void hal_prescan_seq(void){
   struct bss_info_req b; memset(&b,0,sizeof b);
   b.basic.tag=0; b.basic.len=32; b.basic.active=1;
   b.basic.conn_type=0x00010001u; b.basic.conn_state=1;
+  b.basic.bmc_tx_wlan_idx=19; b.basic.sta_idx=19; /* MWX_WTBL_RESERVED */
   printf(" BSS_INFO_UPDATE(0x20002) sizeof=%zu\n",sizeof b);
   printf("  rc=%d\n", mcu_uni2(0x00020002u,7,&b,sizeof b,"bss_info"));
   struct tx_req t; memset(&t,0,sizeof t);
@@ -392,6 +393,60 @@ static void hal_prescan_seq(void){
   printf("  rc=%d\n", mcu_uni2(0x00020024u,7,&sn,sizeof sn,"sniffer"));
 }
 
+/* HAL mt7921_mcu_set_mac_enable(sc, 0, 1): MCU_EXT_CMD_MAC_INIT_CTRL(0x000046ed) */
+static void mac_enable(void){
+  uint8_t req[4]={1,0,0,0}; /* enable=1, band=0 */
+  int rc=mcu_ce(0x000046edu,req,sizeof req,"mac_enable");
+  printf("  mac_enable(0x46ed) rc=%d\n",rc);
+}
+
+/* HAL mt7921_mcu_set_rate_txpower(): MCU_CE_CMD_SET_RATE_TX_POWER(0x0004005d) */
+static void set_rate_txpower_2g(void){
+  static const uint8_t ch2g[14]={1,2,3,4,5,6,7,8,9,10,11,12,13,14};
+  uint8_t buf[44 + 8*162];
+  for(int idx=0; idx<14; ){
+    int n=(14-idx<8)?(14-idx):8;
+    memset(buf,0,sizeof buf);
+    buf[4]=(uint8_t)n;                     /* n_chan */
+    buf[5]=1;                              /* MT_TX_PWR_BAND_2GHZ */
+    buf[6]=(idx+n>=14)?1:0;                /* last_msg */
+    buf[8]='0'; buf[9]='0';
+    for(int j=0;j<n;j++,idx++){
+      uint8_t *s=buf+44+j*162;
+      s[0]=ch2g[idx];
+      memset(s+1,0x28,161);                /* 20 dBm (0x28 = 40 half-dBm) */
+    }
+    int rc=mcu_ce(0x0004005du,buf,(uint32_t)(44+n*162),"txpower_2g");
+    printf("  set_rate_txpower_2g n=%d last=%u rc=%d\n",n,buf[6],rc);
+  }
+}
+
+/* 排空 RX Ring 4 (0xd4540) 查看 TXS(type=0) / TX_FREE(type=1) 报告 */
+static void poll_txs_wa(int ms){
+  for(int t=0;t<ms;t++){
+    uint32_t d2=rr(0xd4540+0xc);
+    if((rd4 & 511u) == (d2 & 511u)){ usleep(1000); continue; }
+    while((rd4 & 511u) != (d2 & 511u)){
+      uint32_t idx = rd4 & 511u; rd4++;
+      uint32_t c = DRX2[idx*4+1];
+      uint32_t L = (c>>16)&0x3fff; if(L>2048) L=2048;
+      uint8_t *b = WAV + WA_CPU_OFF + idx*2048;
+      uint32_t w0 = *(uint32_t*)b;
+      uint32_t ptype = (w0>>27)&0x1fu;
+      if(ptype==0 || ptype==1 || L<128){
+        printf("    [WA-TXS] slot=%u ptype=%u L=%u:", idx, ptype, L);
+        for(uint32_t i=0; i+4<=L && i<64; i+=4) printf(" %08x", *(uint32_t*)(b+i));
+        printf("\n");
+      }
+      DRX2[idx*4+0]=(uint32_t)(PWA + (uint64_t)idx*2048);
+      DRX2[idx*4+1]=((2048u&0x3fff)<<16)|(1u<<30);
+      DRX2[idx*4+2]=0; DRX2[idx*4+3]=0;
+      __sync_synchronize();
+      wr(0xd4540+8, idx);
+    }
+  }
+}
+
 /* ================= TX 通路（管理帧 auth） ================= */
 #define TXRING 0xd4300u
 struct txwi_t { uint32_t w[8]; uint16_t msdu_id[4]; struct { uint32_t b0; uint16_t len0, len1; uint32_t b1; } ptr[2]; };
@@ -402,20 +457,23 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, 
   memcpy(TXPAY,frame,flen); __sync_synchronize();
   memset(TXWIV,0,64);
   uint32_t tb=(flen+32)&0xffffu;
-  /* w0: bytes | MT_TX_TYPE_CT(0) | Q_IDX(0) */
-  t->w[0]=tb | (2u<<25);  /* Q_IDX=2 (BE) */
-  /* w1: LONG_FORMAT | wcid0 | HDR_FORMAT_802_11 | HDR_INFO(hdrlen/2=12) */
+  /* w0: bytes | MT_TX_TYPE_CT(0) | Q_IDX=3 (VO, HAL 管理帧队列) */
+  t->w[0]=tb | (3u<<25);
+  /* w1: LONG_FORMAT | wcid | HDR_FORMAT_802_11 | HDR_INFO(hdrlen/2=12) */
   t->w[1]=0x80000000u|0x00020000u|(12u<<11)|(g_wcid&0x3ffu);
-  /* w2: FRAME_TYPE(0) | SUB_TYPE(11) | FIX_RATE | HTC_VLD */
-  t->w[2]=(0u<<4)|(subtype&0x0f)|(1u<<31)|(1u<<13);
+  /* w2: FRAME_TYPE(0) | SUB_TYPE | FIX_RATE | HTC_VLD | MULTICAST(若 addr1 为组播/广播) */
+  t->w[2]=(0u<<4)|(subtype&0x0f)|(1u<<31)|(1u<<13)|((flen>=5 && (frame[4]&1))?(1u<<10):0u);
   /* w3: REM_TX_COUNT(15) | BA_DISABLE */
   t->w[3]=(15u<<11)|(1u<<28);
-  /* w6: FIXED_BW | rate(0 = CCK 1Mbps) */
-  t->w[6]=(1u<<2)|((g_rate&0x3fu)<<16);
+  /* w5: MT_TXD5_TX_STATUS_HOST(bit10) | PID(>=3, 触发硬件回 TXS) */
+  t->w[5]=(1u<<10)|3u;
+  /* w6: FIXED_BW | rate (0x3fff 保留 MT_TX_RATE_MODE 位，如 OFDM 6M=0x4b) */
+  t->w[6]=(1u<<2)|((g_rate&0x3fffu)<<16);
   /* w7: TYPE/SUB_TYPE */
   t->w[7]=((0u<<20)&0x00300000u)|((subtype<<16)&0x000f0000u);
-  static uint32_t g_msdu=0; g_msdu++;
-  t->msdu_id[0]=(uint16_t)(0x8000u | (g_msdu & 0x7fffu)); /* VALID|唯一idx */
+  static uint32_t g_msdu=2; g_msdu++;
+  if(g_msdu > 0x7ff0u) g_msdu = 3;
+  t->msdu_id[0]=(uint16_t)(0x8000u | (g_msdu & 0x7fffu)); /* VALID|唯一idx(>=3) */
   t->ptr[0].b0=(uint32_t)PTXPAY;
   t->ptr[0].len0=(uint16_t)(flen|0x8000); /* MT_TXD_LEN_LAST */
   __sync_synchronize();
@@ -425,14 +483,15 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, 
   DTX[idx*4+2]=0; DTX[idx*4+3]=0;
   __sync_synchronize();
   txprod++; tx_kick(txprod);
-  printf("  [%s] TXWI w0=%08x w1=%08x w2=%08x w3=%08x w6=%08x w7=%08x len=%u cidx=%u\n",
-         tag,t->w[0],t->w[1],t->w[2],t->w[3],t->w[6],t->w[7],flen,txprod&255);
+  printf("  [%s] TXWI w0=%08x w1=%08x w2=%08x w3=%08x w5=%08x w6=%08x w7=%08x len=%u cidx=%u\n",
+         tag,t->w[0],t->w[1],t->w[2],t->w[3],t->w[5],t->w[6],t->w[7],flen,txprod&255);
   int ok=0; for(int i=0;i<200;i++){ if((rr(TXRING+0xc)&255)==(txprod&255)){ok=1;break;} usleep(2000);} 
   printf("  [%s] TX done=%d didx=%u HOST=0x%08x\n",tag,ok,rr(TXRING+0xc),rr(0xd4200));
+  poll_txs_wa(80);
   return ok?0:-1;
 }
 
-/* HAL mt7921_mcu_set_chan_info(MCU_EXT_CMD_CHANNEL_SWITCH=0x8ed) */
+/* HAL mt7921_mcu_set_chan_info(MCU_EXT_CMD_CHANNEL_SWITCH=0x8ed) + mt7921_mac_set_timing() */
 #pragma pack(push,1)
 struct chan_info_req { uint8_t control_ch, center_ch, bw, tx_streams_num, rx_streams, switch_reason,
   band_idx, center_ch2; uint16_t cac_case; uint8_t channel_band, rsv0; uint32_t outband_freq;
@@ -442,10 +501,18 @@ static int set_channel(int ch, int band){
   struct chan_info_req r; memset(&r,0,sizeof r);
   r.control_ch=(uint8_t)ch; r.center_ch=(uint8_t)ch; r.bw=0; /* 20MHz */
   r.tx_streams_num=2; r.rx_streams=2; r.switch_reason=0; r.band_idx=0;
-  r.channel_band=(uint8_t)band;
+  r.channel_band=(uint8_t)band; /* 0=2.4GHz, 1=5GHz, 2=6GHz */
   printf("== CHANNEL_SWITCH ch=%d band=%d sizeof=%zu ==\n",ch,band,sizeof r);
   int rc=mcu_ce(0x000008edu,&r,sizeof r,"chan_switch");
   printf("  chan_switch rc=%d\n",rc);
+  /* HAL mt7921_mac_set_timing(): 配置 TMAC IFS/超时并清除 ARB_SCR TX/RX disable */
+  wr(rg(0x820f3080u), rgr(0x820f3080u) | 0x300u);
+  usleep(10);
+  wr(rg(0x820f4090u), 231u | (41u << 16));
+  wr(rg(0x820f4094u), 60u | (28u << 16));
+  wr(rg(0x820f40a4u), 360u | (2u << 10) | ((band ? 16u : 10u) << 16) | (9u << 24));
+  { uint32_t v = rgr(0x820f2084u); wr(rg(0x820f2084u), (v & ~0x3fffu) | 0x49u); }
+  wr(rg(0x820f3080u), rgr(0x820f3080u) & ~0x300u);
   usleep(100000);
   return rc;
 }
@@ -460,9 +527,9 @@ static int bss_connect(const uint8_t *bssid, int ch, int band){
   b.basic.conn_state=0;                   /* associated=1 -> 0 */
   b.basic.wmm_idx=0;
   memcpy(b.basic.bssid,bssid,6);
-  b.basic.bmc_tx_wlan_idx=0; b.basic.sta_idx=0;
+  b.basic.bmc_tx_wlan_idx=19; b.basic.sta_idx=1;
   b.basic.bcn_interval=100; b.basic.dtim_period=2;
-  b.basic.phymode = (band==1)?0x06:0x11;  /* 2G: B|G ; 5G: A|AN */
+  b.basic.phymode = (band==0)?0x06:0x11;  /* 0=2G: B|G ; 1=5G: A|AN */
   b.basic.nonht_basic_phy=0x0003;
   printf("== BSS_INFO conn_state=connected(bssid=%02x:%02x:%02x:%02x:%02x:%02x ch=%d) ==\n",
          bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],ch);
@@ -479,8 +546,8 @@ struct sta_rec_state_t { uint16_t tag, len; uint32_t flags; uint8_t state, vht_o
 #pragma pack(pop)
 static int sta_rec_peer(const uint8_t *bssid){
   uint8_t buf[128]; memset(buf,0,sizeof buf); int o=0;
-  /* sta_req_hdr */
-  buf[o]=0; buf[o+1]=0; *(uint16_t*)(buf+o+2)=3; buf[o+4]=1; buf[o+5]=0; buf[o+6]=0; buf[o+7]=0; o+=8;
+  /* sta_req_hdr: wlan_idx_lo=1 (AP peer wcid=1, 与 HAL S_AUTH 一致) */
+  buf[o]=0; buf[o+1]=1; *(uint16_t*)(buf+o+2)=3; buf[o+4]=1; buf[o+5]=0; buf[o+6]=0; buf[o+7]=0; o+=8;
   /* sta_rec_basic */
   { uint16_t*t=(uint16_t*)(buf+o); t[0]=0; t[1]=16; uint32_t*t32=(uint32_t*)(buf+o+4); *t32=0x00010001u;
     buf[o+8]=1; buf[o+9]=0; *(uint16_t*)(buf+o+10)=1; memcpy(buf+o+12,bssid,6); *(uint16_t*)(buf+o+18)=0x0003; o+=20; }
@@ -493,7 +560,7 @@ static int sta_rec_peer(const uint8_t *bssid){
     *(uint16_t*)(buf+o+16)=0; buf[o+18]=0; buf[o+19]=0; o+=20; }
   { uint16_t*t=(uint16_t*)(buf+o); t[0]=6; t[1]=4; buf[o+4]=0; buf[o+5]=0; buf[o+6]=0; buf[o+7]=0; o+=8; }
   { uint16_t*t=(uint16_t*)(buf+wt); t[0]=0x0d; t[1]=(uint16_t)(o-wt-4);
-    buf[wt+4]=0; buf[wt+5]=1; /* wlan_idx_lo=0, operation=WTBL_RESET_AND_SET */
+    buf[wt+4]=1; buf[wt+5]=1; /* wlan_idx_lo=1, operation=WTBL_RESET_AND_SET */
     *(uint16_t*)(buf+wt+6)=2; /* tlv_num=2 */
     buf[wt+8]=0; buf[wt+9]=0; buf[wt+10]=0; buf[wt+11]=0; }
   printf("== STA_REC_UPDATE+WTBL(hdr_trans) peer=%02x:%02x:%02x:%02x:%02x:%02x len=%d ==\n",
@@ -514,7 +581,7 @@ static int bss_rlm(int ch, int band){
   r.bss_idx=0; r.tag=2; r.len=(uint16_t)sizeof(r)-4;
   r.control_channel=(uint8_t)ch; r.center_chan=(uint8_t)ch; r.center_chan2=0; r.bw=0;
   r.tx_streams=2; r.rx_streams=2; r.short_st=1; r.ht_op_info=0;
-  r.sco=0; r.band=(uint8_t)(band==1?0:1);
+  r.sco=0; r.band=(uint8_t)(band==0?0:1);
   printf("== BSS_INFO RLM ch=%d band=%d sizeof=%zu ==\n",ch,band,sizeof r);
   int rc=mcu_uni2(0x00020002u,7,&r,sizeof r,"bss_rlm");
   printf("  bss_rlm rc=%d\n",rc);
@@ -533,32 +600,46 @@ static int bss_pm(void){
   return rc;
 }
 
-/* 在 RX 数据环按 DIDX 增量扫帧，找指定 fc0（如 0xb0 auth / 0x10 assoc resp） */
+/* 在 RX 数据环按 DIDX 增量扫帧，找指定 fc0（如 0xb0 auth / 0x10 assoc resp），并回收描述符 */
 static int rx_scan_for(uint8_t want_fc, int secs, const char *tag){
   static uint32_t parsed = 0; static int inited = 0;
   int got = 0;
   for(int t=0;t<secs*20;t++){
-    uint32_t dd = rr(0xd4520+0xc);
-    if(!inited){ parsed = (dd>8)? dd-8 : 0; inited = 1; }
-    while(parsed < dd){
-      uint32_t idx = parsed % 256; parsed++;
+    uint32_t dd = rr(0xd4520+0xc) & 255u;
+    if(!inited){ parsed = dd; inited = 1; }
+    while((parsed & 255u) != dd){
+      uint32_t idx = parsed & 255u; parsed++;
       uint32_t c = DDATA[idx*4+1];
       uint8_t *b = DATAV + idx*2048;
       uint32_t L = (c>>16)&0x3fff; if(L>2048) L=2048;
-      if(L < 30) continue;
-      uint32_t r1 = *(uint32_t*)(b+4), r2 = *(uint32_t*)(b+8);
-      int nr = 6;
-      if(r1&(1u<<14)) nr+=4;
-      if(r1&(1u<<11)) nr+=4;
-      if(r1&(1u<<12)) nr+=2;
-      if(r1&(1u<<13)) nr+=2;
-      if(r1&(1u<<15)) nr+=18;
-      int gap = nr*4 + 2*((r2>>14)&3);
-      if((uint32_t)gap+24 > L) continue;
-      uint8_t *f = b + gap;
-      if(f[0]==want_fc){
+      int match = 0;
+      uint8_t mf0=0, mf1=0, ma1[6]={0}, ma2[6]={0};
+      if(L >= 30){
+        uint32_t r1 = *(uint32_t*)(b+4), r2 = *(uint32_t*)(b+8);
+        int nr = 6;
+        if(r1&(1u<<14)) nr+=4;
+        if(r1&(1u<<11)) nr+=4;
+        if(r1&(1u<<12)) nr+=2;
+        if(r1&(1u<<13)) nr+=2;
+        if(r1&(1u<<15)) nr+=18;
+        int gap = nr*4 + 2*((r2>>14)&3);
+        if((uint32_t)gap+24 <= L){
+          uint8_t *f = b + gap;
+          if(f[0]==want_fc){
+            match = 1; mf0 = f[0]; mf1 = f[1];
+            memcpy(ma1, f+4, 6); memcpy(ma2, f+10, 6);
+          }
+        }
+      }
+      /* 必须重新武装该槽并推进 CPU_IDX，否则 RX Ring 2 收满 256 帧后停止接收 */
+      DDATA[idx*4+0] = (uint32_t)(DATAP + (uint64_t)idx*2048);
+      DDATA[idx*4+1] = ((2048u & 0x3fff)<<16) | (1u<<30);
+      DDATA[idx*4+2] = 0; DDATA[idx*4+3] = 0;
+      __sync_synchronize();
+      wr(0xd4520+8, idx);
+      if(match){
         printf("    [%s] FOUND fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x\n",
-          tag,f[0],f[1], f[4],f[5],f[6],f[7],f[8],f[9], f[10],f[11],f[12],f[13],f[14],f[15]);
+          tag,mf0,mf1, ma1[0],ma1[1],ma1[2],ma1[3],ma1[4],ma1[5], ma2[0],ma2[1],ma2[2],ma2[3],ma2[4],ma2[5]);
         got = 1; return 1;
       }
     }
@@ -614,7 +695,7 @@ static int do_auth(const uint8_t *bssid, uint16_t authseq){
   return tx_send_frame(f,30,0x0b,"auth");
 }
 static int do_scan(uint8_t seq){
-  mac_init(); scan_prereq(); hal_prescan_seq(); keep_full_power(); usleep(100000);
+  mac_init(); keep_full_power(); mac_enable(); scan_prereq(); set_rate_txpower_2g(); hal_prescan_seq(); usleep(100000);
   struct sc_req r; memset(&r,0,sizeof r);
   /* 逐字段对齐 HAL mt7921_mcu_hw_scan() */
   static const uint8_t ch2g[]={1,2,3,4,5,6,7,8,9,10,11,12,13,14};
@@ -747,14 +828,16 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  wr(R17,(uint32_t)P17);wr(R17+4,256);wr(R17+8,0);wr(R17+0xc,0);
  wr(R16,(uint32_t)P16);wr(R16+4,128);wr(R16+8,0);wr(R16+0xc,0);
  for(int i=0;i<8;i++){DRX[i*4]=(uint32_t)(BIGP+RXOFF+i*2048);DRX[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX[i*4+2]=0;DRX[i*4+3]=0;}
- wr(RXR,(uint32_t)PRX);wr(RXR+4,8);wr(RXR+8,8);wr(RXR+0xc,0);
+ wr(RXR,(uint32_t)PRX);wr(RXR+4,8);wr(RXR+8,7);wr(RXR+0xc,0);
  for(int i=0;i<512;i++){DRX2[i*4]=(uint32_t)(PWA+i*2048);DRX2[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DRX2[i*4+2]=0;DRX2[i*4+3]=0;}
- wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,512);wr(0xd4540+8,512);wr(0xd4540+0xc,0);
+ wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,512);wr(0xd4540+8,511);wr(0xd4540+0xc,0);
  for(int i=0;i<256;i++){DDATA[i*4]=(uint32_t)(DATAP+i*2048);DDATA[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);DDATA[i*4+2]=0;DDATA[i*4+3]=0;}
- wr(0xd4520,(uint32_t)PDATA);wr(0xd4520+4,256);wr(0xd4520+8,256);wr(0xd4520+0xc,0);
+ wr(0xd4520,(uint32_t)PDATA);wr(0xd4520+4,256);wr(0xd4520+8,255);wr(0xd4520+0xc,0);
  for(int i=0;i<256;i++)DTX[i*4+1]=0; wr(TXRING,(uint32_t)PTX);wr(TXRING+4,256);wr(TXRING+8,0);wr(TXRING+0xc,0);
  {uint64_t i2[2]={4,4},oo[1]={0};uint32_t oc=1;IOConnectCallScalarMethod(C,1,i2,2,oo,&oc);} buslead(1);
- wr(0xd4600,0x4);wr(0xd4640,PF(0x340,4));wr(0xd4644,PF(0x380,4));
+ wr(0xd4600,PF(0x140,4));wr(0xd4604,PF(0x180,4));wr(0xd4608,PF(0x1c0,4));wr(0xd460c,PF(0x200,4));
+ wr(0xd4610,PF(0x240,4));wr(0xd4614,PF(0x280,4));wr(0xd4618,PF(0x2c0,4));
+ wr(0xd4640,PF(0x340,4));wr(0xd4644,PF(0x380,4));
  wr(0xd4680,PF(0x0,4));wr(0xd4688,PF(0x40,4));wr(0xd468c,PF(0x80,4));wr(0xd4690,PF(0xc0,4));wr(0xd4694,PF(0x100,4));
  wr(0xd420c,0xffffffffu);wr(0xd42f0,0);
  uint32_t mm=0x40000000u|0x10000000u|0x00200000u|0x00008000u|0x00002000u|0x00001000u|0x00000800u|0x00000030u|0x00000040u;
@@ -822,25 +905,23 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
    if(g_tbssid[0]){ memcpy(g_first_bssid,g_tbssid,6); g_first_chan=g_tchan; }
-   if(g_first_bssid[0]){ set_channel(g_first_chan,1);
-     /* 正确时序：先 AUTH，收到 auth resp 再 ASSOC，成功后才做 BSS/RLM/PM/STA_REC */
-     /* 先做最纯粹的发射测试：广播 probe request，看是否收到任何 probe response */
+   if(g_first_bssid[0]){ set_channel(g_first_chan,0); /* 0=2.4GHz */
+     /* 正确时序：先广播 probe 测试空口发射 + TXS，再 STA_REC + AUTH → ASSOC → BSS/RLM/PM */
      { uint32_t g=rr(GLO);
        printf("  [diag] GLO=0x%08x TX_EN=%u RX_EN=%u | TXRING base=0x%08x cnt=%u cidx=%u didx=%u ext=0x%08x\n",
-         g,(g>>0)&1,(g>>1)&1, rr(0xd4300),rr(0xd4304),rr(0xd4308),rr(0xd430c),rr(0xd4600));
-       printf("  [diag] 强制 TX_EN|RX_EN\n"); wr(GLO, g|0x3u); printf("  [diag] GLO now=0x%08x\n",rr(GLO));
-       wr(0xd4600, 0x4u);
-       printf("  [diag] ext after=0x%08x\n", rr(0xd4600));
+         g,(g>>0)&1,(g>>2)&1, rr(0xd4300),rr(0xd4304),rr(0xd4308),rr(0xd430c),rr(0xd4600));
      }
+     g_wcid=19; g_rate=0; /* 广播 probe 用 MWX_WTBL_RESERVED(19) + CCK 1Mbps */
      do_probe_req();
      if(rx_scan_for(0x50, 6, "probe-resp")) printf("  ★★ TX 工作正常（收到 probe response）\n");
-     else printf("  ✗ 连 probe response 都没有 → TX 未生效\n");
-     { static const uint32_t wc[3]={0,1,19}; static const uint32_t rt[2]={0,4};
+     else printf("  ✗ 连 probe response 都没有 → 检查上方 [WA-TXS] 输出\n");
+     sta_rec_peer(g_first_bssid);
+     { static const uint32_t wc[3]={1,19,0}; static const uint32_t rt[2]={0,0x4b}; /* CCK 1M / OFDM 6M */
        for(int wi=0;wi<3;wi++) for(int ri=0;ri<2;ri++){
          g_wcid=wc[wi]; g_rate=rt[ri];
-         printf("  --- try wcid=%u rate=%u ---\n", g_wcid, g_rate);
+         printf("  --- try wcid=%u rate=0x%x ---\n", g_wcid, g_rate);
          do_auth(g_first_bssid,1);
-         if(rx_scan_for(0xb0, 4, "auth-resp")) { printf("  ★★ AUTH-RESP OK wcid=%u rate=%u\n", g_wcid, g_rate); goto auth_ok; }
+         if(rx_scan_for(0xb0, 4, "auth-resp")) { printf("  ★★ AUTH-RESP OK wcid=%u rate=0x%x\n", g_wcid, g_rate); goto auth_ok; }
        }
      }
      auth_ok:
@@ -848,8 +929,8 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
        do_assoc_req(g_first_bssid);
        if(rx_scan_for(0x10, 10, "assoc-resp")){
          printf("  === ASSOC OK, 开始配置 BSS ===\n");
-         bss_connect(g_first_bssid,g_first_chan,1);
-         bss_rlm(g_first_chan,1);
+         bss_connect(g_first_bssid,g_first_chan,0);
+         bss_rlm(g_first_chan,0);
          bss_pm();
          sta_rec_peer(g_first_bssid);
          printf("  === CONNECT SEQUENCE COMPLETE ===\n");
