@@ -731,6 +731,7 @@ static int do_auth(const uint8_t *bssid, uint16_t authseq){
   return tx_send_frame(f,30,0x0b,"auth");
 }
 static int g_scan_only_ch=0, g_scan_only_band=0;
+static int g_skip_scan=0;
 static int do_scan(uint8_t seq){
   mac_init(); keep_full_power(); mac_enable(); scan_prereq(); set_rate_txpower_2g(); hal_prescan_seq(); usleep(100000);
   struct sc_req r; memset(&r,0,sizeof r);
@@ -846,6 +847,7 @@ static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len
 }
 int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  if(argc>5){ snprintf(g_target,sizeof g_target,"%s",argv[5]); printf("target SSID = %s\n", g_target); }
+ if(argc>6 && strcmp(argv[6],"noscan")==0){ g_skip_scan=1; printf("MODE: noscan（跳过扫描，直接信道+probe）\n"); }
  const char*pp="/Users/macos/Documents/deepseek-harness/default-workspace/AirportMtkWlan-handover/analysis/a2x-src/fw/mwx_mt7922_patch_mcu_1_1_hdr.bin";
  const char*rp="/Users/macos/Documents/deepseek-harness/default-workspace/AirportMtkWlan-handover/analysis/a2x-src/fw/mwx_mt7922_ram_code_1.bin";
  if(argc>1)pp=argv[1]; if(argc>2)rp=argv[2]; if(argc>3&&strcmp(argv[3],"r17")==0)SCAT17=1; if(argc>3&&strcmp(argv[3],"r16txd")==0)SCAT16T=1;
@@ -936,7 +938,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  { uint32_t addr=0; int rc=mcu_uniq(0x000101edu,3,&addr,4,"eeprom"); printf("  eeprom rc=%d didx2=%u\n",rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("  eeprom data:"); for(int i=0;i<96;i++)printf("%02x",b[i]); printf("\n"); scanwa("eeprom"); }
  /* ---- business channel: GET_NIC_CAPAB -> read MAC ---- */
  { uint32_t d0=rr(RXR+0xc); wr(RXR+8,d0); rd0=(d0?d0-1:0); last_rx=(int)d0; uint32_t d2=rr(0xd4540+0xc); wr(0xd4540+8,d2); rd4=d2; last_rx2=(int)d2; printf("drained ring0=%u wa=%u\n",d0,d2);} printf("== GET_NIC_CAPAB options ==\n");
- { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } scanwa("capab"); find_capab(); scanall("capab"); do_scan(1); /* wait events */
+ { int opts[3]={7,5,1}; for(int oi=0;oi<3;oi++){ ce_opt=opts[oi]; int rc=mcu_ce(0x0004008au,NULL,0,"capab"); printf("  opt=%d rc=%d didx2=%u\n",ce_opt,rc,rr(0xd4540+0xc)); uint8_t*b=(last_wa?(WAV+WA_CPU_OFF):BIG)+(last_wa?0:last_off)+last_slot*2048; printf("    data:"); for(int i=0;i<48;i++)printf("%02x",b[i]); printf("\n"); } scanwa("capab"); find_capab(); scanall("capab"); if(!g_skip_scan) do_scan(1); /* wait events */
  { for(int t=0;t<300;t++){
     uint32_t d0=rr(RXR+0xc), d2=rr(0xd4540+0xc);
     if(d0!=rd0){ printf("    ring0 didx=%u\n",d0); drain_ack("scan-ev0",50); uint8_t*b=BIG+RXOFF+last_slot*2048; printf("    ev0:"); for(int i=0;i<64;i++)printf("%02x",b[i]); printf("\n"); }
@@ -958,6 +960,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
     usleep(100000);} 
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
+   if(g_skip_scan && !g_first_bssid[0]){ static const uint8_t dzu[6]={0x02,0x26,0xac,0x8f,0xab,0xd2}; memcpy(g_first_bssid,dzu,6); g_first_chan=1; printf("  [noscan] 用默认 DZU_net BSSID ch=1\n"); }
    if(g_tbssid[0]){ memcpy(g_first_bssid,g_tbssid,6); g_first_chan=g_tchan; }
    if(g_first_bssid[0]){
      printf("== CANCEL_HW_SCAN then set_channel ==\n");
