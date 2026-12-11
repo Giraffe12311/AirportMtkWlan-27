@@ -28,6 +28,7 @@
 
 #include "compat.h"
 #include <IOKit/IOLib.h>
+#include <IOKit/IODMACommand.h>
 
 /* MTK27 breadcrumb hooks (no-ops unless boot-arg mtk_gate>=0). */
 extern "C" void mtk27_mark_c(const char *name);
@@ -229,6 +230,27 @@ int bus_dmamap_create(bus_dma_tag_t tag, bus_size_t size, int nsegments, bus_siz
 	return 0;
 }
 
+
+/* 用 IODMACommand 取物理地址（与 RTW89Bridge 的做法一致；不依赖 prepare()） */
+static uint64_t dma_phys_via_cmd(IOBufferMemoryDescriptor *m)
+{
+	if (m == 0) return 0;
+	IODMACommand *cmd = IODMACommand::withSpecification(
+	    kIODMACommandOutputHost64, 64, 0xFFFFFFFFFFFFFFFFull,
+	    IODMACommand::kBypassed, 0, 1, NULL, NULL);
+	if (cmd == 0) return 0;
+	uint64_t pa = 0;
+	if (cmd->setMemoryDescriptor(m) == kIOReturnSuccess) {
+		IODMACommand::Segment64 seg;
+		uint64_t off = 0;
+		UInt32 nseg = 1;
+		if (cmd->gen64IOVMSegments(&off, &seg, &nseg) == kIOReturnSuccess && nseg >= 1)
+			pa = seg.fIOVMAddr;
+		cmd->clearMemoryDescriptor();
+	}
+	cmd->release();
+	return pa;
+}
 IOBufferMemoryDescriptor* alloc_dma_memory(size_t size, mach_vm_address_t alignment,/* void** vaddr, mach_vm_address_t* paddr, */IOOptionBits opts);
 IOBufferMemoryDescriptor* alloc_dma_memory(size_t size, mach_vm_address_t alignment,/* void** vaddr, mach_vm_address_t* paddr, */IOOptionBits opts = kIOMemoryPhysicallyContiguous | kIOMapInhibitCache)
 {
@@ -448,7 +470,8 @@ int bus_dmamem_alloc(bus_dma_tag_t tag, bus_size_t size, bus_size_t alignment, b
 	if (segs->buf == 0)
 		return 1;
 	CM("adm:pre-getpa");
-	segs->ds_addr = segs->buf->getPhysicalAddress();
+	{ uint64_t pa = dma_phys_via_cmd(segs->buf);
+	  segs->ds_addr = pa ? pa : (bus_addr_t)segs->buf->getPhysicalAddress(); }
 	segs->ds_len = size;
 	CMF("adm:phys paddr=0x%llx size=%zu", (unsigned long long)segs->ds_addr, (size_t)size);
 	if (rsegs)
