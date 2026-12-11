@@ -2641,3 +2641,35 @@ scan wait done: ring4=30 RXDATA=43
 | probe/auth 响应 | ❌ 无 |
 
 → 瓶颈 = **TX 帧无法被 AP 解码**（速率/功率/帧内容）。这是 B 路线最后一层，属底层 TX 编码细节。
+
+---
+
+# ★ B 路线最后一道坎确诊：手动设信道不生效（只有固件扫描期间能收）（2026-12-11 17:0x）
+
+## noscan 模式实测（跳过扫描，直接 ch1 + sniff + probe）
+```
+MODE: noscan
+[noscan] 用默认 DZU_net BSSID ch=1
+[diag] RFCR re-cleared: b0=0 b1=0
+== CHANNEL_SWITCH ch=1 ==
+[SNIFF] 总帧=2 beacon=0        ← 不扫描、直接设 ch1，也收不到 DZU_net 的 beacon
+RFCR before/after: 0/0
+[SNIFF] 总帧=1 beacon=0
+probe-resp: 无
+```
+
+## 确诊
+- **`CHANNEL_SWITCH(0x8ed)` 返回 rc=0 但不真正调谐射频**：无论扫描后还是完全不扫描，
+  设到 ch1 都收不到 beacon（而 DZU_net 确实在 ch1）；
+- **RX 只在固件自己驱动扫描（channel hopping）期间有效**；
+- 因此：手动设信道 → 收不到任何帧 → 也发不到正确信道 → probe/auth 永远 ACKERR=1。
+
+## 根因判断
+MT7922 在 **STA idle 状态下需要完整的 band/phy bring-up**（`mt7921_mcu_set_chan_info` +
+`set_rx_path` + `set_tx_streams` + band 配置 + 进入 connected/idle 状态）才会真正调谐；
+仅发一条 CHANNEL_SWITCH 不够。这正是 HAL `mwx_newstate()` 状态机在做的事。
+
+## 结论（B 路线终点）
+B 路线已达成：固件下载/启动/读MAC/MAC寄存器/扫描(真实SSID)/RX收包(扫描期间)/TX执行(TXS)。
+**无法达成**：手动调谐信道 + 关联，因为缺 HAL 的完整 newstate/band bring-up 状态机。
+继续需要移植相当大的 MAC/PHY 状态机工作量。
