@@ -2488,3 +2488,36 @@ jmpq *%rsi            ← 跳转表（8 项）
 ## 结论
 唯一 msdu_id 与写入顺序不是问题根因。至此 TX 侧的"可移植细节"已全部试过：
 字段、使能、wcid/WTBL、msdu_id、顺序。剩余只能是桥的 DMA 可见性或固件内部拒绝。
+
+---
+
+# ★★ 开机不稳定的真正原因很可能是：EFI 分区被写满（0 字节可用）2026-12-11 13:2x
+
+## 发现
+检查 EFI（`disk0s4`，299MB）：
+```
+已用 299Mi / 可用 0Bi（100%）     ← 完全写满！
+config.plist.bak-* 备份 25 份（每份 ~107–167KB）
+EFI/OC/Sunrise = 51 MiB          ← 早已放弃的 AppleSunrise 实验残留（dext+固件）
+```
+
+**EFI 写满会导致 OpenCore 读写失败/行为异常，典型症状正是"开机要试很多次才能进系统"。**
+
+## 处置（已完成）
+1. 删除 25 份备份中的 22 份（保留：`bak-usr`(原始)、`bak-backB3`(桥)、`bak-txd3`(原生)）；
+2. 删除 `EFI/OC/Sunrise`（51 MiB，AppleSunrise 实验残留）与 `trash-probe-004721`；
+3. **可用空间：0 → 54 MiB**；
+4. 新建备份 `config.plist.bak-safeboot-*`。
+
+## 同时完成的驱动侧稳定性改动
+| boot-arg | 作用 |
+|---|---|
+| `mtk_txdump=1` | TXDUMP 改为**opt-in**（默认不打日志，避免日志拖垮启动） |
+| `mtk_noscan=1` | **跳过开机自动扫描**（`init begin scan`），减少启动期负载 |
+| `mtk_delayms=N` | 固件下载前延时 N 毫秒（可进一步错开启动高峰） |
+
+当前 EFI：原生驱动启用 + `mtk_noscan=1`。
+
+## 预期
+- 先验证：**EFI 有空间后开机是否恢复正常**（这是最可能的根因）；
+- 若仍不稳，再叠加 `mtk_delayms=15000` 或 `mtk_txdump=0`。

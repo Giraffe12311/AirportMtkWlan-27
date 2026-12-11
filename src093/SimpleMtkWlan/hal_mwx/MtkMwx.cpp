@@ -1531,8 +1531,15 @@ mwx_init(struct ifnet *ifp)
 		return 0;
 	}
 
-	MWX_DEV_LOG(sc, "init begin scan\n");
-	ieee80211_begin_scan(ifp);
+	{
+		int v = 0;
+		if (PE_parse_boot_argn("mtk_noscan", &v, sizeof(v)) && v) {
+			MWX_DEV_LOG(sc, "init begin scan SKIPPED (mtk_noscan=1)\n");
+		} else {
+			MWX_DEV_LOG(sc, "init begin scan\n");
+			ieee80211_begin_scan(ifp);
+		}
+	}
 	MWX_DEV_LOG(sc, "init begin scan returned state=%d flags=0x%x sc_flags=0x%x\n",
 	    ic->ic_state, ifp->if_flags, sc->sc_flags);
 #ifdef AIRPORT_WCL
@@ -4777,6 +4784,14 @@ mwx_preinit(struct mwx_softc *sc)
 	MWX_DEV_LOG(sc, "preinit start fw_loaded=%d\n", sc->sc_fw_loaded);
 	MXMARK("preinit:start");
 
+	{
+		int dms = 0;
+		if (PE_parse_boot_argn("mtk_delayms", &dms, sizeof(dms)) && dms > 0 &&
+		    dms <= 60000) {
+			printf("SimpleMtkWlan-mwx: delaying init %d ms (mtk_delayms)\n", dms);
+			IOSleep(dms);
+		}
+	}
 	rv = mwx_init_hardware(sc);
 	if (rv != 0 && !sc->sc_force_fw_reload) {
 		/*
@@ -6243,11 +6258,14 @@ mwx_dma_tx_enqueue(struct mwx_softc *sc, struct mwx_queue *q, struct mbuf *m)
 
 	nsegs = md->md_map->dm_nsegs;
 
-	/* 仅记录前 24 个数据帧，限制量级以免拖慢启动（上次无限量导致 boot 挂起） */
-	static uint32_t txd_data_n;
-	if (q == &sc->sc_txq && txd_data_n >= 24)
-		; /* 超出配额：不打印 */
-	else if (q == &sc->sc_txq || q == &sc->sc_txmcuq) {
+	/* TXDUMP 默认关闭（boot-arg mtk_txdump=1 才开），避免日志拖垮启动 */
+	static int txd_on = -1, txd_data_n;
+	if (txd_on < 0) { int v = 0; txd_on = PE_parse_boot_argn("mtk_txdump", &v, sizeof(v)) ? !!v : 0; }
+	if (!txd_on || (q != &sc->sc_txq && q != &sc->sc_txmcuq))
+		; /* 未开启或非目标队列：不打印 */
+	else if (q == &sc->sc_txq && txd_data_n >= 24)
+		; /* 数据队列配额 24 帧 */
+	else {
 		if (q == &sc->sc_txq) txd_data_n++;
 		uint32_t *tp = mtod(m, uint32_t *);
 		int ml = mbuf_pkthdr_len(m);
