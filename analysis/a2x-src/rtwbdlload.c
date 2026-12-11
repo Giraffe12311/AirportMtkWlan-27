@@ -448,6 +448,7 @@ static int rx_sniff_target(const uint8_t *bssid, int secs){
     while(sc != d && total < 400){
       uint32_t idx = sc%256; sc++; total++;
       uint32_t c=DDATA[idx*4+1]; uint8_t*b=DATAV+idx*2048;
+      if((c & 0x80000000u)==0){ continue; }   /* DMA_DONE 未置：跳过未填充的槽 */
       uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
       { static int dumped=0; if(dumped<3 && L>32){ dumped++;
           printf("      DUMP slot=%u ctrl=0x%08x L=%u:", idx, c, L);
