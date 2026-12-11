@@ -487,11 +487,14 @@ static void poll_txs_wa(int ms){
       uint8_t *b = WAV + WA_CPU_OFF + idx*2048;
       uint32_t w0 = *(uint32_t*)b;
       uint32_t ptype = (w0>>27)&0x1fu;
-      if(ptype==0){   /* TXS */
-        uint32_t txs0=w0, ackerr=(txs0>>16)&7u, rate=txs0&0x3fffu;
+      if(ptype==0){   /* TXS - 全位解码 */
+        uint32_t txs0=w0, rate=txs0&0x3fffu;
         uint32_t mode=(rate&0x3c0u)>>6, ridx=rate&0x3fu;
-        printf("    [TXS] slot=%u ACKERR=%u rate(mode=%u idx=%u) txs0=%08x w1=%08x w2=%08x w3=%08x w4=%08x\n",
-          idx, ackerr?1:0, mode, ridx, txs0, *(uint32_t*)(b+4), *(uint32_t*)(b+8), *(uint32_t*)(b+12), *(uint32_t*)(b+16));
+        int ba_err=(txs0>>22)&1, txop_to=(txs0>>20)&1, queue_to=(txs0>>18)&1,
+            rts_to=(txs0>>17)&1, ack_to=(txs0>>16)&1;
+        printf("    [TXS] slot=%u rate(模%u idx%u mcs?) | BA_ERR=%d TXOP_TO=%d QUEUE_TO=%d RTS_TO=%d ACK_TO=%d | txs0=%08x w1=%08x w2=%08x w3=%08x w4=%08x\n",
+          idx, mode, ridx, ba_err, txop_to, queue_to, rts_to, ack_to, txs0,
+          *(uint32_t*)(b+4), *(uint32_t*)(b+8), *(uint32_t*)(b+12), *(uint32_t*)(b+16));
       } else if(ptype==6){
         printf("    [NOTIFY] slot=%u L=%u w0=%08x w1=%08x\n", idx, L, w0, *(uint32_t*)(b+4));
       }
@@ -743,6 +746,49 @@ static int do_assoc_req(const uint8_t *bssid){
 }
 
 /* Probe Request（广播）：最纯粹的"能否发射"测试，无需任何 peer/BSS 上下文 */
+
+static int do_probe_self(void){
+  uint8_t f[128]; memset(f,0,sizeof f);
+  static const uint8_t bc[6]={0xff,0xff,0xff,0xff,0xff,0xff};
+  f[0]=0x40; f[1]=0x00;                             /* mgmt / probe req */
+  memcpy(f+4,MYMAC,6);                              /* addr1 = 自己 */
+  memcpy(f+10,MYMAC,6); memcpy(f+16,bc,6);
+  int o=24;
+  f[o++]=0x00; f[o++]=0x04; const char ss[]="SELF"; memcpy(f+o,ss,4); o+=4;  /* SSID 可能触发 */
+  f[o++]=0x01; f[o++]=0x08;
+  f[o++]=0x82; f[o++]=0x84; f[o++]=0x8b; f[o++]=0x96; f[o++]=0x0c; f[o++]=0x12; f[o++]=0x18; f[o++]=0x24;
+  return tx_send_frame(f,(uint32_t)o,0x04,"selfprobe");
+}
+/* 自发自收验证：发一个 addr1=自己MAC 的 Probe Request，看 RX 能否收回同一帧
+   （若收回→TX 帧确实进入了空口/射频链路；若收不回→TX 未出芯片） */
+static int do_self_rx_test(void){
+  printf("== SELF-RX TEST (addr1 = 自己 MAC) ==\n");
+  int before = (int)(rr(0xd4520+0xc));
+  do_probe_self();
+  /* 等 1 秒，扫 RX 数据环看有没有 addr2(SA)=自己MAC 的 probe(0x40/0x00) */
+  int found=0;
+  for(int t=0;t<20;t++){
+    uint32_t d=rr(0xd4520+0xc);
+    while((uint32_t)before!=d){
+      uint32_t idx=(uint32_t)before%256; before++;
+      uint32_t c=DDATA[idx*4+1];
+      if((c&0x80000000u)==0) continue;          /* 未填充槽跳过 */
+      uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
+      uint8_t*b=DATAV+idx*2048;
+      for(uint32_t o=0;o+24<L && o<120;o++){
+        if(b[o]==0x40 && b[o+1]==0x00){         /* probe request */
+          if(!memcmp(b+o+10,MYMAC,6)){ found=1;
+            printf("  [SELF-RX] ★ 收回自发的 probe! (SA=自己MAC) slot=%u\n", idx); break; }
+        }
+      }
+      if(found) break;
+    }
+    if(found) break;
+    usleep(50000);
+  }
+  if(!found) printf("  [SELF-RX] 未收回自发 probe（可能芯片内部不回环，需外部旁证）\n");
+  return found;
+}
 static int do_probe_req(void){
   uint8_t f[128]; memset(f,0,sizeof f);
   static const uint8_t bc[6]={0xff,0xff,0xff,0xff,0xff,0xff};
@@ -755,6 +801,7 @@ static int do_probe_req(void){
   printf("== PROBE_REQ (broadcast) len=%d ==\n", o);
   return tx_send_frame(f,(uint32_t)o,0x04,"probe");
 }
+
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
   uint8_t f[64]; memset(f,0,sizeof f);
   f[0]=0xb0; f[1]=0x00;                      /* mgmt / auth */
@@ -1023,6 +1070,8 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      g_wcid=19; g_rate=0; /* 广播 probe 用 MWX_WTBL_RESERVED(19) + CCK 1Mbps */
      do_probe_req();
      poll_txs_wa(300);
+     do_self_rx_test();
+     poll_txs_wa(200);
      if(rx_scan_for(0x50, 6, "probe-resp")) printf("  ★★ TX 工作正常（收到 probe response）\n");
      else printf("  ✗ 连 probe response 都没有 → 检查上方 [WA-TXS] 输出\n");
      if(g_seen_bssid[0]){ memcpy(g_first_bssid,g_seen_bssid,6); printf("  → 改用实收AP作为auth目标\n"); }
