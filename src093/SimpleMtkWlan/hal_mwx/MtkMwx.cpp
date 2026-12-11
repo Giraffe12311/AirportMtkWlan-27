@@ -1523,6 +1523,7 @@ mwx_init(struct ifnet *ifp)
 	ifq_clr_oactive(&ifp->if_snd);
 	MWX_DEV_LOG(sc, "init interface running flags=0x%x\n", ifp->if_flags);
 	mwx_boot_mark(sc, 27, 0);
+	MXGATE_RV(50, "after interface running", 0);
 
 	if (ic->ic_opmode == IEEE80211_M_MONITOR) {
 		ic->ic_bss->ni_chan = ic->ic_ibss_chan;
@@ -1531,6 +1532,7 @@ mwx_init(struct ifnet *ifp)
 		return 0;
 	}
 
+	MXGATE_RV(51, "before begin scan", 0);
 	{
 		int v = 0;
 		if (PE_parse_boot_argn("mtk_noscan", &v, sizeof(v)) && v) {
@@ -1542,6 +1544,7 @@ mwx_init(struct ifnet *ifp)
 	}
 	MWX_DEV_LOG(sc, "init begin scan returned state=%d flags=0x%x sc_flags=0x%x\n",
 	    ic->ic_state, ifp->if_flags, sc->sc_flags);
+	MXGATE_RV(52, "after begin scan", 0);
 #ifdef AIRPORT_WCL
 	/*
 	 * iwm_init() sleeps until the SCAN transition and then reports
