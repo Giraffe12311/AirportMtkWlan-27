@@ -405,11 +405,12 @@ static void set_rate_txpower_2g(void){
   static const uint8_t ch2g[14]={1,2,3,4,5,6,7,8,9,10,11,12,13,14};
   uint8_t buf[44 + 8*162];
   for(int idx=0; idx<14; ){
-    int n=(14-idx<8)?(14-idx):8;
+    int n=(14-idx<5)?(14-idx):5;   /* 与 HAL 实测 854B 一致(5 通道/批) */
     memset(buf,0,sizeof buf);
+    *(uint16_t*)(buf+2)=(uint16_t)(44+n*162);  /* tlv.len = 总长度 */
     buf[4]=(uint8_t)n;                     /* n_chan */
     buf[5]=1;                              /* MT_TX_PWR_BAND_2GHZ */
-    buf[6]=(idx+n>=14)?1:0;                /* last_msg */
+    buf[6]=(idx>=14)?1:0;                  /* last_msg */
     buf[8]='0'; buf[9]='0';
     for(int j=0;j<n;j++,idx++){
       uint8_t *s=buf+44+j*162;
