@@ -99,7 +99,8 @@ static void buslead(uint64_t on){uint64_t in[1]={on},o[1]={0};uint32_t oc=0;IOCo
 #define RX2OFF 0x81000u
 #define WA_CPU_OFF 0x0u   /* 试探：CPU 偏移可能为 0 */
 static volatile uint32_t *D17,*D16,*DRX,*DRX2,*DDATA,*DTX; static uint8_t*TXWIV,*TXPAY; static uint64_t PTX,PTXWI,PTXPAY; static uint32_t txprod=0; static uint8_t g_first_bssid[6]; static int g_first_chan=0; static uint8_t g_ssid[32]; static int g_ssid_len=0;
-static char g_target[33]; static uint8_t g_tbssid[6]; static int g_tchan=0; static uint8_t*DATAV; static uint64_t PDATA,DATAP; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
+static char g_target[33]; static uint8_t g_tbssid[6]; static int g_tchan=0;
+static uint8_t g_seen_bssid[6]; static int g_seen_ch=0; static uint8_t*DATAV; static uint64_t PDATA,DATAP; static uint8_t*WAV; static uint64_t PWA,PWA2; static uint8_t*BIG; static uint64_t P17,P16,PRX,P2,BIGP;
 static uint32_t p17=0,p16=0; static uint32_t cons16=0,last16=0;
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
@@ -457,6 +458,9 @@ static int rx_sniff_target(const uint8_t *bssid, int secs){
         if((b[o]&0x03)!=0) continue;
         int ty=(b[o]>>2)&3;
         if(ty==0 && b[o+1]==0 && ((b[o]>>4)&0xf)==0x8){ beacons++;
+          if(!g_seen_bssid[0]){ uint8_t*bm=b+o+16; int z=0; for(int q2=0;q2<6;q2++) if(!bm[q2])z++;
+            if(z<6){ memcpy(g_seen_bssid,bm,6); g_seen_ch=g_first_chan;
+              printf("      [SEEN] 用当前信道实收的AP: %02x:%02x:%02x:%02x:%02x:%02x\n",bm[0],bm[1],bm[2],bm[3],bm[4],bm[5]); } }
           if(beacons<=6){ uint8_t*bm=b+o+16; char ss[33]; int sl=0;
             uint32_t q=(uint32_t)o+36; while(q+2<L){ uint8_t t2=b[q],l2=b[q+1]; if(q+2u+l2>L)break; if(t2==0&&l2<=32){memcpy(ss,b+q+2,l2);sl=l2;break;} q+=2+l2; }
             ss[sl]=0; printf("      beacon %02x:%02x:%02x:%02x:%02x:%02x '%s'\n",bm[0],bm[1],bm[2],bm[3],bm[4],bm[5],ss); }
@@ -1021,6 +1025,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      poll_txs_wa(300);
      if(rx_scan_for(0x50, 6, "probe-resp")) printf("  ★★ TX 工作正常（收到 probe response）\n");
      else printf("  ✗ 连 probe response 都没有 → 检查上方 [WA-TXS] 输出\n");
+     if(g_seen_bssid[0]){ memcpy(g_first_bssid,g_seen_bssid,6); printf("  → 改用实收AP作为auth目标\n"); }
      sta_rec_peer(g_first_bssid);
      { static const uint32_t wc[3]={1,19,0}; static const uint32_t rt[2]={0,0x4b}; /* CCK 1M / OFDM 6M */
        for(int wi=0;wi<3;wi++) for(int ri=0;ri<2;ri++){
