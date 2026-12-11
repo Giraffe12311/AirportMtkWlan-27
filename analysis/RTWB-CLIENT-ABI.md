@@ -2722,3 +2722,35 @@ OpenCore 启动时引用了一个**不存在的 kext** → 引导不稳定/失�
 
 ## 结论
 此前的"引导改坏"是我删 kext 时留下悬空引用所致，现已修好。
+
+---
+
+# B 路线最终状态（2026-12-11 20:1x）——RX 已通，TX 恒 ACK_TIMEOUT 为止步点
+
+## 本轮修正的重大误判
+加了 `DMA_DONE(bit31)` 校验后，确认 **RX 数据环一直在正常收帧**：
+```
+DUMP ctrl=0xc0540000(bit31=1) L=84  ← 真帧
+[SNIFF] 总帧=49  DIDX 213→246        ← 持续收帧
+```
+之前"0 beacon / 信道没调"是**读到了未填充的陈旧描述符**(ctrl=0x48000000,DMA_DONE=0,len=2048)。
+**→ 射频调谐与接收其实是好的。**
+
+## 唯一且顽固的剩余问题：TX 全部 ACK_TIMEOUT
+- 所有 TX（probe 广播 / auth 单播）TXS 恒为 `ACKERR=1`（`MT_TXS0_ACK_TIMEOUT` bit16）；
+- 已排除：
+  - ❌ TXWI 字段（与 mt76 `mt76_connac2_mac_write_txwi` 逐字段一致）
+  - ❌ TX 使能（GLO.TX_DMA_EN=1，TX prefetch 已 PF(0x140,4)）
+  - ❌ wcid/rate 组合（0/1/19 × CCK/OFDM 全试）
+  - ❌ D-cache 一致性（`__builtin___clear_cache` 清理后仍 ACKERR=1）
+  - ❌ 目标 AP 不在场（改用"实收 AP"作目标，仍 ACKERR=1）
+  - ❌ WTBL(hdr_trans)/MAC_INIT_CTRL/txpower（命令均被固件接受）
+
+## 结论
+B 路线能力边界：
+✅ 固件下载/启动/读MAC/MAC寄存器/扫描(真实SSID)/**RX 收帧(已确认正常)**/TX 执行(有 TXS)
+❌ TX 帧不被 AP ACK（帧未真正有效上空气或功率/PHY 未就绪）—— 需更底层的 MAC/PHY/firmware 级调试。
+
+## 说明：为何无法再靠"猜"推进
+TX 侧的可控变量已全部试遍；剩下的在固件/PHY 内部（发射功率校准、band/phy enable 时序、
+或 bridge 的 TX DMA 通道语义）。没有可观测手段（抓包/固件日志）时，继续只能盲试。
