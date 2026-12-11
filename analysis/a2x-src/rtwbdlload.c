@@ -546,6 +546,19 @@ struct chan_info_req { uint8_t control_ch, center_ch, bw, tx_streams_num, rx_str
   band_idx, center_ch2; uint16_t cac_case; uint8_t channel_band, rsv0; uint32_t outband_freq;
   uint8_t txpower_drop, ap_bw, ap_center_ch, rsv1[57]; };
 #pragma pack(pop)
+
+/* HAL: MCU_EXT_CMD_SET_RX_PATH(0x4eed) 用同一 chan_info 结构，band/phy 使能相关 */
+static int set_rx_path(int ch, int band){
+  struct chan_info_req r; memset(&r,0,sizeof r);
+  r.control_ch=(uint8_t)ch; r.center_ch=(uint8_t)ch; r.bw=0;
+  r.tx_streams_num=2; r.rx_streams=2; r.switch_reason=0; r.band_idx=0;
+  r.channel_band=(uint8_t)band;
+  printf("== SET_RX_PATH ch=%d band=%d ==\n",ch,band);
+  int rc=mcu_ce(0x00004eedu,&r,sizeof r,"set_rx_path");
+  printf("  set_rx_path rc=%d\n",rc);
+  usleep(50000);
+  return rc;
+}
 static int set_channel(int ch, int band){
   struct chan_info_req r; memset(&r,0,sizeof r);
   r.control_ch=(uint8_t)ch; r.center_ch=(uint8_t)ch; r.bw=0; /* 20MHz */
@@ -982,6 +995,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      wr(rg(0x820f5000u),0); wr(rg(0x820e5000u),0); usleep(50000);
      printf("  [diag] RFCR re-cleared after scan: b0=0x%08x b1=0x%08x\n", rgr(0x820f5000u), rgr(0x820e5000u));
      rx_ring_refill();
+     set_rx_path(g_first_chan,0);
      set_channel(g_first_chan,0); /* 0=2.4GHz */
      if(!rx_sniff_target(g_first_bssid, 2)){
        printf("  → 单信道扫描兜底 ch=%d\n", g_first_chan);
