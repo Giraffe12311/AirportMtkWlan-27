@@ -2705,3 +2705,20 @@ probe-resp: 无   auth ACKERR 恒 1
 ✅ MAC 寄存器/通道域/EFUSE；✅ 扫描并解析真实 SSID/BSSID/信道；✅ RX 收帧(含环重填)；
 ✅ TX 通路(TXWI+TXS 状态报告)；✅ MAC_INIT_CTRL/txpower/EDCA/SNIFFER/BSS/RLM/STA_REC 全部 rc=0。
 ❌ 手动调谐信道 → 关联/WPA2/数据面 因此无法继续。
+
+---
+
+# ⚠️ 引导问题的真正原因（2026-12-11 17:3x）：EFI 里残留"引用了已删除的 AppleSunrise.kext"
+
+## 根因
+之前为腾出 EFI 空间，删除了 `EFI/OC/Kexts/AppleSunrise.kext`（Apple 实验残留），
+但 **config.plist 的 `Kernel.Add` 里仍保留其条目** →
+OpenCore 启动时引用了一个**不存在的 kext** → 引导不稳定/失败。
+
+## 修复
+1. 从 `Kernel.Add` 移除 `AppleSunrise.kext` 条目（50 → 49 项）；
+2. 备份 `config.plist.bak-rmSunrise-1211-173434`；
+3. 校验：`plutil` OK；**所有被引用的 kext 均存在（无缺失）**；仅 `RTW89BridgeMtk` 启用。
+
+## 结论
+此前的"引导改坏"是我删 kext 时留下悬空引用所致，现已修好。
