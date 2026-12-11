@@ -91,6 +91,7 @@ extern "C" int mtk27_gate_level(void);
 extern "C" void mtk27_probe_alloc(void);
 #define MXGATE_RV(n, name, rv)                                            \
 	do {                                                              \
+		mtk_nv_mark("gate:" name);                                \
 		if (mtk27_gate_level() == (n)) {                          \
 			printf("SimpleMtkWlan-mwx: MTK27GATE bail before " \
 			    "%s (gate=%d)\n", (name), (int)(n));          \
@@ -129,7 +130,27 @@ mtk_nv_node(void)
 static void
 mtk_nv_mark(const char *name)
 {
-	(void)name;
+	/*
+	 * 可选：把最后阶段写入 NVRAM "mtk-mark"（/options 节点），硬重启后
+	 * 用 `nvram -p | grep mtk-mark` 就能看到"卡死前最后到达的阶段"，
+	 * 一次重启即可定位，不必多轮二分。默认关闭，boot-arg mtk_nvmark=1 开启。
+	 */
+	static int on = -1;
+	if (on < 0) {
+		int v = 0;
+		on = (PE_parse_boot_argn("mtk_nvmark", &v, sizeof(v)) && v) ? 1 : 0;
+	}
+	if (!on)
+		return;
+	IORegistryEntry *node = IORegistryEntry::fromPath("/options", gIODTPlane);
+	if (node == NULL)
+		return;
+	OSString *str = OSString::withCString(name);
+	if (str != NULL) {
+		node->setProperty("mtk-mark", str);
+		str->release();
+	}
+	node->release();
 }
 
 /*
@@ -1380,6 +1401,7 @@ mwx_init(struct ifnet *ifp)
 		}
 	}
 
+	MXGATE_RV(72, "mwx_init: after preinit", 0);
 	mwx_boot_mark(sc, 20, 0);
 	MWX_DEV_LOG(sc, "init start opmode=%d flags=0x%x ic_state=%d\n",
 	    ic->ic_opmode, ifp->if_flags, ic->ic_state);
@@ -4895,6 +4917,7 @@ mwx_preinit(struct mwx_softc *sc)
 		return rv;
 	}
 	MWX_DEV_LOG(sc, "preinit hardware init ok\n");
+	MXGATE_RV(70, "preinit: after init_hardware", 0);
 	mwx_boot_mark(sc, 3, 0);
 
 	if ((rv = mwx_mcu_set_deep_sleep(sc, 1)) != 0) {
@@ -4903,6 +4926,7 @@ mwx_preinit(struct mwx_softc *sc)
 		return rv;
 	}
 	MWX_DEV_LOG(sc, "preinit deep sleep enabled\n");
+	MXGATE_RV(71, "preinit: after deep_sleep(1)", 0);
 	mwx_boot_mark(sc, 5, 0);
 
 	ic->ic_sup_rates[IEEE80211_MODE_11B] = ieee80211_std_rateset_11b;
