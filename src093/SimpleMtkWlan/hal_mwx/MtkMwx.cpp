@@ -1402,17 +1402,21 @@ mwx_init(struct ifnet *ifp)
 		MWX_DEV_LOG(sc, "init mac address now %s\n",
 		    ether_sprintf(ic->ic_myaddr));
 	}
+	MXGATE_RV(66, "after drv_pmctrl", 0);
 #ifdef AIRPORT_WCL
 	/* As iwm_init() in the AirportItlwm fork. */
 	sc->sc_wcl_ready_pending = 0;
+	MXGATE_RV(69, "before reset_begin_event", 0);
 	if (ic->ic_event_handler)
 		ic->ic_event_handler(ic, IEEE80211_EVT_DRIVER_RESET_BEGIN, NULL);
+	MXGATE_RV(67, "after reset_begin_event", 0);
 #endif
 	rv = mwx_mcu_set_deep_sleep(sc, 0);
 	if (rv)
 		MWX_DEV_LOG(sc, "init disable deep sleep returned %d\n", rv);
 	else
 		MWX_DEV_LOG(sc, "init deep sleep disabled\n");
+	MXGATE_RV(60, "after init deep sleep disabled", 0);
 
 	/*
 	 * Right after mwx_stop() (e.g. the native layer restarting the HAL to
@@ -1463,6 +1467,7 @@ mwx_init(struct ifnet *ifp)
 		}
 	}
 	MWX_DEV_LOG(sc, "init mac enable ok\n");
+	MXGATE_RV(61, "after init mac enable ok\n", 0);
 	mwx_boot_mark(sc, 22, 0);
 
 	rv = mt7921_mcu_set_channel_domain(sc);
@@ -1472,6 +1477,7 @@ mwx_init(struct ifnet *ifp)
 		return rv;
 	}
 	MWX_DEV_LOG(sc, "init channel domain ok\n");
+	MXGATE_RV(62, "after init channel domain ok\n", 0);
 
 #if 0
 	/* XXX no channel available yet */
@@ -1487,6 +1493,7 @@ mwx_init(struct ifnet *ifp)
 		return rv;
 	}
 	MWX_DEV_LOG(sc, "init rate txpower ok\n");
+	MXGATE_RV(63, "after init rate txpower ok\n", 0);
 
 	mt7921_mac_reset_counters(sc);
 	MWX_DEV_LOG(sc, "init counters reset\n");
@@ -1505,6 +1512,7 @@ mwx_init(struct ifnet *ifp)
 		return rv;
 	}
 	MWX_DEV_LOG(sc, "init add dev ok\n");
+	MXGATE_RV(64, "after init add dev ok\n", 0);
 
 	rv = mt7921_mcu_set_tx(sc, &sc->sc_vif);
 	if (rv) {
@@ -1513,6 +1521,7 @@ mwx_init(struct ifnet *ifp)
 		return rv;
 	}
 	MWX_DEV_LOG(sc, "init set tx ok\n");
+	MXGATE_RV(65, "after init set tx ok\n", 0);
 
 	if (ic->ic_opmode == IEEE80211_M_MONITOR) {
 		rv = mt7921_mcu_set_chan_info(sc, MCU_EXT_CMD_SET_RX_PATH);
@@ -4813,6 +4822,14 @@ mwx_boot_mark(struct mwx_softc *sc, uint8_t stage, uint32_t err)
 	auto iface = ic->ic_if.iface;
 	sc->sc_boot_stage = stage;
 	sc->sc_boot_err = err;
+	/*
+	 * macOS 27 修复：init 持锁上下文中调用 setProperty() 会卡死（IORegistry 锁死锁）。
+	 * 默认不发布到注册表，仅保留内存变量；需要时用 boot-arg mtk_bootmark=1 恢复。
+	 */
+	{ int bm=0;
+	  if (iface == NULL || !(PE_parse_boot_argn("mtk_bootmark", &bm, sizeof(bm)) && bm))
+		return 0;
+	}
 	if (sc->sc_regdev != NULL) {
 		sc->sc_regdev->setProperty("SP90BootStage", (uint64_t)stage, 8);
 		sc->sc_regdev->setProperty("SP90BootErr", (uint64_t)err, 32);
