@@ -2941,3 +2941,19 @@ gate=43 ✅ → 49 ✅ → 50 ❌ → 62 ❌ → 60 ❌ → 66 ❌ → 72 ❌ �
 
 ## 当前处置
 EFI 已恢复**安全配置**（所有 WiFi kext 关闭），可正常开机。备份齐全。
+
+---
+
+# B 路线 Q_IDX 0..3 扫描（2026-12-12 00:4x）——四档全部 ACK_TIMEOUT
+
+```
+QIDX=0/1/2/3 各发定向 probe(SSID=DZU_net)：
+  全部 TXS: BA_ERR=0 TXOP_TO=0 QUEUE_TO=0 RTS_TO=0 ACK_TO=1   (txs0=00010028)
+  全部 无 probe response
+```
+- TXS 的 rate 字段恒为 0x28(idx=40)，与我们 w6 设定(rate=0)不符 → 硬件未采用我们设定的速率；
+- 换 Q_IDX 无效。
+
+## 结论
+B 路线 TX 侧已无未试的可控变量（TXWI/使能/wcid/rate/Q_IDX/缓存/功率命令/信道/定向/目标全部试过）。
+TX 帧被硬件"完成"但 AP 收不到，属固件/PHY 未关联态行为，用户态（桥）无法突破。
