@@ -2957,3 +2957,41 @@ QIDX=0/1/2/3 各发定向 probe(SSID=DZU_net)：
 ## 结论
 B 路线 TX 侧已无未试的可控变量（TXWI/使能/wcid/rate/Q_IDX/缓存/功率命令/信道/定向/目标全部试过）。
 TX 帧被硬件"完成"但 AP 收不到，属固件/PHY 未关联态行为，用户态（桥）无法突破。
+
+---
+
+# 「小螃蟹」(Realtek) 到底怎么做到能用的 —— 三层架构拆解（2026-12-12 01:0x）
+
+反汇编 /Library/Extensions 下 RTW89 三件套：
+
+## 1) RTW89Bridge.kext（内核）
+- IOProviderClass = IOPCIDevice；提供**内核态 API**：
+  `dmaAlloc(size,&idx,&phys,&len)` / `dmaFree` / `busLead` / `cfgRead` / `cfgWrite` /
+  `irqArm` / `irqWait` / `memoryFor(type)`（type0=BAR）/ `info` / `publishMac`
+- 即：**PCI config + BAR 内存 + 连续 DMA 分配 + MSI** 全部由它在内核侧完成。
+- （我们对它打过补丁以匹配 MT7922 14c3:0616、并把 BAR 映射从 0x18→0x10。）
+
+## 2) RTW89Wifi.kext（内核，关键！）
+- Info.plist：`IOProviderClass = RTW89Bridge`，`IOClass = RTW89Wifi`（IO80211Controller 子类）
+- 依赖：IO80211Family / IONetworkingFamily / IOSkywalkFamily（完整接 macOS 网络栈）
+- 关键方法：`RTW89Wifi::txPop(IOExternalMethodArguments*)` / `rxPush(...)` / `rxDeliverEvent`
+  → 它在**内核**里做 IO80211 控制器与队列，并通过 `txPop/rxPush` 与**用户态交换数据包**。
+- 它**不做芯片 MMIO**（没有 RTW89Bridge 符号依赖），只做网络栈集成与包队列。
+
+## 3) rtw89d（用户态守护）
+- 真正的**芯片驱动逻辑**：固件下载、PHY/RF、TX/RX 环、描述符、门铃。
+- 通过桥的 user client（选择子 0–7 + 0x100/0x101，和我们逆向的一致）操作 BAR/DMA/中断。
+- TX kick：`__rtw89_pci_tx_kick_off` → `rtw89_write16(ring_idx_reg, index)`（16 位门铃）。
+- Realtek 有 **TX WD ring + TX BD ring** 两级（`rtw89_pci_alloc_tx_wd_ring`/`txch_addrs`）。
+
+## 结论（对 MT7922 的意义）
+- **小螃蟹的 TX/RX 数据面其实也在用户态(rtw89d)、走同一个桥** —— 说明 B 路线（用户态+桥）架构上是对的；
+- 它和我们的差别是**芯片相关**：Realtek 用 WD/BD 两级环 + 16 位门铃，且**RTW89Wifi 内核 kext 负责把 IO80211 的关联状态接进来**；
+- **MT7922 缺的正是"内核侧 IO80211 关联集成"**：没有它，固件始终在"未关联"态，TX 不上空气。
+
+## 由此得到的新可行方案（A-bridge）
+写一个 **MT7922 内核 kext，IOProviderClass = RTW89Bridge**（复用我们已有的 MtkMwx HAL 逻辑）：
+- BAR/DMA/中断全部走**桥的内核 API**（桥的 dmaAlloc 在 27 上是可用的，避开我们直连 PCI 时
+  `IOBufferMemoryDescriptor` 在 27 的崩溃）；
+- 同时它是 **IO80211Controller**，具备关联状态集成（补齐 MT7922 缺的那块）。
+→ 相当于"把小螃蟹的 RTW89Wifi 换成 MTK 版"，这是目前最有据可依、最可能真正可用的路径。
