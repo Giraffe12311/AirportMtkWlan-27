@@ -625,6 +625,7 @@ struct mwx_softc {
 	struct task		sc_reset_task;
 	struct task		sc_ba_task;
 	struct task		sc_reassoc_task;
+	struct task		sc_wcl_ready_task;
 	uint8_t			sc_ba_start;	/* TIDs to enable, bitmask */
 	uint8_t			sc_ba_stop;	/* TIDs to disable, bitmask */
 	uint8_t			sc_txba_start;	/* TX BA TIDs to enable */
@@ -1316,6 +1317,23 @@ mwx_poll(struct mwx_softc *sc, uint32_t reg, uint32_t val, uint32_t mask,
 /*
  * ifp specific functions
  */
+static void
+mwx_wcl_ready_task(void *arg)
+{
+	struct mwx_softc *sc = (struct mwx_softc *)arg;
+	struct ieee80211com *ic = &sc->sc_ic;
+
+	if (sc->sc_detaching || sc->sc_suspended)
+		return;
+#ifdef AIRPORT_WCL
+	if (sc->sc_wcl_ready_pending && ic->ic_event_handler) {
+		sc->sc_wcl_ready_pending = 0;
+		MWX_DEV_LOG(sc, "async driver ready (WCL, bootscan off)\n");
+		ic->ic_event_handler(ic, IEEE80211_EVT_DRIVER_READY, NULL);
+	}
+#endif
+}
+
 int
 mwx_init(struct ifnet *ifp)
 {
@@ -1544,17 +1562,22 @@ mwx_init(struct ifnet *ifp)
 		if (!(PE_parse_boot_argn("mtk_bootscan", &bs, sizeof(bs)) && bs)) {
 			MWX_DEV_LOG(sc, "init begin scan DEFERRED (boot scan off)\n");
 			MXGATE_RV(54, "before manual driver ready", 0);
-			sc->sc_wcl_ready_pending = 1;
 #ifdef AIRPORT_WCL
-			if (ic->ic_event_handler)
-				ic->ic_event_handler(ic, IEEE80211_EVT_DRIVER_READY, NULL);
+			/*
+			 * 关键修复：绝不能在 mwx_init() / setPOWER() 持 _fWorkloop 锁期间
+			 * 同步上报 DRIVER_READY，也不应落到下方重复置 sc_wcl_ready_pending=1。
+			 * 改为投递到 sc_nswq，等 setPOWER() 返回并释放闸门后再异步通知一次。
+			 */
+			sc->sc_wcl_ready_pending = 1;
+			if (sc->sc_nswq != NULL)
+				task_add(sc->sc_nswq, &sc->sc_wcl_ready_task);
 #endif
-			goto mtk_boot_scan_done;
+			MXGATE_RV(55, "end of mwx_init", 0);
+			return 0;
 		}
 		MWX_DEV_LOG(sc, "init begin scan\n");
 		ieee80211_begin_scan(ifp);
 	}
-mtk_boot_scan_done:
 	MWX_DEV_LOG(sc, "init begin scan returned state=%d flags=0x%x sc_flags=0x%x\n",
 	    ic->ic_state, ifp->if_flags, sc->sc_flags);
 	MXGATE_RV(52, "after begin scan", 0);
@@ -1594,6 +1617,7 @@ mwx_stop(struct ifnet *ifp)
 		task_del(sc->sc_nswq, &sc->sc_newstate_task);
 		task_del(sc->sc_nswq, &sc->sc_bgscan_done_task);
 		task_del(sc->sc_nswq, &sc->sc_setkey_task);
+		task_del(sc->sc_nswq, &sc->sc_wcl_ready_task);
 		/* A manual Wi-Fi stop may race with a queued firmware-stop
 		 * recovery. Let that task invalidate the old firmware even if
 		 * IFF_UP is cleared before it runs. */
@@ -5253,6 +5277,7 @@ mwx_attach(struct device *parent, struct device *self, void *aux)
 	task_set(&sc->sc_scan_task, mwx_end_scan_task, sc, "mwx_scan");
 	task_set(&sc->sc_ba_task, mwx_ba_task, sc, "mwx_ba");
 	task_set(&sc->sc_reassoc_task, mwx_reassoc_task, sc, "mwx_reassoc");
+	task_set(&sc->sc_wcl_ready_task, mwx_wcl_ready_task, sc, "mwx_wcl_ready");
 	timeout_set(&sc->sc_reset_to, mwx_reset_timeo, sc);
 
 	/*

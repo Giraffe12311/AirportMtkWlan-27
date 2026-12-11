@@ -383,20 +383,13 @@ void AirportItlwm::watchdogAction(IOTimerEventSource *timer)
         return;
     struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
     if (ifp->if_watchdog) (*ifp->if_watchdog)(ifp);
-    /* Keep the driver log readable with ioreg (tools/mtklog.sh). */
-    smtw_log_publish(pciNub);
-#ifdef AIRPORT_WCL
     /*
-     * WCL counters live in their own property: the 64 KB log ring is flooded
-     * by RX/scan output within seconds, so the numbers a scan failure depends
-     * on have to survive independently of it.
+     * 关键修复：watchdogAction 运行在 _fWorkloop 闸门锁内！
+     * 严禁在此调用 smtw_log_publish() / mtk_wcl_report() 做 setProperty()，
+     * 否则会与 IORegistry / airportd 形成 ABBA 死锁。
+     * 属性发布已统一交由 MtkLog.cpp 的独立私有 IOWorkLoop 处理。
      */
-    {
-        struct ieee80211com *ic = fHalService->get80211Controller();
-
-        mtk_wcl_report(pciNub, ic ? (int)ic->ic_state : -1,
-            ic ? (unsigned)ic->ic_nnodes : 0);
-    }
+#ifdef AIRPORT_WCL
     /*
      * airportd never asks for a scan on 27, so announce the driver's own
      * background scan from here; finishWCLScan rate limits the event.
@@ -424,20 +417,7 @@ void AirportItlwm::watchdogAction(IOTimerEventSource *timer)
     }
 #endif
 
-    /*
-     * 0.6.46：点击后 mtk_fastpub_ticks>0，把 watchdog 从 1s 降到 200ms，
-     * 让 SimpleMtkWlanSlots 的 last 字段尽量逼近"冻死前最后进入的槽"。
-     * 150 次 × 200ms ≈ 30 秒后自动恢复 1s。
-     */
-    {
-        extern unsigned long mtk_fastpub_ticks;
-        if (mtk_fastpub_ticks > 0) {
-            --mtk_fastpub_ticks;
-            watchdogTimer->setTimeoutMS(200);
-        } else {
-            watchdogTimer->setTimeoutMS(kWatchDogTimerPeriod);
-        }
-    }
+    watchdogTimer->setTimeoutMS(kWatchDogTimerPeriod);
 }
 
 void AirportItlwm::fakeScanDone(OSObject *owner, IOTimerEventSource *sender)
@@ -2799,13 +2779,17 @@ setPOWER(OSObject *object,
                 disableAdapter(bsdInterface);
             }
         } else {
+            power_state = pd->power_state[0];
             changePowerStateToPriv(kPowerStateOn);
             if (!isRunning) {
                 IOReturn er = enableAdapter(bsdInterface);
                 IOLog("itlwm: setPOWER enableAdapter -> 0x%x\n", (unsigned)er);
+                if (er != kIOReturnSuccess)
+                    power_state = 0;
             }
         }
-        power_state = (pd->power_state[0]);
+        if (pd->power_state[0] == 0)
+            power_state = 0;
         /*
          * 0.5.20 诊断：27 会在某个时刻给 iface->[0x120]->[0xd8] 挂一个
          * WCL 派发对象，routeIoctlToWcl() 就是从这个位置取 agent 的。

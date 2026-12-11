@@ -1757,7 +1757,10 @@ static IOTimerEventSource *gMtkMacTimer;
 
 static void mtk_mac_timer_action(OSObject *, IOTimerEventSource *sender)
 {
-    mtk_mac_enforce();
+    if (gSmtwPubTarget && gSmtwPubTarget->isInactive())
+        return;
+    if (mtk_log_settled())
+        mtk_mac_enforce();
     sender->setTimeoutMS(1000);
 }
 
@@ -1849,7 +1852,8 @@ static void smtw_log_pub_action(OSObject *, IOTimerEventSource *sender)
 
 void smtw_log_start_publisher(OSObject *owner, IOWorkLoop *wl, IOService *target)
 {
-    if (gSmtwPubTimer || owner == NULL || wl == NULL || target == NULL)
+    (void)wl;
+    if (gSmtwPubTimer || owner == NULL || target == NULL)
         return;
 
     /*
@@ -1862,25 +1866,39 @@ void smtw_log_start_publisher(OSObject *owner, IOWorkLoop *wl, IOService *target
         return;
     }
 
-    gSmtwPubTimer = IOTimerEventSource::timerEventSource(owner, smtw_log_pub_action);
-    if (gSmtwPubTimer == NULL)
+    /*
+     * 关键修复：绝不能复用驱动的 _fWorkloop！
+     * 否则 gSmtwPubTimer / gMtkMacTimer 会在持有 _fWorkloop 闸门锁的情况下
+     * 调用 setProperty()（抢 IORegistry 锁）和 mtk_mac_enforce()（抢 ifnet 锁），
+     * 与 airportd / wifid / configd 形成经典 ABBA 死锁。
+     * 这里创建完全独立的私有 IOWorkLoop。
+     */
+    IOWorkLoop *pubWl = IOWorkLoop::workLoop();
+    if (pubWl == NULL)
         return;
-    if (wl->addEventSource(gSmtwPubTimer) != kIOReturnSuccess) {
+
+    gSmtwPubTimer = IOTimerEventSource::timerEventSource(owner, smtw_log_pub_action);
+    if (gSmtwPubTimer == NULL) {
+        pubWl->release();
+        return;
+    }
+    if (pubWl->addEventSource(gSmtwPubTimer) != kIOReturnSuccess) {
         OSSafeReleaseNULL(gSmtwPubTimer);
+        pubWl->release();
         return;
     }
     target->retain();
     gSmtwPubTarget = target;
-    gSmtwPubWorkLoop = wl;
+    gSmtwPubWorkLoop = pubWl;
     gSmtwPubTicks = 0;
     gSmtwPubBigDone = false;
     gSmtwPubTimer->setTimeoutMS(SMTW_PUB_INTERVAL_MS);
 
-    /* 0.5.50：1 秒 lladdr 纠偏定时器（与 5 秒属性发布分离）。 */
+    /* 0.5.50：1 秒 lladdr 纠偏定时器（运行在独立 pubWl 上，不占 _fWorkloop）。 */
     if (gMtkMacTimer == NULL) {
         gMtkMacTimer = IOTimerEventSource::timerEventSource(owner, mtk_mac_timer_action);
         if (gMtkMacTimer != NULL &&
-            wl->addEventSource(gMtkMacTimer) == kIOReturnSuccess) {
+            pubWl->addEventSource(gMtkMacTimer) == kIOReturnSuccess) {
             gMtkMacTimer->setTimeoutMS(1000);
         } else {
             OSSafeReleaseNULL(gMtkMacTimer);
@@ -1901,10 +1919,11 @@ void smtw_log_stop_publisher(void)
     if (gSmtwPubTimer == NULL)
         return;
     gSmtwPubTimer->cancelTimeout();
-    gSmtwPubWorkLoop->removeEventSource(gSmtwPubTimer);
+    if (gSmtwPubWorkLoop != NULL)
+        gSmtwPubWorkLoop->removeEventSource(gSmtwPubTimer);
     OSSafeReleaseNULL(gSmtwPubTimer);
     if (gSmtwPubTarget && !gSmtwPubTarget->isInactive())
         smtw_log_publish_impl(gSmtwPubTarget, true);   /* 最后一次全量 */
     OSSafeReleaseNULL(gSmtwPubTarget);
-    gSmtwPubWorkLoop = NULL;
+    OSSafeReleaseNULL(gSmtwPubWorkLoop);
 }

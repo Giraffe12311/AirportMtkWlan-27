@@ -2960,6 +2960,14 @@ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *target, void *a0, vo
         case 15:
             return self->fHalService->setScanHomeAwayTime(
                 AirportWCL::read32(static_cast<const uint8_t *>(a2)));
+        case 18: {
+            if (self->wclStopping || !self->instance || self->instance->systemSleeping)
+                return kIOReturnAborted;
+            auto *req = static_cast<AirportWCL::JoinRequest *>(a2);
+            if (!req)
+                return kIOReturnBadArgument;
+            return self->startWCLJoin(*req);
+        }
         case 12:
             self->handleWCLEvent(int(uintptr_t(a2)), nullptr);
             return kIOReturnSuccess;
@@ -3117,7 +3125,6 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_SCAN_REQ(apple80211ScanRequest *re
 IOReturn AirportItlwmSkywalkInterface::setWCL_SCAN_ABORT(void *)
 {
 	mtk_slot_note(603);
-	mtk_fastpub_ticks = 150;
     /* 0.5.52：27 每次准备 join 之前都会先中止扫描，这个计数能证明
      * "join 走到了中止扫描这一步"，从而判断它卡在中止之前还是之后。 */
     mtk_wcl_scan_aborts++;
@@ -3152,7 +3159,6 @@ void AirportItlwmSkywalkInterface::mtkFakeScanAbort()
     mtk_cur_level = level;
     mtk_slot_level = (unsigned)level;
     mtk_slot_note(603);
-    mtk_fastpub_ticks = 150;
     mtk_wcl_scan_aborts++;
     XYLog("[SP50] fake 603 level=%d\n", level);
     if (level == 1)
@@ -3231,7 +3237,6 @@ IOReturn AirportItlwmSkywalkInterface::setWCL_ASSOCIATE(apple80211AssocCandidate
 {
 	mtk_slot_note(609);
 	mtk_nv_bc(9081);   /* setWCL_ASSOCIATE 入口 */
-	mtk_fastpub_ticks = 150;
     mtk_wcl_assoc_hits++;
     mtk_nv_bc(9082);   /* 即将 mtkGateRun(assoc) */
     IOReturn rvA = mtkGateRun(wclCommand, reinterpret_cast<void *>(1), request);
@@ -3967,6 +3972,41 @@ IOReturn AirportItlwmSkywalkInterface::accessWCLRSN(apple80211_rsn_ie_data *data
     return kIOReturnSuccess;
 }
 
+struct AsyncWclJoin {
+    AirportItlwmSkywalkInterface *interface;
+    AirportItlwm *controller;
+    IOCommandGate *gate;
+    IO80211WorkQueue *queue;
+    IOCommandGate::Action action;
+    thread_call_t call;
+    AirportWCL::JoinRequest join;
+};
+
+static void wclAsyncJoinThread(void *arg, void *)
+{
+    auto *ctx = static_cast<AsyncWclJoin *>(arg);
+    if (ctx && ctx->gate && ctx->interface && ctx->action) {
+        ctx->gate->runAction(ctx->action,
+                             ctx->interface,
+                             reinterpret_cast<void *>(18),
+                             &ctx->join);
+    }
+    if (ctx) {
+        explicit_bzero(&ctx->join, sizeof(ctx->join));
+        if (ctx->call)
+            thread_call_free(ctx->call);
+        if (ctx->interface)
+            ctx->interface->release();
+        if (ctx->controller)
+            ctx->controller->release();
+        if (ctx->gate)
+            ctx->gate->release();
+        if (ctx->queue)
+            ctx->queue->release();
+        IOFree(ctx, sizeof(*ctx));
+    }
+}
+
 IOReturn AirportItlwmSkywalkInterface::beginWCLJoin(apple80211AssocCandidates *request)
 {
     mtk_nv_bc(9095);   /* beginWCLJoin 入口 */
@@ -3999,7 +4039,41 @@ IOReturn AirportItlwmSkywalkInterface::beginWCLJoin(apple80211AssocCandidates *r
         }
         return kIOReturnBadArgument;
     }
-    return startWCLJoin(join);
+    /*
+     * 关键修复：异步化 setWCL_ASSOCIATE。
+     * 不在 macOS 27 WCL 同步调用栈内直接跑 ic_newstate / reset_scan / next_scan，
+     * 而是拷贝请求投递到 thread_call，立即返回 kIOReturnSuccess。
+     */
+    auto queue = instance ? instance->getWorkQueue() : nullptr;
+    if (wclStopping || !_fCommandGate || !queue) {
+        explicit_bzero(&join, sizeof(join));
+        return kIOReturnOffline;
+    }
+    auto *ctx = static_cast<AsyncWclJoin *>(IOMalloc(sizeof(AsyncWclJoin)));
+    if (!ctx) {
+        explicit_bzero(&join, sizeof(join));
+        return kIOReturnNoMemory;
+    }
+    bzero(ctx, sizeof(*ctx));
+    ctx->call = thread_call_allocate(wclAsyncJoinThread, ctx);
+    if (!ctx->call) {
+        explicit_bzero(&join, sizeof(join));
+        IOFree(ctx, sizeof(*ctx));
+        return kIOReturnNoMemory;
+    }
+    ctx->interface = this;
+    ctx->controller = instance;
+    ctx->gate = _fCommandGate;
+    ctx->queue = queue;
+    ctx->action = wclCommand;
+    ctx->join = join;
+    explicit_bzero(&join, sizeof(join));
+    retain();
+    instance->retain();
+    ctx->gate->retain();
+    queue->retain();
+    thread_call_enter(ctx->call);
+    return kIOReturnSuccess;
 }
 
 #ifdef AIRPORT_WCL
@@ -4694,16 +4768,9 @@ void AirportItlwmSkywalkInterface::handleWCLLink(bool up)
         completeWCLJoinIfReady();
     }
     /*
-     * 0.4.64：关联完成后把真实带宽/速率刷到接口属性上。
-     * IO80211Family 记录的 IO80211ChannelBandwidth 是扫描阶段的 20MHz，
-     * 这里用 BSS 的 ni_chw 覆写，否则控制中心一直显示 20MHz。
+     * 关键修复：handleWCLLink 在 _fWorkloop 闸门内执行，
+     * 严禁同步调用 mwx_publish_link_props() 做 7 次 setProperty()（抢 IORegistry 锁）。
      */
-    if (up) {
-        ieee80211com *ic = fHalService->get80211Controller();
-        if (ic != NULL)
-            mwx_publish_link_props(this, ic,
-                fHalService->getDriverInfo()->getTxNSS());
-    }
     updateWCLLinkQuality(true);
 }
 
