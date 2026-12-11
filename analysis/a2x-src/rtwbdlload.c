@@ -426,7 +426,7 @@ static void set_rate_txpower_2g(void){
 /* 排空 RX Ring 4 (0xd4540) 查看 TXS(type=0) / TX_FREE(type=1) 报告 */
 
 /* 在当前信道上静听 secs 秒，统计 RX 数据环里来自 target BSSID(addr2/addr3) 的帧 */
-static void rx_sniff_target(const uint8_t *bssid, int secs){
+static int rx_sniff_target(const uint8_t *bssid, int secs){
   static uint32_t sc = 0xffffffffu; static int inited=0;
   int total=0, fromt=0, beacons=0;
   for(int t=0;t<secs*20;t++){
@@ -447,6 +447,7 @@ static void rx_sniff_target(const uint8_t *bssid, int secs){
   }
   printf("  [SNIFF ch] 总帧=%d beacon=%d 来自目标BSSID=%d %s\n", total, beacons, fromt,
          fromt>0?"✅ 信道/接收正常":"⚠️ 未收到目标帧");
+  return fromt;
 }
 static void poll_txs_wa(int ms){
   static uint32_t wac = 0xffffffffu; static int winit=0;
@@ -726,6 +727,7 @@ static int do_auth(const uint8_t *bssid, uint16_t authseq){
   printf("== AUTH(open) -> %02x:%02x:%02x:%02x:%02x:%02x seq=%u ==\n",bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],authseq);
   return tx_send_frame(f,30,0x0b,"auth");
 }
+static int g_scan_only_ch=0, g_scan_only_band=0;
 static int do_scan(uint8_t seq){
   mac_init(); keep_full_power(); mac_enable(); scan_prereq(); set_rate_txpower_2g(); hal_prescan_seq(); usleep(100000);
   struct sc_req r; memset(&r,0,sizeof r);
@@ -733,14 +735,17 @@ static int do_scan(uint8_t seq){
   static const uint8_t ch2g[]={1,2,3,4,5,6,7,8,9,10,11,12,13,14};
   static const uint8_t ch5g[]={36,40,44,48,52,56,60,64,68,96,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
   int nchan=0;
+  if(g_scan_only_ch>0){ r.channels[0].band=(uint8_t)(g_scan_only_band?2:1); r.channels[0].ch=(uint8_t)g_scan_only_ch; nchan=1; }
+  else {
   for(unsigned i=0;i<sizeof ch2g && nchan<32;i++){ r.channels[nchan].band=1; r.channels[nchan].ch=ch2g[i]; nchan++; }
   for(unsigned i=0;i<sizeof ch5g && nchan<32;i++){ r.channels[nchan].band=2; r.channels[nchan].ch=ch5g[i]; nchan++; }
+  }
   r.seq_num=seq; r.bss_idx=0;
   r.scan_type=0; r.probe_req_num=0; r.version=1;
   r.ssid_type=1; r.ssid_type_ext=0; r.ssids_num=0;
   r.channel_type=4; r.channels_num=(uint8_t)nchan; r.ext_channels_num=0;
-  r.timeout_value=(uint16_t)(nchan*120*2+1000);
-  r.channel_min_dwell_time=120; r.channel_dwell_time=120;
+  r.timeout_value=(uint16_t)(nchan*(g_scan_only_ch>0?200:120)*2+1000);
+  r.channel_min_dwell_time=120; r.channel_dwell_time=(g_scan_only_ch>0)?200:120;
   r.ies_len=0; r.scan_func=0;
   memset(r.bssid,0xff,6);
   printf("== START_HW_SCAN seq=%u nchan=%d timeout=%u dwell=%u min_dwell=%u scan_func=0x%x ==\n",
@@ -951,8 +956,17 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
   uint32_t dd=rr(0xd4520+0xc); printf("  scan wait done: ring0=%u ring4=%u RXDATA=%u HOST=0x%08x\n",rr(RXR+0xc),rr(0xd4540+0xc),dd,rr(0xd4200));
    /* 用扫描到的第一个 BSSID 发 open auth，然后看 RX 数据环有无 auth response */
    if(g_tbssid[0]){ memcpy(g_first_bssid,g_tbssid,6); g_first_chan=g_tchan; }
-   if(g_first_bssid[0]){ set_channel(g_first_chan,0); /* 0=2.4GHz */
-     rx_sniff_target(g_first_bssid, 2);
+   if(g_first_bssid[0]){
+     printf("== CANCEL_HW_SCAN then set_channel ==\n");
+     mcu_ce(0x0004001bu,NULL,0,"cancel_scan"); usleep(200000);
+     set_channel(g_first_chan,0); /* 0=2.4GHz */
+     if(!rx_sniff_target(g_first_bssid, 2)){
+       printf("  → 单信道扫描兜底 ch=%d\n", g_first_chan);
+       g_scan_only_ch=g_first_chan; g_scan_only_band=0;
+       do_scan(2); usleep(200000);
+       rx_sniff_target(g_first_bssid, 2);
+       g_scan_only_ch=0;
+     }
      /* 正确时序：先广播 probe 测试空口发射 + TXS，再 STA_REC + AUTH → ASSOC → BSS/RLM/PM */
      { uint32_t g=rr(GLO);
        printf("  [diag] GLO=0x%08x TX_EN=%u RX_EN=%u | TXRING base=0x%08x cnt=%u cidx=%u didx=%u ext=0x%08x\n",
