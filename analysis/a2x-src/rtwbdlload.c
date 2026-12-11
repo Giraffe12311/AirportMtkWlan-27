@@ -530,6 +530,9 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, 
   t->ptr[0].b0=(uint32_t)PTXPAY;
   t->ptr[0].len0=(uint16_t)(flen|0x8000); /* MT_TXD_LEN_LAST */
   __sync_synchronize();
+  /* CPU→设备 方向缓存一致性：把 TXWI 与 payload 的 D-cache 清理到内存 */
+  __builtin___clear_cache((char*)TXWIV, (char*)TXWIV+64);
+  __builtin___clear_cache((char*)TXPAY, (char*)TXPAY+flen);
   uint32_t idx=txprod&255;
   DTX[idx*4+0]=(uint32_t)PTXWI;
   DTX[idx*4+1]=((64u&0x3fff)<<16)|(1u<<30);   /* SD_LEN0(64)|LAST_SEC0 */
