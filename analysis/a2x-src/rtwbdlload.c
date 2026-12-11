@@ -494,6 +494,31 @@ static void rx_dump_frames(int nframes){
   }
   printf("== RX FULL DUMP END (%d 帧) ==\n", got);
 }
+
+/* 紧凑列出 RX 数据环收到的帧（fc/addr/len），限 n 条，用于确认是否收到 probe/auth 响应 */
+static void rx_list_frames(int secs, int maxn){
+  static uint32_t lc=0xffffffffu; static int li=0;
+  int got=0; printf("  == RX 帧列表 ==\n");
+  for(int t=0;t<secs*20 && got<maxn;t++){
+    uint32_t d=rr(0xd4520+0xc);
+    if(!li){ lc=(d>32)?d-32:0; li=1; }
+    while(lc!=d && got<maxn){
+      uint32_t idx=lc%256; lc++;
+      uint32_t c=DDATA[idx*4+1]; if((c&0x80000000u)==0) continue;
+      uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
+      uint8_t*b=DATAV+idx*2048; int o=find11(b,L);
+      if(o>=0){ uint8_t f0=b[o],f1=b[o+1];
+        printf("    fc=%02x%02x ty=%d st=%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x a3=%02x:%02x:%02x:%02x:%02x:%02x len=%u\n",
+          f0,f1,(f0>>2)&3,(f0>>4)&0xf, b[o+4],b[o+5],b[o+6],b[o+7],b[o+8],b[o+9],
+          b[o+10],b[o+11],b[o+12],b[o+13],b[o+14],b[o+15], b[o+16],b[o+17],b[o+18],b[o+19],b[o+20],b[o+21], L);
+      } else {
+        uint32_t w0=*(uint32_t*)b; printf("    (非802.11) L=%u dw0=%08x\n", L, w0);
+      }
+      got++;
+    }
+    usleep(50000);
+  }
+}
 static int rx_sniff_target(const uint8_t *bssid, int secs){
   static uint32_t sc = 0xffffffffu; static int inited=0;
   int total=0, fromt=0, beacons=0;
@@ -890,6 +915,19 @@ static int do_self_rx_test(void){
   if(!found) printf("  [SELF-RX] 未收回自发 probe（可能芯片内部不回环，需外部旁证）\n");
   return found;
 }
+
+/* 定向 Probe Request（带指定 SSID），AP 应回 probe response */
+static int do_probe_ssid(const char *ssid){
+  uint8_t f[160]; memset(f,0,sizeof f);
+  static const uint8_t bc[6]={0xff,0xff,0xff,0xff,0xff,0xff};
+  f[0]=0x40; f[1]=0x00;
+  memcpy(f+4,bc,6); memcpy(f+10,MYMAC,6); memcpy(f+16,bc,6);
+  int o=24; uint8_t sl=(uint8_t)strlen(ssid);
+  f[o++]=0x00; f[o++]=sl; memcpy(f+o,ssid,sl); o+=sl;
+  f[o++]=0x01; f[o++]=0x08; f[o++]=0x82; f[o++]=0x84; f[o++]=0x8b; f[o++]=0x96; f[o++]=0x0c; f[o++]=0x12; f[o++]=0x18; f[o++]=0x24;
+  printf("== DIRECTED PROBE ssid='%s' len=%d ==\n", ssid, o);
+  return tx_send_frame(f,(uint32_t)o,0x04,"dprobe");
+}
 static int do_probe_req(void){
   uint8_t f[128]; memset(f,0,sizeof f);
   static const uint8_t bc[6]={0xff,0xff,0xff,0xff,0xff,0xff};
@@ -1172,7 +1210,8 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      }
      g_wcid=19; g_rate=0; /* 广播 probe 用 MWX_WTBL_RESERVED(19) + CCK 1Mbps */
      do_probe_req();
-     poll_txs_wa(300);
+     if(g_target[0]) do_probe_ssid(g_target);
+     rx_list_frames(2, 16);
      do_self_rx_test();
      poll_txs_wa(200);
      if(rx_scan_for(0x50, 6, "probe-resp")) printf("  ★★ TX 工作正常（收到 probe response）\n");
