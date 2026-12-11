@@ -2545,3 +2545,23 @@ EFI/OC/Sunrise = 51 MiB          ← 早已放弃的 AppleSunrise 实验残留�
 
 ## 结论
 除上述新路径风险外，**没有其余已知问题**。
+
+---
+
+# 外部修复包验证（2026-12-11 15:5x）
+
+## 已确认有效
+1. **TX Ring0 prefetch 修复（0xd4600 = PF(0x140,4)）生效**：
+   首次出现 `[WA-TXS] ptype=0`（= PKT_TYPE_TXS 发送状态报告），此前从未有过 → **TX 通路被点亮**；
+2. **`mac_enable` (MCU_EXT_CMD_MAC_INIT_CTRL 0x46ed) rc=0** ✅（此前从未发送过）。
+
+## 仍失败
+- `SET_RATE_TX_POWER (0x4005d)` 始终 `rc=-1`（无 ACK），3/5/8 通道批大小都试过；
+  HAL 该命令的 `ver`/`len` 字段恒为 0、`n_chan` 恒为 batch_size(8)、alpha2 来自 `sc_alpha2`；
+  我们已按此对齐仍需进一步排查（疑似固件对该命令回"事件"而非 ACK，`mcu_ce` 只等 ACK）。
+- `probe-resp` / `auth-resp` 仍无 → 若发射功率为 0，则帧虽由 TXS 报告但 AP 收不到。
+
+## 下一步建议
+1. 让 `mcu_ce` 对该命令**同时接受事件**（或直接忽略 ACK 继续）；
+2. 或改为按 HAL 精确构造（ver=0/len=0/n_chan=8/alpha2="00"）；
+3. TXS 解码：TXS0 含速率，TXS 其余字含重传/ACK，可据此判断"是否真的被 AP 收到"。
