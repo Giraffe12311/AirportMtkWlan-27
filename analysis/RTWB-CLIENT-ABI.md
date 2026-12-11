@@ -2673,3 +2673,35 @@ MT7922 在 **STA idle 状态下需要完整的 band/phy bring-up**（`mt7921_mcu
 B 路线已达成：固件下载/启动/读MAC/MAC寄存器/扫描(真实SSID)/RX收包(扫描期间)/TX执行(TXS)。
 **无法达成**：手动调谐信道 + 关联，因为缺 HAL 的完整 newstate/band bring-up 状态机。
 继续需要移植相当大的 MAC/PHY 状态机工作量。
+
+---
+
+# ★ B 路线终点确认（2026-12-11 17:3x）——RX 可收帧，但无法调到目标信道
+
+## RX 环重填后实测（干净启动）
+```
+TARGET SSID 'DZU_net' -> 02:26:ac:83:f1:e3 ch=1     ← 扫描确认在 ch1
+scan wait done: ring4=26 RXDATA=110
+[RXREFILL] all 256 desc returned, CPU_IDX=255, DIDX=110
+[SNIFF ch] 总帧=21 beacon=0 ... DIDX 110→115          ← DIDX 前进=RX 在收帧
+[SNIFF ch] 总帧=6  beacon=0 ... DIDX 121→121
+probe-resp: 无   auth ACKERR 恒 1
+```
+
+## 结论（最终）
+1. **RX 描述符耗尽假设证伪**：整环重填后 DIDX 仍前进(110→115→121)，说明 RX 通路正常在收帧；
+2. **但收到的 21+6 帧里 0 个 beacon**，而 DZU_net 明确在 ch1 → **射频没有被 CHANNEL_SWITCH 调到 ch1**；
+3. TX 也因此发在错误信道 → `ACKERR=1`(ACK_TIMEOUT)。
+
+## B 路线最终技术结论
+- MT7922 在 **STA idle 态**下，`MCU_EXT_CMD_CHANNEL_SWITCH(0x8ed)` 虽返回 ACK(rc=0)，
+  **但不真正调谐射频**；RX/TX 只在**固件自己驱动扫描(channel hopping)**期间有效。
+- 要真正调谐，需要 HAL `mwx_newstate()` 里 **band/phy 完整 bring-up**
+  （mt7921_set_channel 前后的 state 上下文、band enable、bss_pm 等），
+  这等价于移植驱动状态机的一大块。
+
+## B 路线成就清单（全部已验证）
+✅ 桥绑定/BAR0/DMA/环；✅ 完整固件下载(1.16MB 全ACK)；✅ 启动 N9=0x3；✅ 读 MAC；
+✅ MAC 寄存器/通道域/EFUSE；✅ 扫描并解析真实 SSID/BSSID/信道；✅ RX 收帧(含环重填)；
+✅ TX 通路(TXWI+TXS 状态报告)；✅ MAC_INIT_CTRL/txpower/EDCA/SNIFFER/BSS/RLM/STA_REC 全部 rc=0。
+❌ 手动调谐信道 → 关联/WPA2/数据面 因此无法继续。
