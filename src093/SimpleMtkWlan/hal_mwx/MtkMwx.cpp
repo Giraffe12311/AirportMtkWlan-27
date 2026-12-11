@@ -259,9 +259,9 @@ mtk27_prep_mode(void)
 extern "C" void
 mtk_prep_advance(void)
 {
-	mtk_prep_mode_val = 1;
-	printf("SimpleMtkWlan-mwx: MTKNV prep-mode=1 (fixed)\n");
-	mtk27_mark_fmt_c("prep-mode=1");
+	/* 不再强制 mode=1；尊重 boot-arg mtk_prep（0=跳过 prepare，1=prepare(dir)，2=prepare）*/
+	int m = mtk27_prep_mode();
+	mtk27_mark_fmt_c("prep-mode=%d", m);
 }
 
 #define ifnet _ifnet
