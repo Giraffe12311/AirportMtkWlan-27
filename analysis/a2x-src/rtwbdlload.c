@@ -718,6 +718,55 @@ static int bss_pm(void){
 }
 
 /* 在 RX 数据环按 DIDX 增量扫帧，找指定 fc0（如 0xb0 auth / 0x10 assoc resp），并回收描述符 */
+
+/* 在 WA 环(0xd4540) 里找 fc=want_fc 的 802.11 帧。
+   WA 环帧布局：前 56B 为 RXD/事件头，其后为标准 802.11（扫描事件已验证）。
+   同时在 WA 环里 dump 所有"非扫描事件"的帧，看 auth/assoc response 是否也从这里来。 */
+static int wa_scan_for(uint8_t want_fc, int secs, const char *tag, int dump_others){
+  static uint32_t wsc = 0xffffffffu; static int win=0;
+  int got=0, dumps=0;
+  for(int t=0;t<secs*20;t++){
+    uint32_t d=rr(0xd4540+0xc);
+    if(!win){ wsc=(d>32)? d-32:0; win=1; }
+    while(wsc != d){
+      uint32_t idx=wsc&511u; wsc++;
+      uint32_t c=DRX2[idx*4+1];
+      if((c & 0x80000000u)==0){ continue; }      /* 未填充槽 */
+      uint32_t L=(c>>16)&0x3fff; if(L>2048)L=2048;
+      uint8_t*b=WAV+WA_CPU_OFF+idx*2048;
+      uint32_t w0=*(uint32_t*)b; uint32_t ptype=(w0>>27)&0x1fu;
+      int is_scan_ev = (L>200 && b[0]==0xa2);    /* 扫描事件 418B 特征 */
+      if(!is_scan_ev && dump_others && dumps<6){
+        dumps++;
+        printf("      [WA-OTHER] slot=%u ptype=%u L=%u dw0=%08x hex:", idx, ptype, L, w0);
+        for(uint32_t z=0; z<L && z<64; z++) printf("%02x", b[z]); printf("\n");
+      }
+      /* 在帧内多个偏移找 802.11 头（WA 环可能也带可变 RXD） */
+      for(uint32_t o=0; o+24<L && o<120; o++){
+        uint8_t f0=b[o], f1=b[o+1];
+        if((f0&0x03)!=0) continue;
+        int ty=(f0>>2)&3, st=(f0>>4)&0xf;
+        if(!((ty==0&&(st==0x8||st==0x5||st==0xb||st==0x1||st==0xd))||(ty==2&&(st==0||st==8)))) continue;
+        uint8_t*a2=b+o+10; int zz=0,ff=0; for(int q=0;q<6;q++){ if(!a2[q])zz++; if(a2[q]==0xff)ff++; }
+        if(zz==6||ff==6) continue;
+        if(f0==want_fc){
+          printf("      [%s] ★FOUND@%u fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x\n",
+            tag,o,f0,f1, b[o+4],b[o+5],b[o+6],b[o+7],b[o+8],b[o+9], b[o+10],b[o+11],b[o+12],b[o+13],b[o+14],b[o+15]);
+          got=1;
+        }
+        break;
+      }
+      /* 重新武装 WA 槽 */
+      DRX2[idx*4+0]=(uint32_t)(PWA+(uint64_t)idx*2048);
+      DRX2[idx*4+1]=((2048u&0x3fff)<<16)|(1u<<30);
+      DRX2[idx*4+2]=0;DRX2[idx*4+3]=0; __sync_synchronize(); wr(0xd4540+8, idx);
+      if(got) return 1;
+    }
+    usleep(50000);
+  }
+  if(!got) printf("      [%s] WA环未找到 fc=%02x\n", tag, want_fc);
+  return got;
+}
 static int rx_scan_for(uint8_t want_fc, int secs, const char *tag){
   static uint32_t parsed = 0; static int inited = 0;
   int got = 0;
@@ -1124,7 +1173,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
          g_wcid=wc[wi]; g_rate=rt[ri];
          printf("  --- try wcid=%u rate=0x%x ---\n", g_wcid, g_rate);
          do_auth(g_first_bssid,1);
-         if(rx_scan_for(0xb0, 4, "auth-resp")) { printf("  ★★ AUTH-RESP OK wcid=%u rate=0x%x\n", g_wcid, g_rate); goto auth_ok; }
+         if(wa_scan_for(0xb0, 5, "auth-resp-WA", 1)) { printf("  ★★ AUTH-RESP(WA环) OK wcid=%u rate=0x%x\n", g_wcid, g_rate); goto auth_ok; }
        }
      }
      auth_ok:
