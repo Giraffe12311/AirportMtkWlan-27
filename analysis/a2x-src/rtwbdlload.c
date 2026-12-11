@@ -9,6 +9,7 @@
 
 
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
+static int mcu_ce_nowait(uint32_t cmd,const void*payload,uint32_t len,const char*tag);
 static int mcu_uniq(uint32_t cmd,uint32_t option,const void*payload,uint32_t len,const char*tag);
 static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len,const char*tag);
 static int drain_ack(const char*tag,int ms);
@@ -405,20 +406,20 @@ static void set_rate_txpower_2g(void){
   static const uint8_t ch2g[14]={1,2,3,4,5,6,7,8,9,10,11,12,13,14};
   uint8_t buf[44 + 8*162];
   for(int idx=0; idx<14; ){
-    int n=(14-idx<5)?(14-idx):5;   /* 与 HAL 实测 854B 一致(5 通道/批) */
+    int n=(14-idx<8)?(14-idx):8;
     memset(buf,0,sizeof buf);
-    *(uint16_t*)(buf+2)=(uint16_t)(44+n*162);  /* tlv.len = 总长度 */
-    buf[4]=(uint8_t)n;                     /* n_chan */
+    /* 严格照 HAL mt7921_mcu_rate_txpower_band(): ver/len=0, n_chan=batch_size(8) */
+    buf[4]=8;                              /* n_chan = batch_size 恒 8 */
     buf[5]=1;                              /* MT_TX_PWR_BAND_2GHZ */
-    buf[6]=(idx>=14)?1:0;                  /* last_msg */
-    buf[8]='0'; buf[9]='0';
+    if(n<8 && idx+n>=14) buf[6]=1;         /* last_msg(仅最后一批) */
+    buf[8]='0'; buf[9]='0';                /* alpha2 "00" */
     for(int j=0;j<n;j++,idx++){
       uint8_t *s=buf+44+j*162;
       s[0]=ch2g[idx];
-      memset(s+1,0x28,161);                /* 20 dBm (0x28 = 40 half-dBm) */
+      memset(s+1,0x28,161);                /* 20 dBm */
     }
-    int rc=mcu_ce(0x0004005du,buf,(uint32_t)(44+n*162),"txpower_2g");
-    printf("  set_rate_txpower_2g n=%d last=%u rc=%d\n",n,buf[6],rc);
+    int rc=mcu_ce_nowait(0x0004005du,buf,(uint32_t)(44+n*162),"txpower_2g");
+    printf("  txpower_2g n=%d last=%u rc=%d\n",n,buf[6],rc);
   }
 }
 
@@ -763,6 +764,20 @@ static void wr(uint32_t o,uint32_t v);
 static uint32_t rg(uint32_t reg);
 static uint32_t rgr(uint32_t reg);
 static void rmw(uint32_t o,uint32_t v,uint32_t m);
+static int mcu_ce_nowait(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
+  uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
+  w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
+  uint8_t id=cmd&0xff, ext=(cmd>>8)&0xff, query=(cmd>>16)&1;
+  *(uint16_t*)(va+32)=(uint16_t)(tot-32); *(uint16_t*)(va+34)=0x8000;
+  va[36]=id; va[37]=0xa0; va[38]=query?2:1; va[39]=(uint8_t)((p17&0xf)+1);
+  va[40]=0; va[41]=ext; va[42]=0; va[43]=ext?1:0;
+  memcpy(va+64,payload,len); __sync_synchronize();
+  { uint32_t*ww=(uint32_t*)va; printf("  MYTXD %s len=%u w0=%08x w1=%08x w8=%08x w9=%08x w10=%08x\n",tag,tot,ww[0],ww[1],ww[8],ww[9],ww[10]); }
+  uint32_t idx=p17%256; D17[idx*4]=(uint32_t)(BIGP+TXDOFF);D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
+  p17++; wr(R17+8,p17&255);
+  for(int t=0;t<1000;t++){if(rr(R17+0xc)>=p17)break;usleep(1000);} 
+  usleep(20000); printf("  MYTXD %s sent (no-wait)\n",tag); return 0;
+}
 static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
   uint8_t*va=BIG+TXDOFF; memset(va,0,4096); uint32_t tot=64+len; uint32_t*w=(uint32_t*)va;
   w[0]=(tot&0xffffu)|(2u<<23)|0x40000000u; w[1]=0x80000000u|(1u<<16);
