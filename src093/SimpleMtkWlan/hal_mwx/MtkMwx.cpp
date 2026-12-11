@@ -1533,15 +1533,27 @@ mwx_init(struct ifnet *ifp)
 	}
 
 	MXGATE_RV(51, "before begin scan", 0);
+	/*
+	 * 开机扫描是本机唯一会让驱动"卡住开机"的路径（gate=51 能进、52 不能）。
+	 * 默认不在开机路径里扫描：只上报 DRIVER_READY，把真正的扫描留给 27
+	 * 在用户打开 Wi-Fi 时通过 SCAN_REQ 触发（那时即使卡住也只影响 Wi-Fi）。
+	 * boot-arg mtk_bootscan=1 可恢复旧行为（开机即扫描）。
+	 */
 	{
-		int v = 0;
-		if (PE_parse_boot_argn("mtk_noscan", &v, sizeof(v)) && v) {
-			MWX_DEV_LOG(sc, "init begin scan SKIPPED (mtk_noscan=1)\n");
-		} else {
-			MWX_DEV_LOG(sc, "init begin scan\n");
-			ieee80211_begin_scan(ifp);
+		int bs = 0;
+		if (!(PE_parse_boot_argn("mtk_bootscan", &bs, sizeof(bs)) && bs)) {
+			MWX_DEV_LOG(sc, "init begin scan DEFERRED (boot scan off)\n");
+			sc->sc_wcl_ready_pending = 1;
+#ifdef AIRPORT_WCL
+			if (ic->ic_event_handler)
+				ic->ic_event_handler(ic, IEEE80211_EVT_DRIVER_READY, NULL);
+#endif
+			goto mtk_boot_scan_done;
 		}
+		MWX_DEV_LOG(sc, "init begin scan\n");
+		ieee80211_begin_scan(ifp);
 	}
+mtk_boot_scan_done:
 	MWX_DEV_LOG(sc, "init begin scan returned state=%d flags=0x%x sc_flags=0x%x\n",
 	    ic->ic_state, ifp->if_flags, sc->sc_flags);
 	MXGATE_RV(52, "after begin scan", 0);
