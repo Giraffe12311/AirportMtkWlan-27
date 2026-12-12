@@ -106,6 +106,21 @@ static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 static int last_rx=0, last_rx2=0, last_wa=0; static uint32_t rd0=0, rd4=0; static int ce_opt=7; static uint32_t last_slot=0,last_off=0;
 
+
+/* 环形回看：从硬件 didx 往回扫 n 个槽，打印最近真实写入的条目（不受我们游标影响） */
+static void wa_ring_scan(const char *tag, int n){
+  uint32_t d = rr(0xd4540+0xc);
+  printf("  [%s] ring4 didx=%u scan_last=%d\n", tag, d, n);
+  for(int k=n;k>=1;k--){
+    uint32_t i = (d - (uint32_t)k) % (uint32_t)g_wa_n;
+    uint32_t c = DRX2[i*4+1];
+    if(!(c & 0x80000000u)) continue;
+    uint8_t *b = WAV + WA_CPU_OFF + i*2048;
+    uint32_t w0=*(uint32_t*)b, w1=*(uint32_t*)(b+4), w2=*(uint32_t*)(b+8);
+    printf("     slot=%u ctrl=%08x L=%u ptype=%u w0=%08x w1=%08x w2=%08x\n",
+      i, c, (c>>16)&0x3fff, (w0>>27)&0x1f, w0, w1, w2);
+  }
+}
 /* 非破坏性窥视 WA 环：打印接下来 n 个槽的 ctrl/w0(ptype)/w1，用于确认 MCU 响应格式 */
 static void wa_peek(const char *tag, int n){
   uint32_t d = rr(0xd4540+0xc);
@@ -140,7 +155,7 @@ static int drain_ack(const char*tag,int ms){
     wr(base+8, hit==1? rd0 : rd4);
     got=1;
   }
-  if(!got){ wa_peek(tag, 10); return -1; }
+  if(!got){ wa_ring_scan(tag, 24); return -1; }
   return 0;
 }
 
@@ -283,7 +298,11 @@ static int mcu_uni2(uint32_t cid,uint32_t option,const void*payload,uint32_t len
   { uint32_t*ww=(uint32_t*)va; printf("  MYUNITXD %s len=%u w0=%08x w1=%08x w8=%08x w9=%08x w10=%08x\n",tag,tot,ww[0],ww[1],ww[8],ww[9],ww[10]); }
   uint32_t idx=p17%256; D17[idx*4]=(uint32_t)(BIGP+TXDOFF);D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
   p17++; wr(R17+8,p17&255);
-  for(int t=0;t<1000;t++){if(rr(R17+0xc)>=p17)break;usleep(1000);} 
+  { int took=-1;
+    for(int t=0;t<1000;t++){ if(rr(R17+0xc)>=p17){ took=t; break; } usleep(1000); }
+    printf("  [uni-txd] %s prod=%u didx=%u fetched=%s(%dms) base=0x%08x cnt=%u\n",
+           tag, p17, rr(R17+0xc), (took>=0)?"YES":"NO", took, rr(R17), rr(R17+4));
+    if(took<0) return -2; }
   return drain_ack(tag,1500);
 }
 
@@ -853,6 +872,8 @@ static int rx_scan_for(uint8_t want_fc, int secs, const char *tag){
           int okm=1;
           if((want_fc & 0x0c)==0 && f[1]!=0) okm=0;                /* 管理响应帧 fc1 必须全 0 */
           { int zz=0,ff=0; for(int q=0;q<6;q++){ if(!f[q+4])zz++; if(f[q+4]==0xff)ff++; } if(zz==6||ff==6) okm=0; }
+          if((want_fc==0xb0||want_fc==0x10) && memcmp(f+4,MYMAC,6)!=0) okm=0;
+          if(want_fc==0x50 && memcmp(f+10,g_tbssid,6)!=0 && memcmp(f+10,g_first_bssid,6)!=0) okm=0;
           if(okm && f[0]==want_fc){
             match = 1; mf0 = f[0]; mf1 = f[1];
             memcpy(ma1, f+4, 6); memcpy(ma2, f+10, 6);
