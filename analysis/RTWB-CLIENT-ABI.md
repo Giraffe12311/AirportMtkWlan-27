@@ -3023,3 +3023,37 @@ TX 帧被硬件"完成"但 AP 收不到，属固件/PHY 未关联态行为，用
 ## 下一步（重启后）
 - 确认 `RTW89Bridge` 实例挂到 `pci14c3,616`（ioreg 里 RTW89Bridge 节点存在）；
 - 用 `/tmp/rtwbdlload`（arm64，已重编）继续 B 路线测试。
+
+---
+
+# 2026-12-12 15:3x B 路线重跑（补丁桥已正常匹配）
+
+## 桥状态（ioreg）
+```
+RTW89Bridge <class RTW89Bridge>  com.nullmoth.RTW89BridgeMtk
+  IOPCIMatch = "0x061614c3"   IOMatchedAtBoot = Yes
+  rtwb-version = 1.0.2-park   rtwb-abi = 2
+  rtwb-bar2-length = 1048576  rtwb-msi-index = 0
+  rtww-state = "waiting for the radio's address"
+```
+→ 补丁桥成功绑定到 MT7922（14c3:0616）。L/E 里的小螃蟹 kext 已移出。
+
+## 干净启动的一次运行（b2_1）结果
+- 固件下载 OK、N9_RDY=1、MAC=00:41:0e:9f:94:f5、扫描到 `DZU_net -> 02:26:ac:83:f1:19 ch=1`
+- **sta_rec+wtbl rc=-1**（UNI 命令无响应）
+- AUTH 发出去后 TXS 恒为 `ACK_TO=1`（无 ACK）
+- RX 帧列表几乎空（DIDX 104→104）
+
+## 关键推断
+`STA_REC_UPDATE` 从未真正成功（早期显示的 rc=0 是读了未置 DMA_DONE 的陈旧槽造成的假成功）。
+→ 固件里没有该 peer 的 WTBL 表项 → 发出的管理帧被固件丢弃 → 永远收不到 AP 的 ACK。
+这解释了"TX 有完成通知但 AP 从不回应"的全部现象。
+
+## 本轮新增诊断
+- `wa_peek()`：非破坏性打印 WA 环接下来 10 个槽的 done/ctrl/ptype/w0/w1；
+  在 drain_ack 失败时自动调用 → 可确认 MCU 是否真的回了命令响应、以什么 ptype 回。
+- 管理帧匹配收紧为 `fc1 == 0`（彻底消除 b09c/b05f/5066 这类假阳性）。
+
+## 注意
+一次启动只能跑一次固件下载；被中断的那次会让设备处于坏状态，
+后续运行出现"ring4 didx 恒 0、所有命令 rc=-1"→ 必须重启后才有效。

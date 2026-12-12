@@ -105,6 +105,21 @@ static uint32_t p17=0,p16=0; static int g_wa_n=512; static uint32_t cons16=0,las
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 static int last_rx=0, last_rx2=0, last_wa=0; static uint32_t rd0=0, rd4=0; static int ce_opt=7; static uint32_t last_slot=0,last_off=0;
+
+/* 非破坏性窥视 WA 环：打印接下来 n 个槽的 ctrl/w0(ptype)/w1，用于确认 MCU 响应格式 */
+static void wa_peek(const char *tag, int n){
+  uint32_t d = rr(0xd4540+0xc);
+  printf("  [%s] WA peek: didx=%u rd4=%u\n", tag, d, rd4);
+  uint32_t c4 = rd4;
+  for(int i=0;i<n && c4!=d;i++){
+    uint32_t idx = c4 % (uint32_t)g_wa_n; c4++;
+    uint32_t c = DRX2[idx*4+1];
+    uint8_t *b = WAV + WA_CPU_OFF + idx*2048;
+    uint32_t w0 = *(uint32_t*)b, w1 = *(uint32_t*)(b+4);
+    printf("     slot=%u done=%u ctrl=0x%08x L=%u ptype=%u w0=%08x w1=%08x\n",
+      idx, (c>>31)&1, c, (c>>16)&0x3fff, (w0>>27)&0x1f, w0, w1);
+  }
+}
 static int drain_ack(const char*tag,int ms){
   int got=0; uint8_t *b=NULL; volatile uint32_t *DR=NULL;
   for(int t=0;t<ms;t++){
@@ -125,7 +140,7 @@ static int drain_ack(const char*tag,int ms){
     wr(base+8, hit==1? rd0 : rd4);
     got=1;
   }
-  if(!got) return -1;
+  if(!got){ wa_peek(tag, 10); return -1; }
   return 0;
 }
 
@@ -799,7 +814,7 @@ static int wa_scan_for(uint8_t want_fc, int secs, const char *tag, int dump_othe
         if(!((ty==0&&(st==0x8||st==0x5||st==0xb||st==0x1||st==0xd))||(ty==2&&(st==0||st==8)))) continue;
         uint8_t*a2=b+o+10; int zz=0,ff=0; for(int q=0;q<6;q++){ if(!a2[q])zz++; if(a2[q]==0xff)ff++; }
         if(zz==6||ff==6) continue;
-        if((want_fc&0x0c)==0 && (f1&0x03)) continue;
+        if((want_fc&0x0c)==0 && f1!=0) continue;
         if(f0==want_fc){
           printf("      [%s] ★FOUND@%u fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x\n",
             tag,o,f0,f1, b[o+4],b[o+5],b[o+6],b[o+7],b[o+8],b[o+9], b[o+10],b[o+11],b[o+12],b[o+13],b[o+14],b[o+15]);
@@ -836,7 +851,7 @@ static int rx_scan_for(uint8_t want_fc, int secs, const char *tag){
         if(o>=0){
           uint8_t *f = b + o;
           int okm=1;
-          if((want_fc & 0x0c)==0){ if(f[1]&0x03) okm=0; }          /* 管理帧不应有 ToDS/FromDS */
+          if((want_fc & 0x0c)==0 && f[1]!=0) okm=0;                /* 管理响应帧 fc1 必须全 0 */
           { int zz=0,ff=0; for(int q=0;q<6;q++){ if(!f[q+4])zz++; if(f[q+4]==0xff)ff++; } if(zz==6||ff==6) okm=0; }
           if(okm && f[0]==want_fc){
             match = 1; mf0 = f[0]; mf1 = f[1];
