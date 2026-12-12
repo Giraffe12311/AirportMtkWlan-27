@@ -1,0 +1,75 @@
+panic(cpu 16 caller 0xffffff80200ee47a): Kernel trap at 0xffffff80203b14a2, type = 0=divide error, registers:
+CR0: 0x000000008001003b, CR2: 0x00000003faf05000, CR3: 0x0000000027acc000, CR4: 0x00000000003406e0
+RAX: 0x000000000070e400, RBX: 0xffffff93be9a3400, RCX: 0x0000000000000b58, RDX: 0x0000000000000000
+RSP: 0xffffffaebf7cc7a0, RBP: 0xffffffaebf7cc7b0, RSI: 0xffffff8ef594cbe8, RDI: 0xffffff93be9a3400
+R8:  0x0000000000000010, R9:  0x0000000055e7df5d, R10: 0x0000000055e7df5d, R11: 0x0000000055e7fa0d
+R12: 0x0000000000000000, R13: 0xffffff93c1e81490, R14: 0x0000000000000550, R15: 0x0000000000000028
+RFL: 0x0000000000010246, RIP: 0xffffff80203b14a2, CS:  0x0000000000000008, SS:  0x0000000000000010
+Fault CR2: 0x0000000000000000, Error code: 0x0000000000000000, Fault CPU: 0x10, PL: 0, VF: 0
+
+Panicked task 0xffffff8a27dad970: 278 threads: pid 0: kernel_task
+Backtrace (CPU 16), panicked thread: 0xffffff988c33da90, Frame : Return Address
+0xffffffaebf7cbf40 : 0xffffff801ff633b1 mach_kernel : _handle_debugger_trap + 0x471
+0xffffffaebf7cbf90 : 0xffffff80200fec72 mach_kernel : _kdp_i386_trap + 0x122
+0xffffffaebf7cbfd0 : 0xffffff80200ede28 mach_kernel : _kernel_trap + 0x778
+0xffffffaebf7cc090 : 0xffffff801fef3971 mach_kernel : _return_from_trap + 0xc1
+0xffffffaebf7cc0b0 : 0xffffff801ff637c7 mach_kernel : _DebuggerTrapWithState + 0x67
+0xffffffaebf7cc1b0 : 0xffffff801ff62d40 mach_kernel : _panic_trap_to_debugger + 0x270
+0xffffffaebf7cc320 : 0xffffff80207e449d mach_kernel : _panic + 0x81
+0xffffffaebf7cc410 : 0xffffff80200ee47a mach_kernel : _sync_iss_to_iks + 0x3fa
+0xffffffaebf7cc5d0 : 0xffffff80200ee034 mach_kernel : _kernel_trap + 0x984
+0xffffffaebf7cc690 : 0xffffff801fef3971 mach_kernel : _return_from_trap + 0xc1
+0xffffffaebf7cc6b0 : 0xffffff80203b14a2 mach_kernel : _tcp_prr_update + 0xb2
+0xffffffaebf7cc7b0 : 0xffffff802038a772 mach_kernel : _tcp_input + 0x4242
+0xffffffaebf7ccac0 : 0xffffff8020373ead mach_kernel : _ip_rtaddr + 0x123d
+0xffffffaebf7ccb50 : 0xffffff8020372afb mach_kernel : _ip_proto_input + 0x147b
+0xffffffaebf7ccdf0 : 0xffffff8020264e6d mach_kernel : _proto_input + 0x7d
+0xffffffaebf7cce20 : 0xffffff8020268cf7 mach_kernel : _utun_register_control + 0x36c7
+0xffffffaebf7cce60 : 0xffffff802020ecd3 mach_kernel : _dlil_create_input_thread + 0x21a3
+0xffffffaebf7cce90 : 0xffffff802020e53c mach_kernel : _dlil_create_input_thread + 0x1a0c
+0xffffffaebf7ccf50 : 0xffffff802020ef36 mach_kernel : _dlil_create_input_thread + 0x2406
+0xffffffaebf7ccfa0 : 0xffffff801fef319e mach_kernel : _call_continuation + 0x2e
+
+Process name corresponding to current thread (0xffffff988c33da90): kernel_task
+Boot args: debug=0x144 alcid=13 -vi2c-force-polling nvfb=1 nvaccel=1 nvfbheads=4 -nvkmsnosmooth amfi_get_out_of_my_way=0x1 amfi=0x80 ipc_control_port_options=0 gfxrst=4 nvrmacpibl=1 revblock=pci keepsyms=1 msgbuf=4194304 revcpu=1 nvfbhidpi=0 -lilubetaall -vsmcbeta -
+
+Mac OS version:
+26B123
+
+Kernel version:
+Darwin Kernel Version 27.2.0: Wed Oct 14 23:40:09 PDT 2026; root:xnu-13432.41.4~25/RELEASE_X86_64
+Kernel UUID: 037E7B86-0AC8-3C67-AFB8-7C2C86435E9A
+roots installed: 0
+KernelCache slide: 0x000000001fc00000
+KernelCache base:  0xffffff801fe00000
+Kernel slide:      0x000000001fcf0000
+Kernel text base:  0xffffff801fef0000
+__HIB  text base: 0xffffff801fd00000
+System shutdown begun: NO
+Panic diags file available: YES (0x0)
+Hibernation exit count: 0
+
+System uptime in nanoseconds: 228185086817
+Last Sleep:           absolute           base_tsc          base_nano
+  Uptime  : 0x0000003520e41d10
+  Sleep   : 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  Wake    : 0x0000000000000000 0x00000005bf82efd5 0x0000000000000000
+Compressor Info: 0% of compressed pages limit (OK) and 0% of segments limit (OK) with 0 swapfiles and OK swap space
+Zone info:
+  Zone map: 0xffffff83c170f000 - 0xffffffa3c170f000
+  . VM    : 0xffffff83c170f000 - 0xffffff888e3db000
+  . RO    : 0xffffff888e3db000 - 0xffffff8a27d7f000
+  . GEN0  : 0xffffff8a27d7f000 - 0xffffff8ef4a4b000
+  . GEN1  : 0xffffff8ef4a4b000 - 0xffffff93c1717000
+  . GEN2  : 0xffffff93c1717000 - 0xffffff988e3e3000
+  . GEN3  : 0xffffff988e3e3000 - 0xffffff9d5b0af000
+  . DATA  : 0xffffff9d5b0af000 - 0xffffffa3c170f000
+  Metadata: 0xffffffa3c171f000 - 0xffffffa3e171f000
+  Bitmaps : 0xffffffa3e171f000 - 0xffffffa3e471f000
+  Extra   : 0 - 0
+
+last started kext at 90936219210: >DiskImages.SparseDiskImage493.0.0 (addr 0xffffff8021f53000, size 8192)
+loaded kexts:
+com.nullmoth.RTW89Wifi1.0.0 [loaded at 0x6b1cd58d]
+com.nullmoth.RTW89Bridge1.0.0 [loaded at 0x6b1cd58d]
+com.nullmoth

@@ -1,0 +1,237 @@
+diff --git a/src093/AirportMtkWlan/AirportItlwmV2.cpp b/src093/AirportMtkWlan/AirportItlwmV2.cpp
+index cb4a8f2..8b49c9f 100644
+--- a/src093/AirportMtkWlan/AirportItlwmV2.cpp
++++ b/src093/AirportMtkWlan/AirportItlwmV2.cpp
+@@ -257,6 +257,7 @@ void AirportItlwm::releaseAll()
+ {
+     if (cleanupStarted) return;
+     cleanupStarted = true;
++    interfaceStartReady = false;
+     startupComplete = false;
+     systemSleeping = true;
+     traceStage("cleanup:begin");
+@@ -463,6 +464,7 @@ bool AirportItlwm::init(OSDictionary *properties)
+     driverFaultReporter = nullptr;
+     halAttached = interfaceInitialized = skywalkAttached = nativeInterfaceAttached = false;
+     cleanupStarted = systemSleeping = sleepWasUp = startupComplete = false;
++    interfaceStartReady = false;
+     ownsWorkLoopReference = false;
+     awdlSyncEnable = true;
+     power_state = 0;
+@@ -1561,7 +1563,9 @@ bool AirportItlwm::startImpl(IOService *provider)
+     MTK27_MARK("before-netif-start");
+     MTK27_GATE(13, "fNetIf->start");
+     traceStage("start:native-interface-start");
++    interfaceStartReady = true;
+     if (!fNetIf->start(this)) {
++        interfaceStartReady = false;
+         super::stop(provider);
+         releaseAll();
+         XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+@@ -1609,7 +1613,13 @@ bool AirportItlwm::startImpl(IOService *provider)
+     memcpy(fNetIf->mExpansionData2->fRegistrationInfo, &registInfo, sizeof(registInfo));
+     if (fNetIf->getInterfaceRole() == 1)
+         fNetIf->deferBSDAttach(true);
+-    fNetIf->start(this);
++    interfaceStartReady = true;
++    if (!fNetIf->start(this)) {
++        interfaceStartReady = false;
++        super::stop(provider);
++        releaseAll();
++        return false;
++    }
+ 
+ #endif
+     setLinkStatus(kIONetworkLinkValid);
+@@ -1640,6 +1650,8 @@ bool AirportItlwm::startImpl(IOService *provider)
+ 
+ void AirportItlwm::stop(IOService *provider)
+ {
++    interfaceStartReady = false;
++    startupComplete = false;
+     traceStage("stop:begin");
+     super::stop(provider);
+     releaseAll();
+diff --git a/src093/AirportMtkWlan/AirportItlwmV2.hpp b/src093/AirportMtkWlan/AirportItlwmV2.hpp
+index 263ad7c..f5cfe35 100644
+--- a/src093/AirportMtkWlan/AirportItlwmV2.hpp
++++ b/src093/AirportMtkWlan/AirportItlwmV2.hpp
+@@ -318,25 +318,12 @@ public:
+      */
+     bool mtkInterfaceStartAllowed() const
+     {
+-        /*
+-         * 0.6.58 收紧：只用 cleanupStarted 判断，不再要求 startupComplete。
+-         *
+-         * 原因：接口（fNetIf）在 start 过程中（gate 11 附近）就已 registerService，
+-         * 而 startupComplete 要到 start 末尾（gate 14 之后）才置真。若用
+-         * "startupComplete && !cleanupStarted"，config 线程在此期间启动接口会被
+-         * 误拒 → 正常开机也可能丢 Wi-Fi（回归风险）。
+-         *
+-         * 而 panic 的真实成因是"控制器已被 releaseAll/free 拆掉"——那时
+-         * cleanupStarted 一定为 true。只判这一项即可挡住 panic，
+-         * 且对正常启动零影响。
+-         *
+-         * 0.6.59：恢复完整生命周期判断。配合 startupComplete 提前置真
+-         * （registerService 之前），接口只有在"控制器初始化完成(startupComplete)
+-         * 且未清理(cleanupStarted)、不在睡眠(systemSleeping)"时才允许 start()。
+-         */
+-        return startupComplete && !cleanupStarted && !systemSleeping;
++        // Interface start runs inside startImpl(), before startupComplete.
++        // Open this phase only once HAL and registration resources are ready.
++        return interfaceStartReady && !cleanupStarted && !systemSleeping;
+     }
+     bool cleanupStarted = false;
++    bool interfaceStartReady = false;
+     bool startupComplete = false;
+     IOTimerEventSource *pollTimer = nullptr;
+     UInt32 pollIntervalMS = 10;
+diff --git a/src093/SimpleMtkWlan/hal_mwx/MtkMwx.cpp b/src093/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
+index 85593c3..5dfa339 100644
+--- a/src093/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
++++ b/src093/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
+@@ -255,6 +255,8 @@ mtk27_prep_mode(void)
+ 	return mtk_prep_mode_val;
+ }
+ 
++extern "C" uint64_t mtk_dma_smoketest(uint64_t);
++extern "C" int mtk_dma_smoketest2(void);
+ extern "C" int
+ mtk_att_stage(void)
+ {
+@@ -7723,10 +7725,11 @@ mwx_init_hardware(struct mwx_softc *sc)
+ 	/* reset dma */
+ 	MWX_DEV_LOG(sc, "hardware init recovery dma reset start\n");
+ 	MXMARK("hw:recovery-dma-reset-before");
+-	if (MTK27_TRACE_ON()) {
+-		MWX_DEV_LOG(sc, "hardware init recovery dma reset skipped (trace)\n");
+-		return EAGAIN;
+-	}
++	/*
++	 * Trace mode must not change hardware cleanup semantics.  Skipping this
++	 * reset leaves WFDMA enabled with stale ring ownership, so a retry starts
++	 * against the previous firmware state and can hang during the next boot.
++	 */
+ 	rv = mwx_dma_reset(sc, 1);
+ 	if (rv != 0) {
+ 		MWX_DEV_LOG(sc, "hardware init recovery dma reset failed error=%d\n",
+@@ -11580,6 +11583,7 @@ mtk_attach_worker(void *, wait_result_t)
+ 	mtk_wk_ok = self->mtkAttachBody(mtk_wk_dev) ? 1 : 0;
+ 	MXMARK(mtk_wk_ok ? "hal:worker-ok" : "hal:worker-fail");
+ 	mtk_wk_done = 1;
++	thread_terminate(current_thread());
+ }
+ 
+ /*
+@@ -11608,10 +11612,9 @@ MtkMwx::attach(IOPCIDevice *device)
+ 	mtk_wk_ok = 0;
+ 	if (kernel_thread_start((thread_continue_t)mtk_attach_worker, NULL, &th)
+ 	    != KERN_SUCCESS) {
+-		printf("SimpleMtkWlan-mwx: MTK27 worker thread failed, "
+-		    "running attach inline\n");
++		MWX_LOG("HAL worker creation failed; leave device offline\n");
+ 		MXMARK("hal:worker-nostart");
+-		return mtkAttachBody(device);
++		return false;
+ 	}
+ 	thread_deallocate(th);
+ 	MXMARK("hal:worker-started");
+@@ -11661,6 +11664,17 @@ MtkMwx::mtkAttachBody(IOPCIDevice *device)
+ 		return false;
+ 	}
+ 	MXMARK("hal:taskq-ready");
++	if (mtk_att_stage() == 26) {
++		int ok = mtk_dma_smoketest2();
++		printf("SimpleMtkWlan-mwx: MTK27 dmasz done ok=%d/7\n", ok);
++		return false;
++	}
++	if (mtk_att_stage() == 25) {
++		uint64_t pa = mtk_dma_smoketest(0x10000);
++		mtk27_mark_fmt_c("dmatest pa=0x%llx", (unsigned long long)pa);
++		printf("SimpleMtkWlan-mwx: MTK27 dmatest pa=0x%llx\n", (unsigned long long)pa);
++		return false;
++	}
+ 	if (mtk_att_stage() <= 2)
+ 		return false;
+ 	taskQueueOwned = true;
+diff --git a/src093/mtk80211/compat.cpp b/src093/mtk80211/compat.cpp
+index fb135d6..c18570c 100644
+--- a/src093/mtk80211/compat.cpp
++++ b/src093/mtk80211/compat.cpp
+@@ -29,6 +29,7 @@
+ #include "compat.h"
+ #include <IOKit/IOLib.h>
+ #include <IOKit/IODMACommand.h>
++#include <pexpert/pexpert.h>
+ 
+ /* MTK27 breadcrumb hooks (no-ops unless boot-arg mtk_gate>=0). */
+ extern "C" void mtk27_mark_c(const char *name);
+@@ -410,6 +411,10 @@ probe_md(const char *tag, IOBufferMemoryDescriptor *m)
+ extern "C" void
+ mtk27_probe_alloc(void)
+ {
++	/* Diagnostic arena-pressure allocations are never part of normal attach. */
++	int enabled = 0;
++	if (!PE_parse_boot_argn("mtk_alloc_probe", &enabled, sizeof(enabled)) || enabled != 1)
++		return;
+ 	static int done;
+ 	const mach_vm_address_t mask32 = 0x00000000fffff000ull;
+ 
+@@ -775,3 +780,57 @@ void bus_dmamap_unload(bus_dma_tag_t tag, bus_dmamap_t map) {
+ 	map->dm_nsegs = 0;
+ 	map->dm_mapsize = 0;
+ }
++
++/* 供 HAL 调用的 DMA 冒烟测试：分配 + IODMACommand 取物理址，返回 pa(0失败) */
++extern "C" uint64_t
++mtk_dma_smoketest(uint64_t size)
++{
++	IOBufferMemoryDescriptor *m = alloc_dma_memory((size_t)size, PAGE_SIZE);
++	if (m == 0)
++		return 0;
++	uint64_t pa = dma_phys_via_cmd(m);
++	m->release();
++	return pa ? pa : 1;
++}
++
++/* 严谨 DMA 自检：逐尺寸分配, 用 IODMACommand 枚举分段, 打印 pa/段数/覆盖长度/VA/low */
++extern "C" int
++mtk_dma_smoketest2(void)
++{
++	static const uint64_t sizes[] = {0x1000,0x2000,0x10000,0x40000,0x80000,0xC0000,0x100000};
++	int ok = 0;
++	for (unsigned i = 0; i < sizeof(sizes)/sizeof(sizes[0]); i++) {
++		uint64_t size = sizes[i];
++		IOBufferMemoryDescriptor *m = alloc_dma_memory((size_t)size, PAGE_SIZE);
++		if (m == 0) {
++			printf("SimpleMtkWlan-mwx: MTK27 dmasz 0x%llx ALLOC=NULL\n",(unsigned long long)size);
++			continue;
++		}
++		void *va = m->getBytesNoCopy();
++		uint64_t pa0 = 0, cov = 0; UInt32 nseg = 0;
++		IODMACommand *cmd = IODMACommand::withSpecification(
++		    kIODMACommandOutputHost64, 64, 0xFFFFFFFFFFFFFFFFull,
++		    IODMACommand::kBypassed, 0, 1, NULL, NULL);
++		if (cmd && cmd->setMemoryDescriptor(m) == kIOReturnSuccess) {
++			uint64_t off = 0;
++			while (off < size) {
++				IODMACommand::Segment64 seg[8]; UInt32 n = 8;
++				if (cmd->gen64IOVMSegments(&off, seg, &n) != kIOReturnSuccess || n == 0) break;
++				for (UInt32 k = 0; k < n; k++) {
++					if (pa0 == 0) pa0 = seg[k].fIOVMAddr;
++					cov += seg[k].fLength;
++					nseg++;
++				}
++			}
++			cmd->clearMemoryDescriptor();
++		}
++		if (cmd) cmd->release();
++		printf("SimpleMtkWlan-mwx: MTK27 dmasz 0x%llx va=%p pa=0x%llx nseg=%u cov=0x%llx low=%d contig=%d\n",
++		    (unsigned long long)size, va, (unsigned long long)pa0, nseg,
++		    (unsigned long long)cov, (pa0 && pa0 <= 0xffffffffull) ? 1 : 0,
++		    (nseg == 1 && cov >= size) ? 1 : 0);
++		if (pa0 && pa0 <= 0xffffffffull && cov >= size) ok++;
++		m->release();
++	}
++	return ok;
++}

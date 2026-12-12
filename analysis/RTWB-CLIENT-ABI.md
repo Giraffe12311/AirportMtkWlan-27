@@ -2995,3 +2995,31 @@ TX 帧被硬件"完成"但 AP 收不到，属固件/PHY 未关联态行为，用
   `IOBufferMemoryDescriptor` 在 27 的崩溃）；
 - 同时它是 **IO80211Controller**，具备关联状态集成（补齐 MT7922 缺的那块）。
 → 相当于"把小螃蟹的 RTW89Wifi 换成 MTK 版"，这是目前最有据可依、最可能真正可用的路径。
+
+---
+
+# 2026-12-12 15:2x 回到 B 路线：环境清理与配置
+
+## 现状核查
+- 启动 EFI = disk1s4（314.6MB，74MiB 空闲），config.plist 校验 OK，47→48 条 Kernel.Add。
+- 之前加载的 `com.nullmoth.RTW89Bridge` / `com.nullmoth.RTW89Wifi` 来自
+  **/Library/Extensions**（小螃蟹驱动，原版，只匹配 0x892210ec），本机无 Realtek 卡 → 只有 kext 载入、无实例。
+- `AirportMtkWlan.kext`(0.4.93) 在 config 里 Enabled，但 **MaxKernel=25.99.99**，
+  在 macOS 27(Darwin 26) 上不会注入 → 这是"开着却没加载、也能正常开机"的原因。
+
+## 关键冲突：类名重复
+- 补丁桥 `RTW89BridgeMtk.kext` 与 L/E 原版桥**都定义 OS 类 `RTW89Bridge`**，
+  两者共存会导致后加载者失败（duplicate class）。
+
+## 已做处置（可回退）
+1. 把 `/Library/Extensions/RTW89Bridge.kext`、`RTW89Wifi.kext` 备份并移出
+   → `/Volumes/27-备份/L-E-RTW89-1212-1524/`；
+2. `kmutil install -R / --update-all` 重建 KC（bless 警告无害）；
+3. EFI 内新增并启用 `RTW89BridgeMtk.kext`（bundle `com.nullmoth.RTW89BridgeMtk`，
+   IOMatchCategory 独立，IOPCIMatch=0x061614c3），MinKernel/MaxKernel 均为空（全版本）；
+4. 备份 config 到 `/Volumes/27-备份/EFI-change-1212-1524/`；
+5. 校验：plutil OK、启用但缺失 kext = 无。
+
+## 下一步（重启后）
+- 确认 `RTW89Bridge` 实例挂到 `pci14c3,616`（ioreg 里 RTW89Bridge 节点存在）；
+- 用 `/tmp/rtwbdlload`（arm64，已重编）继续 B 路线测试。
