@@ -146,7 +146,16 @@ static int drain_ack(const char*tag,int ms){
       uint32_t i0=rd0&7; if(!(DRX[i0*4+1]&0x80000000u)){ usleep(1000); continue; }
       idx=i0; rd0++; DR=DRX; base=RXR; b=BIG+RXOFF+idx*2048; last_wa=0;
     } else {
-      uint32_t i4=rd4 % (uint32_t)g_wa_n; if(!(DRX2[i4*4+1]&0x80000000u)){ usleep(1000); continue; }  /* 只消费已填充槽 */
+      uint32_t i4=rd4 % (uint32_t)g_wa_n;
+      static int stall=0;
+      if(!(DRX2[(rd4 % (uint32_t)g_wa_n)*4+1]&0x80000000u)){
+        if(++stall > 50 && rr(0xd4540+0xc) != rd4){
+          printf("  [%s] ring4 游标重同步: rd4 %u -> %u (硬件复位了索引)\n", tag, rd4, rr(0xd4540+0xc));
+          rd4 = rr(0xd4540+0xc); stall=0; continue;
+        }
+        usleep(1000); continue;
+      }
+      stall=0;
       idx=i4; rd4++; DR=DRX2; base=0xd4540; b=WAV+WA_CPU_OFF+idx*2048; last_wa=1;
     }
     last_slot=idx; last_off=0;
@@ -602,7 +611,7 @@ static void poll_txs_wa(int ms){
   static uint32_t wac = 0xffffffffu; static int winit=0;
   for(int t=0;t<ms;t++){
     uint32_t d2=rr(0xd4540+0xc);
-    if(!winit){ wac = d2; winit=1; }
+    if(!winit){ wac = d2; winit=1; } if(d2 < wac){ printf("  [WA重同步] wac %u -> %u\n", wac, d2); wac = d2; }
     if(wac == d2){ usleep(1000); continue; }
     int n=0;
     while(wac != d2 && n<32){
