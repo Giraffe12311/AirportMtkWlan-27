@@ -843,6 +843,7 @@ static int wa_scan_for(uint8_t want_fc, int secs, const char *tag, int dump_othe
         uint8_t*a2=b+o+10; int zz=0,ff=0; for(int q=0;q<6;q++){ if(!a2[q])zz++; if(a2[q]==0xff)ff++; }
         if(zz==6||ff==6) continue;
         if((want_fc&0x0c)==0 && f1!=0) continue;
+        if((want_fc==0xb0||want_fc==0x10) && memcmp(b+o+4,MYMAC,6)!=0) continue;
         if(f0==want_fc){
           printf("      [%s] ★FOUND@%u fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x\n",
             tag,o,f0,f1, b[o+4],b[o+5],b[o+6],b[o+7],b[o+8],b[o+9], b[o+10],b[o+11],b[o+12],b[o+13],b[o+14],b[o+15]);
@@ -1283,6 +1284,12 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
      if(rx_scan_for(0x50, 6, "probe-resp")) printf("  ★★ TX 工作正常（收到 probe response）\n");
      else printf("  ✗ 连 probe response 都没有 → 检查上方 [WA-TXS] 输出\n");
      if(g_seen_bssid[0]){ memcpy(g_first_bssid,g_seen_bssid,6); printf("  → 改用实收AP作为auth目标\n"); }
+     sta_rec_peer(g_first_bssid);
+     /* 关键顺序修正：固件要求"先登记 BSS/信道上下文，再发 auth"（对齐 mac80211:
+     * auth 前会 bss_info_changed(BSSID/信道) → bss_info_update + STA_REC），
+     * 否则固件不认识该 peer/wtbl，管理帧不会被真正发射。*/
+     bss_connect(g_first_bssid,g_first_chan,0);
+     bss_rlm(g_first_chan,0);
      sta_rec_peer(g_first_bssid);
      { static const uint32_t wc[3]={1,19,0}; static const uint32_t rt[2]={0,0x4b}; /* CCK 1M / OFDM 6M */
        for(int wi=0;wi<3;wi++) for(int ri=0;ri<2;ri++){
