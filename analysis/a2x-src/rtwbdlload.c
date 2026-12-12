@@ -998,6 +998,31 @@ static int do_probe_req(void){
   return tx_send_frame(f,(uint32_t)o,0x04,"probe");
 }
 
+
+/* TX 参数矩阵扫描：一次性覆盖 (wcid, qidx, rate) 组合，用"是否有 probe response/ACK"判定。
+ * 目的：在没有空口抓包的情况下，用 AP 的回应作为唯一客观判据。 */
+static void tx_matrix(void){
+  static const uint32_t wc[3]={1,0,19};
+  static const uint32_t rt[3]={0,0x4b,0x100};
+  int hits=0;
+  printf("  == TX 参数矩阵 (wcid × qidx × rate) ==\n");
+  for(int wi=0; wi<3; wi++){
+    for(int qi=0; qi<4; qi++){
+      for(int ri=0; ri<3; ri++){
+        g_wcid=wc[wi]; g_qidx=(uint32_t)qi; g_rate=rt[ri]; g_txstatus=1;
+        if(g_target[0]) do_probe_ssid(g_target);
+        poll_txs_wa(60);
+        int got = rx_scan_for(0x50, 1, "probe-resp");
+        printf("     [矩阵] wcid=%u qidx=%d rate=0x%x -> probe-resp=%s\n",
+               g_wcid, qi, rt[ri], got?"YES":"no");
+        if(got) hits++;
+        if(got) return;
+      }
+    }
+  }
+  g_wcid=1; g_qidx=3; g_rate=0; g_txstatus=0;
+  printf("  == 矩阵完成: 命中 %d ==\n", hits);
+}
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
   uint8_t f[64]; memset(f,0,sizeof f);
   f[0]=0xb0; f[1]=0x00;                      /* mgmt / auth */
@@ -1299,6 +1324,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
          if(wa_scan_for(0xb0, 5, "auth-resp-WA", 1)) { printf("  ★★ AUTH-RESP(WA环) OK wcid=%u rate=0x%x\n", g_wcid, g_rate); goto auth_ok; }
        }
      }
+     tx_matrix();
      auth_ok:
      if(1){
        do_assoc_req(g_first_bssid);
