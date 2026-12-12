@@ -3057,3 +3057,35 @@ RTW89Bridge <class RTW89Bridge>  com.nullmoth.RTW89BridgeMtk
 ## 注意
 一次启动只能跑一次固件下载；被中断的那次会让设备处于坏状态，
 后续运行出现"ring4 didx 恒 0、所有命令 rc=-1"→ 必须重启后才有效。
+
+---
+
+# 2026-12-12 16:2x TX 参数矩阵（36 组合）——全部失败
+
+## 本轮前置修复（都已生效）
+- ring4 游标重同步：`CHANNEL_SWITCH` 后固件把索引复位为 0，我们 rd4=25 → 一直读空槽。
+  修复后 `sta_rec` 拿到真实应答：`ack ring4 slot=68 ctrl=0xc0390000 len=57`，`rc=0`。
+- 关联前顺序修正：`bss_connect` + `bss_rlm` 提到 auth 之前 → 两个命令均 `rc=0`。
+- `wa_scan_for` 对 auth/assoc 响应校验 `a1 == 本机 MAC`，假阳性全部消除。
+
+## 矩阵实验（一次启动内跑完）
+```
+wcid ∈ {1,0,19} × qidx ∈ {0,1,2,3} × rate ∈ {0x0,0x4b,0x100}  共 36 组
+每组：发定向 probe(SSID) → 读 TXS → 查是否有 probe response
+结果：36/36 probe-resp=no，命中 0
+```
+
+## 硬件侧证据
+- 命令环：`[uni-txd] ... fetched=YES(1ms)`，4/4 命令被固件取走；
+- 数据环：TX 描述符被消费（`TX done=1`），且产生 TXS；
+- TXS 恒为 `ACK_TO=1`（其余 BA_ERR/TXOP_TO/QUEUE_TO/RTS_TO 全 0）。
+
+→ 帧确实交给了 MAC，MAC 也认为"已发送但没收到 ACK"，但 AP 从不回应任何帧（含 probe）。
+
+## 已排除
+TXWI 全部字段、wcid、Q_IDX、rate、TX 功率表（与 HAL `build_sku` 逐字节等价）、
+eeprom（EE_MODE_EFUSE/EE_FORMAT_WHOLE 与 HAL 相同）、BSS/STA/WTBL、信道、DMA/GLO、缓存。
+
+## 结论
+B 路线（用户态+桥）在"参数层面"已经穷尽，无法让帧真正上空气。
+剩余差异只可能在 RF/PHY 或固件内部状态（内核驱动才有的初始化），用户态无法触达。
