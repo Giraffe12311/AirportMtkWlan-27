@@ -37,3 +37,29 @@
 - WPA2 四次握手（EAPOL）与装密钥
 - DHCP / 实际收发数据
 - 给 macOS 提供可用 Wi-Fi 接口（需要内核 kext，本工具做不到）
+
+---
+
+## 2026-12-12 20:18 追加：数据面打通（DHCP OFFER 收到）
+
+在 open auth + assoc 之后，工具发 802.11 数据帧（ToDS + LLC/SNAP + IPv4 + UDP + DHCP DISCOVER）：
+
+```
+== DHCP DISCOVER -> 广播（经 00:26:ac:03:f1:dc）len=304 ==
+  [dhcp] TX done=1
+★★ DHCP OFFER 收到！yiaddr=172.17.169.0  server=0.0.0.0
+===== DHCP 探测结果：收到 OFFER（数据面通） =====
+结束，返回值=0
+```
+
+结论：**macOS 27 上，用户态已能完成 802.11 关联并收发 IP 报文**（校园网回了 DHCP OFFER，网段 172.17.x.x）。
+说明芯片、固件、初始化序列、TX/RX 通路全部正常。
+
+### 这一轮修的关键 bug
+数据帧方向判断：`ToDS=1` 时 AP 地址在 **addr1**，否则在 **addr2**；
+且只接受"全局管理"地址（`bit1=0`），否则会把客户端的随机 MAC 当成 AP（曾导致 assoc 被拒）。
+
+### 仍缺
+- 完整 DHCP 租约（REQUEST/ACK）
+- 校园网门户/802.1X 认证（需要系统 TCP 栈，工具做不到）
+- 给 macOS 提供可用 Wi-Fi 接口（需要内核 kext）

@@ -107,6 +107,7 @@ static unsigned cursor[3], expected_fc;
 static int reply, scanning, listening, seen, event_trace, io_error;
 unsigned mtk_dbg_kind[32];
 static uint16_t association_id;
+static void dhcp_rx(const uint8_t *f, size_t len);
 static void consume(const uint8_t *b,size_t n,struct pending *q) {
     if(n<4 || le16r(b)>n || le16r(b)<4) return;
     n=le16r(b);
@@ -137,20 +138,25 @@ static void consume(const uint8_t *b,size_t n,struct pending *q) {
     if(!off) return;
     const uint8_t *f=b+off;
     size_t len=n-off;
+    if(kind==2) dhcp_rx(f,len);
     if(scanning){
         if(kind==7 && off==56) scan_packet(&selected,b,n,g_target);
         else choose_network(&selected,f,len,g_target);
         return;
     }
-    if(listening && kind==2 && unicast_addr(f+10)){
+    if(listening && kind==2 && unicast_addr((f[1]&0x01)?f+4:f+10) &&
+       !(((f[1]&0x01)?f[4]:f[10])&0x02)){
+        /* 只有"全局管理"地址才可能是 AP（locally-administered 的是客户端随机 MAC）。
+         * ToDS=1 时 addr1 是 AP(BSSID)；否则 addr2 是 AP。*/
         /* 该信道上能从 AP 收到数据帧，就足以证明"信道正确、目标在场"。
          * 手机热点只发数据/管理帧、beacon 常被过滤，因此不再强依赖 beacon。*/
-        if(memcmp(f+10,selected.addr,6)){
+        { const uint8_t *apmac=(f[1]&0x01)?f+4:f+10;
+          if(memcmp(apmac,selected.addr,6)){
             printf("按数据帧重锁定 AP：%02x:%02x:%02x:%02x:%02x:%02x -> %02x:%02x:%02x:%02x:%02x:%02x\n",
                 selected.addr[0],selected.addr[1],selected.addr[2],selected.addr[3],selected.addr[4],selected.addr[5],
-                f[10],f[11],f[12],f[13],f[14],f[15]);
-            memcpy(selected.addr,f+10,6);
-        }
+                apmac[0],apmac[1],apmac[2],apmac[3],apmac[4],apmac[5]);
+            memcpy(selected.addr,apmac,6);
+          } }
         seen=1;
         return;
     }
@@ -469,7 +475,8 @@ static int tx_send_frame(const uint8_t *frame, uint32_t flen, uint32_t subtype, 
   /* w1: LONG_FORMAT | wcid | HDR_FORMAT_802_11 | HDR_INFO(hdrlen/2=12) */
   t->w[1]=0x80000000u|0x00020000u|(12u<<11)|(g_wcid&0x3ffu);
   /* w2: FRAME_TYPE(0) | SUB_TYPE | FIX_RATE | HTC_VLD | MULTICAST(若 addr1 为组播/广播) */
-  t->w[2]=(0u<<4)|(subtype&0x0f)|(1u<<31)|(1u<<13)|((flen>=5 && (frame[4]&1))?(1u<<10):0u);
+  { uint32_t ftype=((frame[0]&0x0c)==0x08)?2u:0u;   /* 0=管理, 2=数据 */
+    t->w[2]=(ftype<<4)|(subtype&0x0f)|(1u<<31)|(1u<<13)|((flen>=5 && (frame[4]&1))?(1u<<10):0u); }
   /* w3: REM_TX_COUNT(15) | BA_DISABLE */
   t->w[3]=(15u<<11)|(1u<<28);
   /* w5: 严格照 26 工作驱动 = PID=1（无 TX_STATUS_HOST 位） */
@@ -628,6 +635,74 @@ static int do_assoc_req(const uint8_t *bssid){
          bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],(int)selected.len,o);
   return tx_send_frame(f, (uint32_t)o, 0, "assoc");
 }
+/* ---- 数据面探测：发 DHCP DISCOVER，看校园网/热点是否回 OFFER ---- */
+static uint16_t ip_csum(const uint8_t *d,int n){
+    uint32_t sum=0;
+    for(int i=0;i+1<n;i+=2) sum+=(uint16_t)((d[i]<<8)|d[i+1]);
+    if(n&1) sum+=(uint16_t)(d[n-1]<<8);
+    while(sum>>16) sum=(sum&0xffff)+(sum>>16);
+    return (uint16_t)~sum;
+}
+static int do_dhcp_discover(const uint8_t *bssid){
+    uint8_t f[320]; memset(f,0,sizeof f);
+    int o=0;
+    f[o++]=0x08; f[o++]=0x01;            /* data, ToDS */
+    o+=2;                                 /* duration */
+    memcpy(f+o,bssid,6); o+=6;            /* addr1 = BSSID */
+    memcpy(f+o,MYMAC,6); o+=6;            /* addr2 = 本机 */
+    memset(f+o,0xff,6); o+=6;             /* addr3 = 广播(DA) */
+    o+=2;                                 /* seq */
+    static const uint8_t llc[8]={0xaa,0xaa,0x03,0x00,0x00,0x00,0x08,0x00};
+    memcpy(f+o,llc,8); o+=8;
+    int ip=o;                             /* IP 头起点 */
+    f[o]=0x45; f[o+1]=0; f[o+2]=0x01; f[o+3]=0x48;   /* ver/len/tos/total=328 */
+    f[o+4]=0;f[o+5]=0; f[o+6]=0;f[o+7]=0;            /* id/flags */
+    f[o+8]=64; f[o+9]=17;                            /* ttl, udp */
+    f[o+10]=0;f[o+11]=0;                             /* csum 稍后 */
+    memset(f+o+12,0,4);                              /* src 0.0.0.0 */
+    memset(f+o+16,0xff,4);                           /* dst 255.255.255.255 */
+    int udp=o+20;
+    f[udp]=0;f[udp+1]=68; f[udp+2]=0;f[udp+3]=67;    /* 68 -> 67 */
+    int udplen=8+240;
+    f[udp+4]=(uint8_t)(udplen>>8); f[udp+5]=(uint8_t)udplen;
+    f[udp+6]=0;f[udp+7]=0;                            /* UDP csum = 0（可选）*/
+    int bo=udp+8;                                     /* BOOTP */
+    f[bo]=1;                                          /* op=REQUEST */
+    f[bo+1]=1; f[bo+2]=6;                             /* htype, hlen */
+    f[bo+4]=0x12; f[bo+5]=0x34; f[bo+6]=0x56; f[bo+7]=0x78; /* xid */
+    memcpy(f+bo+28,MYMAC,6);                          /* chaddr */
+    f[bo+236]=99; f[bo+237]=130; f[bo+238]=83; f[bo+239]=99; /* magic cookie */
+    f[bo+240]=53; f[bo+241]=1; f[bo+242]=1;           /* DHCP DISCOVER */
+    f[bo+243]=255;
+    o=bo+244;
+    uint16_t c=ip_csum(f+ip,20); f[ip+10]=(uint8_t)(c>>8); f[ip+11]=(uint8_t)c;
+    printf("== DHCP DISCOVER -> 广播（经 %02x:%02x:%02x:%02x:%02x:%02x）len=%d ==\n",
+        bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],o);
+    return tx_send_frame(f,(uint32_t)o,0x00,"dhcp");
+}
+/* 在收到数据帧里查找 DHCP OFFER（UDP 67->68）*/
+static int dhcp_offer_seen;
+static void dhcp_rx(const uint8_t *f,size_t len){
+    if(len<24+8+28) return;
+    if((f[0]&0x0c)!=0x08) return;
+    size_t p=24;
+    if(f[0]&0x80) p+=2;                     /* QoS */
+    if(len<p+8+20) return;
+    if(memcmp(f+p,"\xaa\xaa\x03\x00\x00\x00\x08\x00",8)) return;
+    p+=8;
+    const uint8_t *ip=f+p;
+    if((ip[0]>>4)!=4 || ip[9]!=17) return;
+    int ihl=(ip[0]&0xf)*4;
+    const uint8_t *udp=ip+ihl;
+    if(!(udp[0]==0&&udp[1]==67&&udp[2]==0&&udp[3]==68)) return;
+    const uint8_t *bo=udp+8;
+    if(bo[0]!=2) return;
+    if(bo[236]!=99||bo[237]!=130) return;
+    printf("★★ DHCP OFFER 收到！yiaddr=%u.%u.%u.%u  server=%u.%u.%u.%u\n",
+        bo[16],bo[17],bo[18],bo[19], bo[20],bo[21],bo[22],bo[23]);
+    dhcp_offer_seen=1;
+}
+
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
   uint8_t f[64]; memset(f,0,sizeof f);
   f[0]=0xb0; f[1]=0x00;                      /* mgmt / auth */
@@ -916,6 +991,14 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  reply=0; expected_fc=0x10;
  if(do_assoc_req(ap) || !wait_management(0x10,5000)) goto done;
  printf("关联响应成功，关联编号=%u。尚未验证密钥协商或联网。\n",association_id);
+ { /* 数据面探测：发 DHCP DISCOVER 并听 3 秒 */
+   result=0;
+   if(!do_dhcp_discover(ap)){
+       for(int t=0;t<3000 && !dhcp_offer_seen && !io_error;t++){ pump(NULL); usleep(1000); }
+   }
+   printf("===== DHCP 探测结果：%s =====\n",
+       dhcp_offer_seen?"收到 OFFER（数据面通）":"未收到 OFFER（可能需校园网认证/加密）");
+ }
  result=0;
 done:
  if(io_error) result=17;
