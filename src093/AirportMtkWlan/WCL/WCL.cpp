@@ -1574,8 +1574,7 @@ static inline bool mtk_boot_settled(void)
  * 查出"这个虚函数到底是谁"。_kernel_map 是内核导出的变量，取它的地址走
  * GOT，拿到的是内核里真实地址，不是我们 kext 里的 stub。
  */
-extern struct _vm_map *mtk_kernel_map_probe __asm("_kernel_map")
-    __attribute__((weak_import));
+static struct _vm_map *mtk_kernel_map_probe = nullptr;   /* 诊断构建：不引用内核私有符号 */
 
 /*
  * 顺着内核对象取一个指针成员：目标不是内核地址就当没有。
@@ -2358,26 +2357,19 @@ extern "C" {
  * 三个都用 weak_import：万一某个符号不在内核导出表里，驱动仍然能加载，
  * 只是补丁不生效并在 SPub* 里写明原因。"装不上驱动"不能成为失败模式。
  */
-extern struct _vm_map *mtk_kernel_map __asm("_kernel_map")
-    __attribute__((weak_import));
-extern kern_return_t mtk_vm_protect(struct _vm_map *, uint64_t, uint64_t,
-                                    boolean_t, int) __asm("_vm_protect")
-    __attribute__((weak_import));
-extern const OSMetaClass *mtk_meta_by_name(const OSSymbol *)
-    __asm("__ZN11OSMetaClass20getMetaClassWithNameEPK8OSSymbol")
-    __attribute__((weak_import));
+/* 诊断构建：这些内核私有符号在运行时加载路径下不可绑定，改为本地桩（功能自动关闭） */
+static struct _vm_map *mtk_kernel_map = nullptr;
+static kern_return_t mtk_vm_protect(struct _vm_map *, uint64_t, uint64_t,
+                                    boolean_t, int) { return 1; /* KERN_FAILURE */ }
+static const OSMetaClass *mtk_meta_by_name(const OSSymbol *) { return nullptr; }
 /*
  * 0.5.85：vm_protect 在 27 上对内核代码段直接回 KERN_PROTECTION_FAILURE(2)，
  * 所以要留第二条和第三条路。这两个是 OSKext 的公开成员，SimpleBCM 就是靠
  * 它们把刚注册的镜象从可写切成只读的（Loader.cpp: bcmProtectKext），
  * 也就是说它们必定在内核导出表里。
  */
-extern OSObject *mtk_kext_lookup(const char *)
-    __asm("__ZN6OSKext24lookupKextWithIdentifierEPKc")
-    __attribute__((weak_import));
-extern int mtk_kext_vmattr(OSObject *, bool, bool)
-    __asm("__ZN6OSKext15setVMAttributesEbb")
-    __attribute__((weak_import));
+static OSObject *mtk_kext_lookup(const char *) { return nullptr; }
+static int mtk_kext_vmattr(OSObject *, bool, bool) { return -1; }
 }
 
 namespace {

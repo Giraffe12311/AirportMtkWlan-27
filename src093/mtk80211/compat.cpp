@@ -38,6 +38,9 @@ extern "C" int mtk27_prep_mode(void);
 #define CMF(fmt, args...)	mtk27_mark_fmt_c(fmt, ##args)
 /* Only the buffers from alloc_dma_memory() may be un-prepared. */
 #define CMDONE(d)	do { if (mtk27_prep_mode() != 0) (d)->complete(); } while (0)
+
+
+
 #include <sys/random.h>
 #include <sys/param.h>
 #include <sys/proc.h>

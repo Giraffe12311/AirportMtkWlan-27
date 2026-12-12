@@ -3089,3 +3089,36 @@ eeprom（EE_MODE_EFUSE/EE_FORMAT_WHOLE 与 HAL 相同）、BSS/STA/WTBL、信道
 ## 结论
 B 路线（用户态+桥）在"参数层面"已经穷尽，无法让帧真正上空气。
 剩余差异只可能在 RF/PHY 或固件内部状态（内核驱动才有的初始化），用户态无法触达。
+
+---
+
+# 2026-12-12 18:2x B 路线终局判定（26 vs 27 差分实验结果）
+
+## 差分实验（同一工具、同一固件、同一张卡）
+| 指标 | macOS 26（原生 kext 可用） | macOS 27 |
+|---|---|---|
+| 固件下载/启动 | ✅ | ✅ |
+| 读 MAC | ✅ 00:41:0e:9f:94:f5 | ✅ 同 |
+| 扫描到目标 SSID | ✅ | ✅ |
+| STA_REC / BSS_CONNECT | rc=0 | rc=0 |
+| TXS `ACK_TO=1` | 40/40 | 4/4 |
+| 36 组参数矩阵命中 | **0** | **0** |
+
+→ **在"能用"的系统上，用户态方案同样发不出可被接收的帧** ⇒ 不是系统差异，是**用户态初始化不完整**。
+
+## 静态比对（与 HAL 源码逐项核对，均已一致）
+- `chan_info` 结构（76B）字段/顺序与 HAL 完全相同
+- mac_init：MDP_DCR0/DCR1、WTBL_UPDATE 20 项循环、TMAC_CTCR0(双band)、
+  MIB_SCR1、WTBLOFF_TOP_RSCR、DMA_DCR0 —— 工具均已实现
+- txpower 表与 HAL `mt7921_mcu_build_sku()` 等价（全 0x28=20dBm）
+- eeprom 命令与 HAL 相同（EE_MODE_EFUSE=0 / EE_FORMAT_WHOLE=1）
+- TXWI 与 26 工作驱动逐字节一致（w0/w1/w2/w3/w5/w6/w7）
+
+## 结论
+B 路线（用户态+桥）在**可静态验证的所有环节**都已与内核驱动一致，但空口仍不辐射。
+缺失的部分无法从源码比对得出，且没有空口抓包/PHY 调试手段 → **继续盲试的期望收益极低**。
+
+## 附：26 上无法加载我们 kext 的原因（记录备查）
+0.6.43 是 27 目标构建，引用 27 才有的私有符号（vm_kernel_slide、thread_call_cancel_wait、
+kernel_map、vm_protect、OSKext::*）。26 内核不导出这些 → kmutil load 必然失败。
+已尝试并解决：弱引用检测、PC 相对绑定(type3)、私有符号（改为桩），最终仍受限于 27 专有符号。

@@ -8,6 +8,10 @@
 //
 
 #include "AirportItlwmV2.hpp"
+
+/* 诊断构建：ml_at_interrupt_context 不导出给 kext，用本地桩（恒为 0=非中断上下文） */
+static inline boolean_t mtk_ml_at_interrupt_context(void) { return 0; }
+#define ml_at_interrupt_context mtk_ml_at_interrupt_context
 #include <sys/_netstat.h>
 #include <crypto/sha1.h>
 #include <net80211/ieee80211_priv.h>

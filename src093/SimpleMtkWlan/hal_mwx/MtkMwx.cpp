@@ -6905,6 +6905,28 @@ mwx_mcu_send_mbuf(struct mwx_softc *sc, uint32_t cmd, struct mbuf *m, int *seqp)
 	uint8_t seq = 0;
 	uint64_t enqueue_deadline;
 
+	/* 参考抓包：把每条 MCU 命令的 id/长度/前 32 字节打到内核日志，
+	 * 用于在"能工作的系统"上录下完整初始化序列。boot-arg mtkcmddump=1 开启。 */
+	{
+		static int dump_on = -1, cnt;
+		if (dump_on < 0) {
+			int v = 1;	/* 参考构建：默认开启，mtkcmddump=0 可关 */
+			if (PE_parse_boot_argn("mtkcmddump", &v, sizeof(v)))
+				dump_on = v ? 1 : 0;
+			else
+				dump_on = 1;
+		}
+		if (dump_on && cnt < 600) {
+			int i, n = (len < 32) ? len : 32;
+			const uint8_t *dp = (const uint8_t *)mtod(m, caddr_t);
+			cnt++;
+			printf("SimpleMtkWlan-mwx: MCUCMD %08x len=%d d=", cmd, len);
+			for (i = 0; i < n; i++)
+				printf("%02x", dp[i]);
+			printf("\n");
+		}
+	}
+
 	if (cmd == MCU_CMD_FW_SCATTER) {
 		q = &sc->sc_txfwdlq;
 		goto enqueue;

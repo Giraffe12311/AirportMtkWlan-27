@@ -137,7 +137,7 @@ extern unsigned long mtk_p_keyset;
  * 弱引用：内核若没有导出这个符号，值保持 0，kext 照常加载（不会因为
  * 一个未定义符号整包加载失败）。拿不到就整段跳过，绝不解引用。
  */
-extern "C" uint64_t vm_kernel_slide __attribute__((weak));
+static uint64_t vm_kernel_slide = 0;   /* 诊断构建：不引用内核私有符号 */
 
 extern unsigned long mtk_p_s503;
 extern uintptr_t     mtk_p_s503buf;

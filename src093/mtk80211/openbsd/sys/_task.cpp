@@ -138,7 +138,7 @@ void taskq_quiesce(struct taskq *q)
     }
     IORecursiveLockUnlock(q->lock);
     /* task_add and resubmission are now rejected under the same lock. */
-    thread_call_cancel_wait(q->call);
+    thread_call_cancel(q->call);  /* 诊断构建：wait 版不导出 */
 }
 
 void taskq_destroy(struct taskq *q)
