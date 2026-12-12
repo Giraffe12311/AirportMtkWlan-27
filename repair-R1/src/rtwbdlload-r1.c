@@ -635,7 +635,7 @@ static int do_assoc_req(const uint8_t *bssid){
          bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],(int)selected.len,o);
   return tx_send_frame(f, (uint32_t)o, 0, "assoc");
 }
-/* ---- 数据面探测：发 DHCP DISCOVER，看校园网/热点是否回 OFFER ---- */
+/* ---- 数据面探测：DHCP DISCOVER -> OFFER -> REQUEST -> ACK ---- */
 static uint16_t ip_csum(const uint8_t *d,int n){
     uint32_t sum=0;
     for(int i=0;i+1<n;i+=2) sum+=(uint16_t)((d[i]<<8)|d[i+1]);
@@ -643,50 +643,61 @@ static uint16_t ip_csum(const uint8_t *d,int n){
     while(sum>>16) sum=(sum&0xffff)+(sum>>16);
     return (uint16_t)~sum;
 }
-static int do_dhcp_discover(const uint8_t *bssid){
-    uint8_t f[320]; memset(f,0,sizeof f);
-    int o=0;
-    f[o++]=0x08; f[o++]=0x01;            /* data, ToDS */
-    o+=2;                                 /* duration */
-    memcpy(f+o,bssid,6); o+=6;            /* addr1 = BSSID */
-    memcpy(f+o,MYMAC,6); o+=6;            /* addr2 = 本机 */
-    memset(f+o,0xff,6); o+=6;             /* addr3 = 广播(DA) */
-    o+=2;                                 /* seq */
+struct dhcp_lease {
+    int got_offer, got_ack;
+    uint8_t yiaddr[4], server[4], mask[4], gw[4], dns[4];
+};
+static struct dhcp_lease lease;
+
+static void put_ip(uint8_t *p,const char *s){
+    unsigned a=0,b=0,c=0,d=0; sscanf(s,"%u.%u.%u.%u",&a,&b,&c,&d);
+    p[0]=(uint8_t)a;p[1]=(uint8_t)b;p[2]=(uint8_t)c;p[3]=(uint8_t)d;
+}
+/* 构造并发送 DHCP 报文：msg=1 DISCOVER, 3 REQUEST */
+static int dhcp_send(const uint8_t *bssid,uint8_t msg){
+    uint8_t f[360]; memset(f,0,sizeof f); int o=0;
+    f[o++]=0x08; f[o++]=0x01; o+=2;
+    memcpy(f+o,bssid,6); o+=6;
+    memcpy(f+o,MYMAC,6); o+=6;
+    memset(f+o,0xff,6); o+=6;
+    o+=2;
     static const uint8_t llc[8]={0xaa,0xaa,0x03,0x00,0x00,0x00,0x08,0x00};
     memcpy(f+o,llc,8); o+=8;
-    int ip=o;                             /* IP 头起点 */
-    f[o]=0x45; f[o+1]=0; f[o+2]=0x01; f[o+3]=0x48;   /* ver/len/tos/total=328 */
-    f[o+4]=0;f[o+5]=0; f[o+6]=0;f[o+7]=0;            /* id/flags */
-    f[o+8]=64; f[o+9]=17;                            /* ttl, udp */
-    f[o+10]=0;f[o+11]=0;                             /* csum 稍后 */
-    memset(f+o+12,0,4);                              /* src 0.0.0.0 */
-    memset(f+o+16,0xff,4);                           /* dst 255.255.255.255 */
+    int ip=o;
+    int total=20+8+244;
+    f[o+0]=0x45; f[o+1]=0; f[o+2]=(uint8_t)(total>>8); f[o+3]=(uint8_t)total;
+    f[o+8]=64; f[o+9]=17;
+    memset(f+o+12,0,4); memset(f+o+16,0xff,4);
     int udp=o+20;
-    f[udp]=0;f[udp+1]=68; f[udp+2]=0;f[udp+3]=67;    /* 68 -> 67 */
-    int udplen=8+240;
-    f[udp+4]=(uint8_t)(udplen>>8); f[udp+5]=(uint8_t)udplen;
-    f[udp+6]=0;f[udp+7]=0;                            /* UDP csum = 0（可选）*/
-    int bo=udp+8;                                     /* BOOTP */
-    f[bo]=1;                                          /* op=REQUEST */
-    f[bo+1]=1; f[bo+2]=6;                             /* htype, hlen */
-    f[bo+4]=0x12; f[bo+5]=0x34; f[bo+6]=0x56; f[bo+7]=0x78; /* xid */
-    memcpy(f+bo+28,MYMAC,6);                          /* chaddr */
-    f[bo+236]=99; f[bo+237]=130; f[bo+238]=83; f[bo+239]=99; /* magic cookie */
-    f[bo+240]=53; f[bo+241]=1; f[bo+242]=1;           /* DHCP DISCOVER */
-    f[bo+243]=255;
+    f[udp]=0;f[udp+1]=68; f[udp+2]=0;f[udp+3]=67;
+    f[udp+4]=0; f[udp+5]=(uint8_t)(8+244);
+    int bo=udp+8;
+    f[bo]=1; f[bo+1]=1; f[bo+2]=6;
+    f[bo+4]=0x12; f[bo+5]=0x34; f[bo+6]=0x56; f[bo+7]=0x78;
+    memcpy(f+bo+28,MYMAC,6);
+    f[bo+236]=99;f[bo+237]=130;f[bo+238]=83;f[bo+239]=99;
+    int q=bo+240;
+    f[q++]=53; f[q++]=1; f[q++]=msg;                       /* 消息类型 */
+    if(msg==1){
+        f[q++]=55; f[q++]=4; f[q++]=1; f[q++]=3; f[q++]=6; f[q++]=54;
+    } else {
+        f[q++]=50; f[q++]=4; memcpy(f+q,lease.yiaddr,4); q+=4;   /* 请求的 IP */
+        f[q++]=54; f[q++]=4; memcpy(f+q,lease.server,4); q+=4;   /* 服务器标识 */
+        f[q++]=55; f[q++]=4; f[q++]=1; f[q++]=3; f[q++]=6; f[q++]=54;
+    }
+    f[q++]=255;
     o=bo+244;
     uint16_t c=ip_csum(f+ip,20); f[ip+10]=(uint8_t)(c>>8); f[ip+11]=(uint8_t)c;
-    printf("== DHCP DISCOVER -> 广播（经 %02x:%02x:%02x:%02x:%02x:%02x）len=%d ==\n",
+    printf("== DHCP %s -> 广播（经 %02x:%02x:%02x:%02x:%02x:%02x）len=%d ==\n",
+        msg==1?"DISCOVER":"REQUEST",
         bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],o);
-    return tx_send_frame(f,(uint32_t)o,0x00,"dhcp");
+    return tx_send_frame(f,(uint32_t)o,0x00,msg==1?"dhcp-disc":"dhcp-req");
 }
-/* 在收到数据帧里查找 DHCP OFFER（UDP 67->68）*/
-static int dhcp_offer_seen;
 static void dhcp_rx(const uint8_t *f,size_t len){
     if(len<24+8+28) return;
     if((f[0]&0x0c)!=0x08) return;
     size_t p=24;
-    if(f[0]&0x80) p+=2;                     /* QoS */
+    if(f[0]&0x80) p+=2;
     if(len<p+8+20) return;
     if(memcmp(f+p,"\xaa\xaa\x03\x00\x00\x00\x08\x00",8)) return;
     p+=8;
@@ -698,9 +709,39 @@ static void dhcp_rx(const uint8_t *f,size_t len){
     const uint8_t *bo=udp+8;
     if(bo[0]!=2) return;
     if(bo[236]!=99||bo[237]!=130) return;
-    printf("★★ DHCP OFFER 收到！yiaddr=%u.%u.%u.%u  server=%u.%u.%u.%u\n",
-        bo[16],bo[17],bo[18],bo[19], bo[20],bo[21],bo[22],bo[23]);
-    dhcp_offer_seen=1;
+    int msg=0, has_sid=0, has_mask=0, has_gw=0, has_dns=0;
+    const uint8_t *sid=NULL,*mask=NULL,*gw=NULL,*dns=NULL;
+    for(int i=240;i<240+240 && bo[i]!=255;){
+        int opt=bo[i], l=bo[i+1]; const uint8_t *v=bo+i+2;
+        if(opt==0){ i++; continue; }
+        if(i+2+l>480) break;
+        if(opt==53 && l>=1) msg=v[0];
+        else if(opt==54 && l>=4){ sid=v; has_sid=1; }
+        else if(opt==1 && l>=4){ mask=v; has_mask=1; }
+        else if(opt==3 && l>=4){ gw=v; has_gw=1; }
+        else if(opt==6 && l>=4){ dns=v; has_dns=1; }
+        i+=2+l;
+    }
+    if(msg==2){
+        memcpy(lease.yiaddr,bo+16,4);
+        if(has_sid) memcpy(lease.server,sid,4);
+        lease.got_offer=1;
+        printf("★★ DHCP OFFER: 提供地址 %u.%u.%u.%u  服务器 %u.%u.%u.%u\n",
+            lease.yiaddr[0],lease.yiaddr[1],lease.yiaddr[2],lease.yiaddr[3],
+            lease.server[0],lease.server[1],lease.server[2],lease.server[3]);
+        return;
+    }
+    if(msg==5){
+        memcpy(lease.yiaddr,bo+16,4);
+        if(has_mask) memcpy(lease.mask,mask,4);
+        if(has_gw)   memcpy(lease.gw,gw,4);
+        if(has_dns)  memcpy(lease.dns,dns,4);
+        lease.got_ack=1;
+        printf("★★★ DHCP ACK：租约地址 %u.%u.%u.%u\n",lease.yiaddr[0],lease.yiaddr[1],lease.yiaddr[2],lease.yiaddr[3]);
+        if(has_mask) printf("     子网掩码 %u.%u.%u.%u\n",mask[0],mask[1],mask[2],mask[3]);
+        if(has_gw)   printf("     网关     %u.%u.%u.%u\n",gw[0],gw[1],gw[2],gw[3]);
+        if(has_dns)  printf("     DNS      %u.%u.%u.%u\n",dns[0],dns[1],dns[2],dns[3]);
+    }
 }
 
 static int do_auth(const uint8_t *bssid, uint16_t authseq){
@@ -993,11 +1034,22 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  printf("关联响应成功，关联编号=%u。尚未验证密钥协商或联网。\n",association_id);
  { /* 数据面探测：发 DHCP DISCOVER 并听 3 秒 */
    result=0;
-   if(!do_dhcp_discover(ap)){
-       for(int t=0;t<3000 && !dhcp_offer_seen && !io_error;t++){ pump(NULL); usleep(1000); }
+   /* DISCOVER 重试 3 次（校园网 DHCP 偶发不回应）*/
+   for(int a=0;a<3 && !lease.got_offer && !io_error;a++){
+       if(dhcp_send(ap,1)) break;
+       for(int t=0;t<2000 && !lease.got_offer && !io_error;t++){ pump(NULL); usleep(1000); }
+       printf("   (第 %d 次 DISCOVER 结束，offer=%d)\n", a+1, lease.got_offer);
    }
-   printf("===== DHCP 探测结果：%s =====\n",
-       dhcp_offer_seen?"收到 OFFER（数据面通）":"未收到 OFFER（可能需校园网认证/加密）");
+   /* REQUEST 同样重试 */
+   for(int a=0;a<3 && lease.got_offer && !lease.got_ack && !io_error;a++){
+       if(dhcp_send(ap,3)) break;
+       for(int t=0;t<2000 && !lease.got_ack && !io_error;t++){ pump(NULL); usleep(1000); }
+       printf("   (第 %d 次 REQUEST 结束，ack=%d)\n", a+1, lease.got_ack);
+   }
+   printf("===== DHCP 结果：%s =====\n",
+       lease.got_ack ? "拿到完整租约（ACK）"
+       : lease.got_offer ? "只收到 OFFER（未收到 ACK）"
+       : "未收到 OFFER（可能需校园网认证/加密）");
  }
  result=0;
 done:
