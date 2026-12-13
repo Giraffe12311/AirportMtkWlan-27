@@ -1,0 +1,4286 @@
+{Ver:Izuba_WLAN_Final_PT_common_path_v1 Date:2025-10-30 02:30:10}
+
+[MH]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[US]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CA]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AT]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GB]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CN]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 5
+</common_path_backoff>
+
+[JP]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KR]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BR]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AR]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NZ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KH]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MX]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[XZ]
+<common_path_backoff, backoff>
+ch001, 0
+ch002, 0
+ch003, 0
+ch004, 0
+ch005, 0
+ch006, 0
+ch007, 0
+ch008, 0
+ch009, 0
+ch010, 0
+ch011, 0
+ch012, 0
+ch013, 0
+</common_path_backoff>
+
+[X0]
+<common_path_backoff, backoff>
+ch001, 0
+ch002, 0
+ch003, 0
+ch004, 0
+ch005, 0
+ch006, 0
+ch007, 0
+ch008, 0
+ch009, 0
+ch010, 0
+ch011, 0
+ch012, 0
+ch013, 0
+</common_path_backoff>
+
+[X2]
+<common_path_backoff, backoff>
+ch001, 0
+ch002, 0
+ch003, 0
+ch004, 0
+ch005, 0
+ch006, 0
+ch007, 0
+ch008, 0
+ch009, 0
+ch010, 0
+ch011, 0
+ch012, 0
+ch013, 0
+</common_path_backoff>
+
+[X3]
+<common_path_backoff, backoff>
+ch001, 0
+ch002, 0
+ch003, 0
+ch004, 0
+ch005, 0
+ch006, 0
+ch007, 0
+ch008, 0
+ch009, 0
+ch010, 0
+ch011, 0
+ch012, 0
+ch013, 0
+</common_path_backoff>
+
+[GU]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[UM]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MP]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AS]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PR]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[VI]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PW]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[HR]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CY]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CZ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[DK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[EE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[FI]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[FR]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[DE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GR]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[HU]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[IS]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[IE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[IT]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LV]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LI]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LT]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LU]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MT]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NL]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PL]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PT]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SI]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ES]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CH]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[RO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AD]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TR]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[FO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AL]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GL]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MC]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PF]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MD]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TF]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GI]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[VA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MU]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[IO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PN]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GF]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GP]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MQ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[YT]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[WF]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ER]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MR]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AF]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NC]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TL]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[FK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SH]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MF]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[XK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[A2]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BV]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[IM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[JE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GS]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SJ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[A4]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[A5]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ZA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LY]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MZ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[OM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TZ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[HK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TH]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[UG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[VU]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PH]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[WS]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NR]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[RE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SR]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GY]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[EC]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BZ]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BQ]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CW]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CR]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[HN]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AG]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[DM]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GD]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NI]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KN]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LC]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[VC]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AW]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[VG]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TW]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BB]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BT]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[VE]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[HT]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SV]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GT]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PE]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CO]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[DO]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MN]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[IN]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CI]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ZM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LS]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MW]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[RW]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TC]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MS]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SC]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TV]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PA]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[UY]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ID]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[RU]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[A0]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BY]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KZ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ET]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LB]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[LR]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[DZ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[JM]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[IQ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[YE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CL]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AU]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CX]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CC]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[HM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NF]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[FJ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PY]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BD]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BN]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BH]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MY]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[JO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[IL]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TJ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[UZ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AO]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KW]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[EG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PS]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TN]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MV]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AI]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BM]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KY]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BS]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NP]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[UA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[PK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[QA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SX]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[FM]
+<common_path_backoff, backoff>
+ch001, 9
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SS]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SD]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SY]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BF]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GN]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GW]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KI]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ML]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[RS]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SL]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SN]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ST]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ZW]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BJ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GA]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CD]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MK]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GH]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TD]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CF]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GQ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[ME]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[CV]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BI]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[EH]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SZ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[GM]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[AZ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[BW]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[DJ]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[MG]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[KE]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[SB]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[NU]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[VN]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+
+[TT]
+<common_path_backoff, backoff>
+ch001, 8
+ch002, 8
+ch003, 8
+ch004, 8
+ch005, 8
+ch006, 8
+ch007, 8
+ch008, 8
+ch009, 8
+ch010, 8
+ch011, 8
+ch012, 8
+ch013, 8
+</common_path_backoff>
+

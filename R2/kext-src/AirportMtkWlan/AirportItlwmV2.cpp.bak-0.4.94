@@ -1,0 +1,2322 @@
+// Modified 2026-10-24: SleepProbe5 experimental sleep/diagnostic build.
+//
+//  AirportItlwmV2.cpp
+//  AirportItlwm-Sonoma
+//
+//  Created by qcwap on 2023/6/27.
+//  Copyright © 2023 钟先耀. All rights reserved.
+//
+
+#include "AirportItlwmV2.hpp"
+#include <sys/_netstat.h>
+#include <crypto/sha1.h>
+#include <net80211/ieee80211_priv.h>
+#include <net80211/ieee80211_var.h>
+
+#include "AirportItlwmSkywalkInterface.hpp"
+#include "IOPCIEDeviceWrapper.hpp"
+
+#define super IO80211Controller
+OSDefineMetaClassAndStructors(AirportItlwm, IO80211Controller);
+OSDefineMetaClassAndStructors(CTimeout, OSObject)
+
+IO80211WorkQueue *_fWorkloop;
+IOCommandGate *_fCommandGate;
+
+/* MtkLog.cpp: driver log buffer published on the PCI device. */
+void smtw_log_publish(IOService *target);
+void smtw_log_start_publisher(OSObject *owner, IOWorkLoop *wl, IOService *target);
+void smtw_log_stop_publisher(void);
+
+// SleepProbe5: stage markers deliberately contain no credentials.
+void AirportItlwm::traceStage(const char *stage)
+{
+    XYLog("[SP5] %s\n", stage);
+    setProperty("SP5Stage", stage);
+    if (strncmp(stage, "start:", 6) == 0)
+        setProperty("SP5LastStartStage", stage);
+    smtw_log_publish(pciNub);
+}
+
+void AirportItlwm::releaseAll()
+{
+    if (cleanupStarted) return;
+    cleanupStarted = true;
+    startupComplete = false;
+    systemSleeping = true;
+    traceStage("cleanup:begin");
+    smtw_log_stop_publisher();
+    // Cancel hardware producers before freeing HAL state or the gate.
+    if (pollTimer) {
+        pollTimer->disable();
+        pollTimer->cancelTimeout();
+        if (pollTimer->getWorkLoop())
+            pollTimer->getWorkLoop()->removeEventSource(pollTimer);
+        OSSafeReleaseNULL(pollTimer);
+    }
+    if (watchdogTimer) {
+        watchdogTimer->disable();
+        watchdogTimer->cancelTimeout();
+        if (watchdogTimer->getWorkLoop())
+            watchdogTimer->getWorkLoop()->removeEventSource(watchdogTimer);
+        OSSafeReleaseNULL(watchdogTimer);
+    }
+    OSSafeReleaseNULL(fWatchdogWorkLoop);
+    // The WCL interface borrows scanSource. Keep it alive through stopWCL().
+    if (scanSource) {
+        scanSource->disable();
+        scanSource->cancelTimeout();
+    }
+#ifdef AIRPORT_WCL
+    // A failed init() does not have a usable native interface expansion.
+    if (fNetIf && interfaceInitialized)
+        static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->stopWCL();
+#endif
+    if (scanSource) {
+        if (scanSource->getWorkLoop())
+            scanSource->getWorkLoop()->removeEventSource(scanSource);
+        OSSafeReleaseNULL(scanSource);
+    }
+    if (fHalService && halAttached) {
+        fHalService->detach(pciNub);
+        halAttached = false;
+    }
+    if (fNetIf && nativeInterfaceAttached) {
+        detachInterface(fNetIf, true);
+        nativeInterfaceAttached = false;
+    }
+    if (fNetIf && skywalkAttached) {
+        fNetIf->detach(this);
+        skywalkAttached = false;
+    }
+    OSSafeReleaseNULL(fNetIf);
+    interfaceInitialized = false;
+#ifdef AIRPORT_WCL
+    OSSafeReleaseNULL(driverFaultReporter);
+    OSSafeReleaseNULL(driverCoreFaultReporter);
+    OSSafeReleaseNULL(driverFaultStream);
+    if (driverSnapshotsPipe && driverSnapshotsPipeStarted)
+        driverSnapshotsPipe->CCPipe::stopPipe();
+    if (driverDataPathPipe && driverDataPathPipeStarted)
+        driverDataPathPipe->CCPipe::stopPipe();
+    if (driverLogPipe && driverLogPipeStarted)
+        driverLogPipe->CCPipe::stopPipe();
+    driverSnapshotsPipeStarted = driverDataPathPipeStarted = driverLogPipeStarted = false;
+    OSSafeReleaseNULL(driverLogger);
+#else
+    OSSafeReleaseNULL(driverFaultReporter);
+#endif
+    OSSafeReleaseNULL(driverLogPipe);
+    OSSafeReleaseNULL(driverDataPathPipe);
+    OSSafeReleaseNULL(driverSnapshotsPipe);
+    unregistPM();
+    // probe() retains the wrapper's HAL; this is only our reference.
+    OSSafeReleaseNULL(fHalService);
+    if (_fCommandGate) {
+        if (_fCommandGate->getWorkLoop())
+            _fCommandGate->getWorkLoop()->removeEventSource(_fCommandGate);
+        OSSafeReleaseNULL(_fCommandGate);
+    }
+    if (_fWorkloop && ownsWorkLoopReference) {
+        _fWorkloop->release();
+        ownsWorkLoopReference = false;
+    }
+    traceStage("cleanup:complete");
+}
+
+void AirportItlwm::
+eventHandler(struct ieee80211com *ic, int msgCode, void *data)
+{
+    AirportItlwm *that = OSDynamicCast(AirportItlwm, ic->ic_ac.ac_if.controller);
+#ifdef AIRPORT_WCL
+    if (!that)
+        return;
+#endif
+    IO80211SkywalkInterface *interface = that->fNetIf;
+    if (!interface)
+        return;
+#ifdef AIRPORT_WCL
+    static_cast<AirportItlwmSkywalkInterface *>(interface)->handleWCLEvent(msgCode, data);
+#else
+    switch (msgCode) {
+        case IEEE80211_EVT_COUNTRY_CODE_UPDATE:
+            interface->postMessage(APPLE80211_M_COUNTRY_CODE_CHANGED, NULL, 0, 0);
+            break;
+        case IEEE80211_EVT_STA_ASSOC_DONE:
+            interface->postMessage(APPLE80211_M_ASSOC_DONE, NULL, 0, 0);
+            break;
+        case IEEE80211_EVT_STA_DEAUTH:
+            interface->postMessage(APPLE80211_M_DEAUTH_RECEIVED, NULL, 0, 0);
+            break;
+        default:
+            break;
+    }
+#endif
+}
+
+
+void AirportItlwm::watchdogAction(IOTimerEventSource *timer)
+{
+    if (!startupComplete || systemSleeping || !halAttached || !fHalService)
+        return;
+    struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
+    if (ifp->if_watchdog) (*ifp->if_watchdog)(ifp);
+    /* Keep the driver log readable with ioreg (tools/mtklog.sh). */
+    smtw_log_publish(pciNub);
+
+    watchdogTimer->setTimeoutMS(kWatchDogTimerPeriod);
+}
+
+void AirportItlwm::fakeScanDone(OSObject *owner, IOTimerEventSource *sender)
+{
+#ifndef AIRPORT_WCL
+    UInt32 msg = 0;
+#endif
+    AirportItlwm *that = (AirportItlwm *)owner;
+#ifdef AIRPORT_WCL
+    if (that->fNetIf)
+        static_cast<AirportItlwmSkywalkInterface *>(that->fNetIf)->completeWCLScan();
+#else
+    that->fNetIf->postMessage(APPLE80211_M_SCAN_DONE, &msg, 4, 0);
+#endif
+}
+
+bool AirportItlwm::init(OSDictionary *properties)
+{
+    XYLog("%s\n", __PRETTY_FUNCTION__);
+    bool ret = super::init(properties);
+    fNetIf = nullptr;
+    fHalService = nullptr;
+    pciNub = nullptr;
+    watchdogTimer = scanSource = pollTimer = nullptr;
+    fWatchdogWorkLoop = nullptr;
+    bsdInterface = nullptr;
+    powerOnThreadCall = powerOffThreadCall = nullptr;
+    pmPolicyMaker = nullptr;
+    driverLogPipe = driverDataPathPipe = driverSnapshotsPipe = nullptr;
+#ifdef AIRPORT_WCL
+    driverLogger = nullptr;
+    driverFaultStream = nullptr;
+    driverCoreFaultReporter = nullptr;
+#endif
+    driverFaultReporter = nullptr;
+    halAttached = interfaceInitialized = skywalkAttached = nativeInterfaceAttached = false;
+    cleanupStarted = systemSleeping = sleepWasUp = startupComplete = false;
+    ownsWorkLoopReference = false;
+    awdlSyncEnable = true;
+    power_state = 0;
+    memset(geo_location_cc, 0, sizeof(geo_location_cc));
+    return ret;
+}
+
+IOService* AirportItlwm::probe(IOService *provider, SInt32 *score)
+{
+    XYLog("%s\n", __PRETTY_FUNCTION__);
+    IOPCIEDeviceWrapper *wrapper = OSDynamicCast(IOPCIEDeviceWrapper, provider);
+    if (!wrapper) {
+        XYLog("%s Not a IOPCIEDeviceWrapper instance\n", __FUNCTION__);
+        return NULL;
+    }
+    pciNub = wrapper->pciNub;
+    fHalService = wrapper->fHalService;
+    if (!pciNub || !fHalService) {
+        XYLog("%s Not a valid IOPCIEDeviceWrapper instance\n", __FUNCTION__);
+        return NULL;
+    }
+    fHalService->retain();
+    if (_fWorkloop) {
+        _fWorkloop->retain();
+        ownsWorkLoopReference = true;
+    }
+    return super::probe(provider, score);
+}
+
+#define LOWER32(x)  ((uint64_t)(x) & 0xffffffff)
+#define HIGHER32(x) ((uint64_t)(x) >> 32)
+
+bool AirportItlwm::
+initCCLogs()
+{
+    CCPipeOptions driverLogOptions = { 0 };
+    driverLogOptions.pipe_type = 0;
+    driverLogOptions.log_data_type = 1;
+    driverLogOptions.pipe_size = 0x200000;
+    driverLogOptions.min_log_size_notify = 0xccccc;
+    driverLogOptions.notify_threshold = 1000;
+    strlcpy(driverLogOptions.file_name, "Itlwm_Logs", sizeof(driverLogOptions.file_name));
+    snprintf(driverLogOptions.name, sizeof(driverLogOptions.name), "wlan%d", 0);
+    strlcpy(driverLogOptions.directory_name, "WiFi", sizeof(driverLogOptions.directory_name));
+    driverLogOptions.pad9 = 0x1000000;
+    driverLogOptions.pad10 = 2;
+    driverLogOptions.file_options = 0;
+    driverLogOptions.log_policy = 0;
+    driverLogPipe = CCPipe::withOwnerNameCapacity(this, "com.zxystd.AirportItlwm", "DriverLogs", &driverLogOptions);
+    XYLog("%s driverLogPipeRet %d\n", __FUNCTION__, driverLogPipe != NULL);
+#ifdef AIRPORT_WCL
+    if (!driverLogPipe || !getWorkLoop())
+        return false;
+    // The factory only initializes the pipe. startPipe creates its event sources.
+    // Qualify the native method: do not dispatch through the legacy CCPipe header.
+    driverLogPipeStarted = driverLogPipe->CCPipe::startPipe();
+    if (!driverLogPipeStarted)
+        return false;
+    CCStreamOptions loggerOptions = {};
+    CCStream *logger = CCStream::withPipeAndName(driverLogPipe, "AirportItlwm", &loggerOptions);
+    driverLogger = OSDynamicCast(CCLogStream, logger);
+    if (!driverLogger) {
+        OSSafeReleaseNULL(logger);
+        return false;
+    }
+#endif
+
+    memset(&driverLogOptions, 0, sizeof(driverLogOptions));
+    driverLogOptions.pipe_type = 0;
+    driverLogOptions.log_data_type = 0;
+    driverLogOptions.pipe_size = 0x200000;
+    driverLogOptions.min_log_size_notify = 0xccccc;
+    driverLogOptions.notify_threshold = 1000;
+    strlcpy(driverLogOptions.file_name, "AppleBCMWLAN_Datapath", sizeof(driverLogOptions.file_name));
+    strlcpy(driverLogOptions.directory_name, "WiFi", sizeof(driverLogOptions.directory_name));
+    driverLogOptions.pad9 = HIGHER32(0x202800000);
+    driverLogOptions.pad10 = LOWER32(0x202800000);
+    driverLogOptions.file_options = 0;
+    driverLogOptions.log_policy = 0;
+    driverDataPathPipe = CCPipe::withOwnerNameCapacity(this, "com.zxystd.AirportItlwm", "DatapathEvents", &driverLogOptions);
+    XYLog("%s driverDataPathPipeRet %d\n", __FUNCTION__, driverDataPathPipe != NULL);
+#ifdef AIRPORT_WCL
+    if (!driverDataPathPipe)
+        return false;
+    driverDataPathPipeStarted = driverDataPathPipe->CCPipe::startPipe();
+    if (!driverDataPathPipeStarted)
+        return false;
+#endif
+
+    memset(&driverLogOptions, 0, sizeof(driverLogOptions));
+    driverLogOptions.pipe_type = 0x200000001;
+    driverLogOptions.log_data_type = 2;
+    strlcpy(driverLogOptions.file_name, "StateSnapshots", sizeof(driverLogOptions.file_name));
+    strlcpy(driverLogOptions.name, "0", sizeof(driverLogOptions.name));
+    strlcpy(driverLogOptions.directory_name, "WiFi", sizeof(driverLogOptions.directory_name));
+    driverLogOptions.pipe_size = 128;
+    driverSnapshotsPipe = CCPipe::withOwnerNameCapacity(this, "com.zxystd.AirportItlwm", "StateSnapshots", &driverLogOptions);
+    XYLog("%s driverSnapshotsPipeRet %d\n", __FUNCTION__, driverSnapshotsPipe != NULL);
+#ifdef AIRPORT_WCL
+    if (!driverSnapshotsPipe)
+        return false;
+    driverSnapshotsPipeStarted = driverSnapshotsPipe->CCPipe::startPipe();
+    if (!driverSnapshotsPipeStarted)
+        return false;
+#endif
+
+    CCStreamOptions faultReportOptions = { 0 };
+    faultReportOptions.stream_type = 1;
+    faultReportOptions.console_level = 0xFFFFFFFFFFFFFFFF;
+#ifdef AIRPORT_WCL
+    driverFaultStream = CCStream::withPipeAndName(driverSnapshotsPipe, "FaultReporter", &faultReportOptions);
+    CCDataStream *dataStream = OSDynamicCast(CCDataStream, driverFaultStream);
+    if (!dataStream || !_fWorkloop) {
+        return false;
+    }
+    driverCoreFaultReporter = CCFaultReporter::withStreamWorkloop(dataStream, _fWorkloop);
+    if (!driverCoreFaultReporter) {
+        return false;
+    }
+    driverFaultReporter = IO80211FaultReporter::allocWithParams(driverCoreFaultReporter);
+    if (!OSDynamicCast(CommonFaultReporter, driverFaultReporter)) {
+        return false;
+    }
+#else
+    driverFaultReporter = CCStream::withPipeAndName(driverSnapshotsPipe, "FaultReporter", &faultReportOptions);
+#endif
+    XYLog("%s driverFaultReporterRet %d\n", __FUNCTION__, driverFaultReporter != NULL);
+    return driverLogPipe && driverDataPathPipe && driverSnapshotsPipe && driverFaultReporter;
+}
+
+/*
+ * Publish the driver log on the PCI device whether start succeeds or not,
+ * so a failed bring-up can still be read with ioreg (tools/mtklog.sh).
+ */
+/* ============ 0.4.75 AWDL 探针：第二 Skywalk 接口完整流程 ============
+ * 复盘 0.4.69：当时该方案已走通 init/角色/attach（setInterfaceRole(6) 返回 "AirLink"），
+ * 却因把 attachInterface 的 bool 返回值误判为 IOReturn 而在中途放弃。
+ * 本版补齐：attach → attachInterface(bool) → initRegistrationInfo →
+ * mExpansionData 两个 RegistrationInfo → start，全部按主接口的流程。
+ * 触发时机：开机 20s 后（避开驱动未就绪）。
+ */
+static AirportItlwmSkywalkInterface *g_awdlIf = nullptr;
+static IOTimerEventSource *g_awdlTimer = nullptr;
+static AirportItlwm *g_awdlDrv = nullptr;
+static AirportItlwmEthernetInterface *g_awdlEth = nullptr;   /* 0.4.77：BSD 侧封装，保活 */
+
+/* 0.4.77：是否由驱动自己创建 AWDL 的 BSD 接口（smtw_awdlbsd=0 可关） */
+static bool
+awdlBsdEnabled()
+{
+    static int cached = -1;
+    if (cached < 0) {
+        int v = 0;
+        /*
+         * 0.4.82：默认关闭。
+         * 0.4.77~0.4.81 的 BSD 接口创建虽然全部失败，但会扰动 BSD 命名分配
+         * （实测把 Wi-Fi 从 en0 顶成 en3，并多出一个重复的 Wi-Fi 服务）。
+         * 需要继续实验时用 boot-arg `smtw_awdlbsd=1` 显式打开。
+         */
+        if (!PE_parse_boot_argn("smtw_awdlbsd", &v, sizeof(v)))
+            v = 0;
+        cached = v;
+    }
+    return cached != 0;
+}
+
+struct AwdlBsdJob {
+    AirportItlwm *drv;
+    IO80211SkywalkInterface *ifc;
+};
+
+/* 0.4.89：Apple 侧登记的虚拟接口对象，必须保活 */
+static IO80211VirtualInterface *g_awdlVif = nullptr;
+
+static void
+awdlBsdThread(void *arg)
+{
+    AwdlBsdJob *job = (AwdlBsdJob *)arg;
+    if (job) {
+        if (job->drv && job->ifc) {
+            AirportItlwmEthernetInterface *eth = nullptr;
+            job->drv->createAwdlBsdInterface(job->ifc, &eth);
+            g_awdlEth = eth;                         /* 保活 */
+        }
+        IOFree(job, sizeof(*job));
+    }
+}
+
+/*
+ * 0.4.76：Apple 导出的虚拟接口 BSD 创建函数（ioctl 处理器内部真正干活的那个）。
+ * 原型见反汇编：IOReturn apple80211setVIRTUAL_IF_CREATE(IO80211SkywalkInterface*,
+ * apple80211_virt_if_create_data*)。Skywalk 接口建好后调它，Apple 负责：
+ * 校验 role → 调驱动的 setVIRTUAL_IF_CREATE → 创建并命名 BSD 接口（"awdl0"/"AirLink"）。
+ */
+extern IOReturn apple80211setVIRTUAL_IF_CREATE(IO80211SkywalkInterface *,
+                                               struct apple80211_virt_if_create_data *);
+
+static void
+awdlSecondIfTimerFired(OSObject *, IOTimerEventSource *)
+{
+    AirportItlwm *drv = g_awdlDrv;
+    if (!drv)
+        return;
+    auto setStage = [&](uint64_t s) { drv->setProperty("SP51Stage", s, 32); };
+
+    AirportItlwmSkywalkInterface *ifc = new AirportItlwmSkywalkInterface;
+    if (!ifc || !ifc->initAwdlProbe(drv)) {
+        setStage(1);
+        if (ifc) { ifc->release(); }
+        return;
+    }
+    OSString *name = ifc->setInterfaceRole(6);      /* role 6 → Apple 命名 "AirLink" */
+    ifc->setInterfaceId(2);
+    if (name)
+        drv->setProperty("SP52Name", name);
+
+    if (!ifc->attach(drv)) {
+        setStage(2);                                 /* IOService::attach 失败 */
+        return;
+    }
+    if (!drv->attachInterface(ifc, drv)) {           /* 返回 bool！ */
+        setStage(3);                                 /* attachInterface 失败 */
+        return;
+    }
+    struct IOSkywalkEthernetInterface::RegistrationInfo ri;
+    memset(&ri, 0, sizeof(ri));
+    if (!ifc->initRegistrationInfo(&ri, 1, sizeof(ri))) {
+        setStage(4);
+        return;
+    }
+    ifc->mExpansionData->fRegistrationInfo =
+        (struct IOSkywalkNetworkInterface::RegistrationInfo *)IOMalloc(sizeof(struct IOSkywalkNetworkInterface::RegistrationInfo));
+    ifc->mExpansionData2->fRegistrationInfo =
+        (struct IOSkywalkEthernetInterface::RegistrationInfo *)IOMalloc(sizeof(struct IOSkywalkEthernetInterface::RegistrationInfo));
+    if (!ifc->mExpansionData->fRegistrationInfo || !ifc->mExpansionData2->fRegistrationInfo) {
+        setStage(5);
+        return;
+    }
+    memcpy(ifc->mExpansionData->fRegistrationInfo, &ri, sizeof(ri));
+    memcpy(ifc->mExpansionData2->fRegistrationInfo, &ri, sizeof(ri));
+    if (!ifc->start(drv)) {
+        setStage(6);                                 /* start 失败 */
+        return;
+    }
+    g_awdlIf = ifc;                                  /* 保活 */
+    setStage(0);                                     /* Skywalk 全流程成功 */
+
+    /*
+     * ============ 0.4.89：把虚拟接口登记进 Apple 的虚拟接口表 ============
+     *
+     * 0.4.88 的现场数据否掉了"Apple 主动要接口"的假设：
+     *   SP6ACviRole / SP6BCviMac 全空 → IO80211Controller::createVirtualInterface
+     *   从来没被 Apple 调用过；一直是驱动自己在调 apple80211setVIRTUAL_IF_CREATE。
+     *   airportd 那句 "Failed to match cached interface (role=awdl)" 也印证了：
+     *   它在**自己缓存的接口表**里找不到 role=awdl 的条目。
+     *
+     * 所以必须由驱动调用 attachVirtualInterface()：
+     *   IO80211Controller::attachVirtualInterface(IO80211VirtualInterface **,
+     *                                            ether_addr *, UInt role, bool)
+     * 让 Apple 建出 IO80211VirtualInterface（: IOService，纯登记对象，
+     * 与 IOSkywalkEthernetInterface 是两套东西），角色表里有了 awdl，
+     * airportd 才可能匹配上，随后才会走到 BSD 创建。
+     *
+     * MAC 用派生地址（本地管理位置 1 + 末字节异或），避免和主接口撞身份。
+     */
+    {
+        IOEthernetAddress ea3;
+        if (drv->getHardwareAddress(&ea3) == kIOReturnSuccess) {
+            ether_addr vm;
+            memcpy(&vm, &ea3, 6);
+            ((uint8_t *)&vm)[0] |= 0x02;
+            ((uint8_t *)&vm)[5] ^= 0x02;
+
+            IO80211VirtualInterface *vif = nullptr;
+            bool ok = drv->attachVirtualInterface(&vif, &vm, 6, true);
+            drv->setProperty("SP6CAttach", (UInt64)(ok ? 1 : 2), 8);
+            drv->setProperty("SP6DVifPtr", (UInt64)(uintptr_t)vif, 64);
+            if (ok && vif != nullptr)
+                g_awdlVif = vif;            /* 保活 */
+
+            if (!ok || vif == nullptr) {
+                /* 退一步：先自己 create 再 attach（Apple 可能要求入参非空） */
+                IO80211VirtualInterface *v2 = drv->createVirtualInterface(&vm, 6);
+                drv->setProperty("SP6EVif2Ptr", (UInt64)(uintptr_t)v2, 64);
+                if (v2 != nullptr) {
+                    bool ok2 = drv->attachVirtualInterface(&v2, &vm, 6, true);
+                    drv->setProperty("SP6FAttach2", (UInt64)(ok2 ? 1 : 2), 8);
+                    if (ok2 && v2 != nullptr)
+                        g_awdlVif = v2;
+                }
+            }
+        }
+    }
+
+    /* 0.4.76：调用 Apple 的 BSD 创建函数，让接口真正出现在系统里 */
+    struct apple80211_virt_if_create_data cd;
+    memset(&cd, 0, sizeof(cd));
+    cd.version = 1;
+    IOEthernetAddress ea2;
+    if (drv->getHardwareAddress(&ea2) == kIOReturnSuccess) {
+        memcpy(cd.mac, &ea2, 6);
+        /*
+         * 0.4.88：虚拟接口必须用**独立的 MAC**。
+         *
+         * 0.4.87 直接用主接口 MAC，结果 Apple 收到同名同 MAC 的请求后
+         * 判定为"第二块 Wi-Fi 卡"：系统里冒出「Wi-Fi 2」，真 Wi-Fi 的
+         * BSD 号被挤到 en3，awdl0 反而没建出来。
+         *
+         * 苹果自己的 awdl0 用的是派生地址。我们照同样思路：
+         *   1. 置本地管理位（bit1 of 第一字节）
+         *   2. 末字节异或 0x02，保证与主接口 MAC 不同
+         * 这样它在系统里是一个合法但独立的身份，不会和主接口抢命名。
+         */
+        cd.mac[0] |= 0x02;
+        cd.mac[5] ^= 0x02;
+    }
+    cd.role = 6;                                     /* AWDL / AirLink */
+    IOReturn r = apple80211setVIRTUAL_IF_CREATE(ifc, &cd);
+    drv->setProperty("SP53BsdIoctl", (UInt64)(int64_t)r, 32);
+    char nm[IFNAMSIZ + 1];
+    memcpy(nm, cd.bsd_name, IFNAMSIZ);
+    nm[IFNAMSIZ] = 0;
+    if (nm[0])
+        drv->setProperty("SP54BsdName", nm);
+
+    /*
+     * ============ 0.4.77：驱动自己创建 BSD 接口 ============
+     * 0.4.76 证明 apple80211setVIRTUAL_IF_CREATE 只做「校验 + 转调驱动的
+     * setVIRTUAL_IF_CREATE」，bsd_name 是驱动要回填的输出字段 —— 也就是说
+     * BSD ifnet 必须由驱动创建，和主接口 en0 同样的路径：
+     *   new AirportItlwmEthernetInterface
+     *     → initWithSkywalkInterfaceAndProvider(controller, awdlSkywalkIf)
+     *     → IONetworkController::attachInterface(&ni, false)
+     *     → registerService()  ← 触发 attachToDataLinkLayer → ifnet 创建
+     * 接口对象同时标 isVirtual=true，让 configureInterface 跳过 ether_ifattach。
+     * 失败仅记录，绝不影响主接口。
+     */
+    if (!awdlBsdEnabled()) {
+        drv->setProperty("SP58BsdStage", (UInt64)0xEE, 32);
+        return;
+    }
+    /*
+     * 必须换线程：AirportItlwmEthernetInterface::prepareBSDGated 里的门检查是
+     *   !queue->inGate() || queue->onThread()  → kIOReturnNotPermitted
+     * 定时器回调跑在 workloop 线程上（onThread()==true）一定失败；
+     * IOCommandGate::runAction 从外部线程调用时是「持门就地执行」，两个条件都满足。
+     * 主接口 start() 能成也是因为它跑在 IOKit 的线程上，不在 workloop 上。
+     */
+    struct AwdlBsdJob *job = (struct AwdlBsdJob *)IOMalloc(sizeof(struct AwdlBsdJob));
+    if (!job) {
+        drv->setProperty("SP58BsdStage", (UInt64)0xDD, 32);
+        return;
+    }
+    job->drv = drv;
+    job->ifc = ifc;
+    if (!IOCreateThread(awdlBsdThread, job)) {
+        drv->setProperty("SP58BsdStage", (UInt64)0xDE, 32);
+        IOFree(job, sizeof(struct AwdlBsdJob));
+    }
+}
+
+bool AirportItlwm::
+createAwdlBsdInterface(IO80211SkywalkInterface *skywalkIf,
+                       AirportItlwmEthernetInterface **outEth)
+{
+    if (outEth)
+        *outEth = nullptr;
+    if (!skywalkIf)
+        return false;
+
+    /*
+     * 0.4.80：一次开机试三种组合（每次失败只重启一次，信息量翻三倍）
+     *   V0：unit 不指定、由我们调 registerService（0.4.79 的做法）
+     *   V1：unit 指定为 3（怀疑默认 unit=0 与 en0 撞名 → ifnet_attach 失败）
+     *   V2：doRegister=true，让控制器自己 registerService
+     * 结果写进 SP71V0 / SP71V1 / SP71V2：1=拿到 ifnet，2=attach 成功但无 ifnet，3=attach 失败
+     */
+    static const UInt16 kVariantUnit[3] = {0, 3, 0};
+    AirportItlwmEthernetInterface *good = nullptr;
+
+    for (int v = 0; v < 3; v++) {
+        pendingVirtualIf = skywalkIf;
+        pendingUnit      = kVariantUnit[v];
+        IONetworkInterface *ni = nullptr;
+        bool att = IONetworkController::attachInterface(&ni, v == 2);
+        pendingVirtualIf = nullptr;
+        pendingUnit      = 0;
+
+        AirportItlwmEthernetInterface *eth =
+            att ? OSDynamicCast(AirportItlwmEthernetInterface, ni) : nullptr;
+        if (!eth) {
+            setProperty(v == 0 ? "SP71V0" : (v == 1 ? "SP71V1" : "SP71V2"),
+                        (UInt64)3, 8);
+            continue;
+        }
+        if (v != 2)
+            eth->registerService();                  /* 触发 attachToDataLinkLayer */
+        ifnet_t ifp = eth->getIfnet();
+        setProperty(v == 0 ? "SP71V0" : (v == 1 ? "SP71V1" : "SP71V2"),
+                    (UInt64)(ifp ? 1 : 2), 8);
+        if (ifp && !good) {
+            good = eth;
+            const char *pfx = ifnet_name(ifp);
+            setProperty("SP56IfName", OSString::withCString(pfx ? pfx : "?"));
+            setProperty("SP57IfUnit", (UInt64)ifnet_unit(ifp), 32);
+            char full[IFNAMSIZ];
+            snprintf(full, sizeof(full), "%s%d", pfx ? pfx : "?", ifnet_unit(ifp));
+            setProperty("SP59IfFull", OSString::withCString(full));
+            setProperty("SP73WinVariant", (UInt64)v, 8);
+        }
+    }
+
+    setProperty("SP58BsdStage", (UInt64)(good ? 0 : 4), 32);
+    if (outEth)
+        *outEth = good;
+    return good != nullptr;
+}
+
+void
+timer_call_awdl_setup(AirportItlwm *drv)
+{
+    g_awdlDrv = drv;            /* 驱动生命周期长于 20s，不额外 retain */
+    g_awdlTimer = IOTimerEventSource::timerEventSource(drv, awdlSecondIfTimerFired);
+    if (!g_awdlTimer) {
+        drv->setProperty("SP51Stage", (UInt64)0xDEAD, 32);
+        return;
+    }
+    if (_fWorkloop)
+        _fWorkloop->addEventSource(g_awdlTimer);
+    g_awdlTimer->setTimeoutMS(20000);
+}
+
+/* ============ 0.4.83 AWDL 射频可行性探针 ============
+ * 目的：量「关联状态下切一次信道要多久」。
+ * AWDL 的存在窗口是 16 TU ≈ 16.4 ms，网卡必须在窗口期内跳到 social channel
+ * （6/44/149）收发未关联帧再跳回来。往返 ≤10 ms 才有戏，否则这条路直接否掉。
+ * 默认关闭，boot-arg `smtw_awdlhop=1` 打开；开机 60 秒后执行一次，8 秒后复查状态。
+ */
+static IOTimerEventSource *g_hopTimer = nullptr;
+static IOTimerEventSource *g_hopCheckTimer = nullptr;
+
+static bool
+awdlHopEnabled()
+{
+    static int cached = -1;
+    if (cached < 0) {
+        int v = 0;
+        if (!PE_parse_boot_argn("smtw_awdlhop", &v, sizeof(v)))
+            v = 0;
+        cached = v;
+    }
+    return cached != 0;
+}
+
+static void
+awdlHopCheckFired(OSObject *, IOTimerEventSource *)
+{
+    AirportItlwm *drv = g_awdlDrv;
+    if (!drv)
+        return;
+    struct ieee80211com *ic = drv->fHalService->get80211Controller();
+    drv->setProperty("SP78StateAfter", (UInt64)ic->ic_state, 32);
+    drv->setProperty("SP81BssAlive", (UInt64)(ic->ic_bss ? 1 : 0), 8);
+    drv->setProperty("SP82RssiAfter",
+        (UInt64)(int64_t)(ic->ic_bss && ic->ic_bss->ni_rssi ?
+                          (int)ic->ic_bss->ni_rssi : 0), 32);
+}
+
+/*
+ * 0.4.85：多点采样。0.4.84 只跳一次，结果不可信 ——
+ *   mwx_mcu_wait_ready() 是 10 ms 粒度的 tsleep 轮询，所以任何"跳回来 12.4 ms"
+ *   其实只说明固件在第一个 10 ms 片内就回了，真实射频时间被量化掉了；
+ *   而"跳出去 478 ms"是固件延迟应答（≈47 个轮询片），不是射频慢。
+ *   单样本 + 10 ms 量化 = 测不出真相，必须多跳几次看稳态。
+ */
+static const uint32_t g_hopTargets[] = { 5220, 5745, 2437, 5220, 5745, 2437 };
+static const int g_hopTargetCount = (int)(sizeof(g_hopTargets) / sizeof(g_hopTargets[0]));
+static const char *g_hopKeyOut[]  = { "SPH0Out",  "SPH1Out",  "SPH2Out",
+                                     "SPH3Out",  "SPH4Out",  "SPH5Out" };
+static const char *g_hopKeyBack[] = { "SPH0Back", "SPH1Back", "SPH2Back",
+                                     "SPH3Back", "SPH4Back", "SPH5Back" };
+static const char *g_hopKeyRc[]   = { "SPH0Rc",   "SPH1Rc",   "SPH2Rc",
+                                     "SPH3Rc",   "SPH4Rc",   "SPH5Rc" };
+static int g_hopIdx = 0;
+
+static void
+awdlHopProbeFired(OSObject *, IOTimerEventSource *)
+{
+    AirportItlwm *drv = g_awdlDrv;
+    if (!drv)
+        return;
+    struct ieee80211com *ic = drv->fHalService->get80211Controller();
+
+    if (g_hopIdx < 0 || g_hopIdx >= g_hopTargetCount)
+        return;
+
+    const uint32_t target = g_hopTargets[g_hopIdx];
+    const int idx = g_hopIdx;
+
+    drv->setProperty("SP79StateBefore", (UInt64)ic->ic_state, 32);
+    drv->setProperty("SP80ChanFreq",
+        (UInt64)((ic->ic_bss && ic->ic_bss->ni_chan) ?
+                 ic->ic_bss->ni_chan->ic_freq : 0), 32);
+    drv->setProperty("SP86HopTarget", (UInt64)target, 32);
+    drv->setProperty("SP87HopIdx", (UInt64)idx, 8);
+
+    uint64_t usTo = 0, usBack = 0;
+    int rv1 = 0, rv2 = 0;
+    int rc = drv->fHalService->awdlHopProbe(target, &usTo, &usBack, &rv1, &rv2);
+
+    /* 每个样本三个属性：SPH<idx>Out / SPH<idx>Back / SPH<idx>Rc
+     * 名字用静态表，避免在核心里用 snprintf。 */
+    drv->setProperty(g_hopKeyOut[idx], usTo, 32);
+    drv->setProperty(g_hopKeyBack[idx], usBack, 32);
+    drv->setProperty(g_hopKeyRc[idx], (UInt64)(int64_t)rc, 32);
+
+    drv->setProperty("SP74HopRc", (UInt64)(int64_t)rc, 32);
+    drv->setProperty("SP75HopToUs", usTo, 32);
+    drv->setProperty("SP76HopBackUs", usBack, 32);
+    drv->setProperty("SP77HopRv",
+        (UInt64)(((rv1 & 0xff) << 8) | (rv2 & 0xff)), 32);
+    drv->setProperty("SP88HopDone", (UInt64)(idx + 1), 8);
+
+    g_hopIdx = idx + 1;
+
+    if (rc == 0 && g_hopIdx == 1) {
+        /* 第一次跳完，8 秒后看关联还在不在
+         * 注意 addEventSource 返回 IOReturn，成功是 kIOReturnSuccess(0)，
+         * 不能写 if (!addEventSource(...)) —— 那样成功也被当成失败。 */
+        if (g_hopCheckTimer) {
+            if (_fWorkloop->addEventSource(g_hopCheckTimer) != kIOReturnSuccess)
+                g_hopCheckTimer = nullptr;
+            else
+                g_hopCheckTimer->setTimeoutMS(8000);
+        }
+    }
+
+    if (g_hopIdx < g_hopTargetCount && g_hopTimer) {
+        /* 3 秒后再跳下一个目标，留出固件/AP 恢复时间 */
+        g_hopTimer->setTimeoutMS(3000);
+    }
+}
+
+/*
+ * 0.4.86：Apple 私有 AWDL 调度接口的探针实现。
+ *
+ * 结构体 apple80211_awdl_sync_channel_sequence 前 16 字节布局（已核对头文件）：
+ *   0..3  version
+ *   4     pad1
+ *   5     length
+ *   6     encoding
+ *   7     step_count
+ *   8     duplicate_count
+ *   9     fill_channel
+ *   10..15 pad2[6]
+ * 之后是 seqs[]，每项 apple80211_channel_sequence（信道 + 停留时长）。
+ *
+ * 我们只取头部两个 64 位字，不碰 seqs[]，避免结构体不完整带来的越界风险。
+ * SP96SeqW0 / SP97SeqW1 有值就说明苹果栈确实把这套调度交给了驱动；
+ * 只有走到这一步，讨论"用固件 ROC 按窗口跳"才有意义。
+ */
+void
+AirportItlwm::setChannelSequenceList(apple80211_awdl_sync_channel_sequence *seq)
+{
+    static uint32_t calls = 0;
+    calls++;
+    setProperty("SP95SeqCalls", (UInt64)calls, 32);
+
+    if (seq == nullptr) {
+        setProperty("SP96SeqW0", (UInt64)0xFFFFFFFFFFFFFFFFULL, 64);
+        return;
+    }
+    const uint64_t *w = (const uint64_t *)seq;
+    setProperty("SP96SeqW0", (UInt64)w[0], 64);
+    setProperty("SP97SeqW1", (UInt64)w[1], 64);
+
+    /* 解码：step_count = 第 7 字节，encoding = 第 6 字节 */
+    const uint8_t *b = (const uint8_t *)seq;
+    setProperty("SP98StepCount", (UInt64)b[7], 8);
+    setProperty("SP99SeqEnc", (UInt64)b[6], 8);
+
+    /* 第一段（seqs 从偏移 16 开始）：我们只读前 8 字节做参照 */
+    setProperty("SP9AW0", (UInt64)w[2], 64);
+
+    XYLog("[AWDL] setChannelSequenceList 被调用 #%u steps=%u enc=%u\n",
+          calls, b[7], b[6]);
+}
+
+/* ============ 0.4.90 固件 ROC 探针 ============
+ * 目标：测"固件自己按时跳走、自己跳回"时的真实驻留。
+ *
+ * 手法（全程不阻塞 workloop，靠定时器分段推进）：
+ *   P0 记 RX 字节 → 发 ROC(ch44, 200ms) → 60ms 后
+ *   P1 记 RX 字节（此时应已离开家信道）→ 200ms 后
+ *   P2 记 RX 字节 → 发 ROC ABORT → 100ms 后
+ *   P3 记 RX 字节（应恢复收包）
+ *
+ * 判读：
+ *   P1-P0 和 P2-P1 都接近 0（家信道收不到包）→ 固件确实离开了家信道
+ *   P3-P2 明显变大 → abort 后回到了家信道，链路正常
+ *   如果 P1-P0 跟平时一样大 → 固件根本没理这条 ROC 命令（命令号/结构不对）
+ */
+static IOTimerEventSource *g_rocTimer = nullptr;
+static int g_rocPhase = 0;
+static uint64_t g_rocB[4] = {0, 0, 0, 0};
+static int g_rocRc[2] = {0, 0};
+static int g_rocRounds = 0;      /* 已跑轮次 */
+static bool g_rocValid = false;  /* 是否已拿到"有流量"的有效样本 */
+#define ROC_MIN_FRAMES 20        /* 首个 100ms 窗口至少 20 帧才算有负载 */
+
+static bool
+awdlRocEnabled()
+{
+    static int cached = -1;
+    if (cached < 0) {
+        int v = 0;
+        if (!PE_parse_boot_argn("smtw_roc", &v, sizeof(v)))
+            v = 0;
+        cached = v;
+    }
+    return cached != 0;
+}
+
+static void
+awdlRocProbeFired(OSObject *, IOTimerEventSource *)
+{
+    AirportItlwm *drv = g_awdlDrv;
+    if (!drv)
+        return;
+    struct ieee80211com *ic = drv->fHalService->get80211Controller();
+    MtkHalService *hal = drv->fHalService;
+
+    switch (g_rocPhase) {
+    case 0:
+        g_rocB[0] = hal->awdlRocRxBytes();
+        drv->setProperty("SP7BStateBefore", (UInt64)ic->ic_state, 32);
+        g_rocRc[0] = hal->awdlRocAcquire(5220, 300, 1);
+        drv->setProperty("SP7BRocAcqRc", (UInt64)(int64_t)g_rocRc[0], 32);
+        g_rocPhase = 1;
+        g_rocTimer->setTimeoutMS(100);
+        return;
+
+    case 1:
+        g_rocB[1] = hal->awdlRocRxBytes();
+        g_rocPhase = 2;
+        g_rocTimer->setTimeoutMS(300);
+        return;
+
+    case 2:
+        g_rocB[2] = hal->awdlRocRxBytes();
+        g_rocRc[1] = hal->awdlRocAbort(1);
+        drv->setProperty("SP7CRocAbtRc", (UInt64)(int64_t)g_rocRc[1], 32);
+        g_rocPhase = 3;
+        g_rocTimer->setTimeoutMS(150);
+        return;
+
+    case 3:
+        g_rocB[3] = hal->awdlRocRxBytes();
+        g_rocRounds++;
+        drv->setProperty("SP7KRounds", (UInt64)g_rocRounds, 32);
+        {
+            uint64_t load = g_rocB[1] - g_rocB[0];   /* 首个窗口的帧数 */
+            drv->setProperty("SP7LLoad", load, 64);
+            if (load < ROC_MIN_FRAMES) {
+                /*
+                 * 0.4.93：这一轮没有真实下行流量，结论无效。
+                 * 不发布结果，45 秒后重来 —— 用户只要在这段时间里开着下载，
+                 * 总有一轮会命中，不必再卡秒数。
+                 */
+                drv->setProperty("SP7KValid", (UInt64)2, 8);   /* 2 = 因无流量作废 */
+                g_rocB[0] = g_rocB[1] = g_rocB[2] = g_rocB[3] = 0;
+                g_rocPhase = 0;
+                if (g_rocRounds < 12 && g_rocTimer) {
+                    g_rocTimer->setTimeoutMS(45000);
+                }
+                return;
+            }
+            drv->setProperty("SP7KValid", (UInt64)1, 8);       /* 1 = 有效样本 */
+            g_rocValid = true;
+        }
+        drv->setProperty("SP7DBytes0", g_rocB[0], 64);
+        drv->setProperty("SP7DBytes1", g_rocB[1], 64);
+        drv->setProperty("SP7DBytes2", g_rocB[2], 64);
+        drv->setProperty("SP7DBytes3", g_rocB[3], 64);
+        drv->setProperty("SP7EGap1", g_rocB[1] - g_rocB[0], 64);   /* 60ms 窗口内收到多少 */
+        drv->setProperty("SP7FGap2", g_rocB[2] - g_rocB[1], 64);   /* 200ms 窗口内收到多少 */
+        drv->setProperty("SP7HBack", g_rocB[3] - g_rocB[2], 64);   /* abort 后 100ms 内收到多少 */
+        drv->setProperty("SP7IStateAfter", (UInt64)ic->ic_state, 32);
+        drv->setProperty("SP7JDone", (UInt64)1, 8);
+        g_rocPhase = 9;
+        return;
+
+    default:
+        return;
+    }
+}
+
+void
+timer_call_awdl_roc(AirportItlwm *drv)
+{
+    g_awdlDrv = drv;
+    g_rocPhase = 0;
+    if (!_fWorkloop) {
+        drv->setProperty("SP7BRocAcqRc", (UInt64)0xDEA0, 32);
+        return;
+    }
+    g_rocTimer = IOTimerEventSource::timerEventSource(drv, awdlRocProbeFired);
+    if (!g_rocTimer) {
+        drv->setProperty("SP7BRocAcqRc", (UInt64)0xDEAD, 32);
+        return;
+    }
+    if (_fWorkloop->addEventSource(g_rocTimer) != kIOReturnSuccess) {
+        drv->setProperty("SP7BRocAcqRc", (UInt64)0xDEAF, 32);
+        return;
+    }
+    /*
+     * 0.4.92：延到 90 秒，给用户留出"先开持续 ping 再触发"的时间。
+     * 0.4.91 的教训：家里流量是稀疏的（~12KB/s），"窗口内 0 帧"既可能是
+     * 固件真的离开了信道，也可能只是没包可收 —— 两者无法区分。
+     * 必须让空口上有持续下行流量（ping 网关 每 20ms 一个），0 帧才有含义。
+     */
+    g_rocTimer->setTimeoutMS(90000);
+    drv->setProperty("SP7AArmed", (UInt64)1, 8);
+}
+
+void
+timer_call_awdl_hop(AirportItlwm *drv)
+{
+    g_awdlDrv = drv;
+    g_hopIdx = 0;
+    if (!_fWorkloop) {
+        drv->setProperty("SP74HopRc", (UInt64)0xDEA0, 32);
+        return;
+    }
+    g_hopTimer = IOTimerEventSource::timerEventSource(drv, awdlHopProbeFired);
+    if (!g_hopTimer) {
+        drv->setProperty("SP74HopRc", (UInt64)0xDEAD, 32);
+        return;
+    }
+    g_hopCheckTimer = IOTimerEventSource::timerEventSource(drv, awdlHopCheckFired);
+    if (!g_hopCheckTimer)
+        drv->setProperty("SP74HopRc", (UInt64)0xDEAE, 32);
+
+    /* addEventSource 返回 IOReturn，成功是 kIOReturnSuccess(0)。
+     * 0.4.83 误用 if (!addEventSource(...))，成功被当成失败直接 return，
+     * 60000ms 的定时器从未装上 —— SP74HopRc=0xDEAF 就是这么来的。 */
+    if (_fWorkloop->addEventSource(g_hopTimer) != kIOReturnSuccess) {
+        drv->setProperty("SP74HopRc", (UInt64)0xDEAF, 32);
+        return;
+    }
+    g_hopTimer->setTimeoutMS(60000);
+    drv->setProperty("SP73Armed", (UInt64)1, 8);
+}
+
+bool AirportItlwm::start(IOService *provider)
+{
+    bool ok = startImpl(provider);
+    XYLog("AirportMtkWlan start %s\n", ok ? "succeeded" : "FAILED");
+    smtw_log_publish(provider ? provider->getProvider() : NULL);
+    if (ok)
+        smtw_log_start_publisher(this, getWorkLoop(), provider->getProvider());
+    return ok;
+}
+
+bool AirportItlwm::startImpl(IOService *provider)
+{
+#if __IO80211_TARGET == __MAC_15_2
+    if (version_major != 24 || version_minor < 2)
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+#endif
+    XYLog("%s\n", __PRETTY_FUNCTION__);
+    struct IOSkywalkEthernetInterface::RegistrationInfo registInfo;
+    int boot_value = 0;
+
+    traceStage("start:SleepProbe5-0.1.5 begin");
+    setProperty("SP5Build", "SleepProbe5-0.1.5");
+    int pollMS = 10;
+    PE_parse_boot_argn("mtk_poll_ms", &pollMS, sizeof(pollMS));
+    pollIntervalMS = pollMS == 0 ? 0 : (UInt32)(pollMS < 5 ? 5 : (pollMS > 1000 ? 1000 : pollMS));
+    UInt8 builtIn = 0;
+    setProperty("built-in", OSData::withBytes(&builtIn, sizeof(builtIn)));
+    setProperty("DriverKitDriver", kOSBooleanFalse);
+#ifdef AIRPORT_WCL
+    traceStage("start:corecapture");
+    if (!initCCLogs()) {
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+#endif
+    traceStage("start:super");
+    if (!super::start(provider)) {
+#ifdef AIRPORT_WCL
+        releaseAll();
+#endif
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    pciNub->setBusMasterEnable(true);
+    pciNub->setIOEnable(true);
+    pciNub->setMemoryEnable(true);
+    pciNub->configWrite8(0x41, 0);
+    if (pciNub->requestPowerDomainState(kIOPMPowerOn,
+                                        (IOPowerConnection *) getParentEntry(gIOPowerPlane), IOPMLowestState) != IOPMNoErr) {
+        super::stop(provider);
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    if (initPCIPowerManagment(pciNub) == false) {
+        super::stop(pciNub);
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    if (_fWorkloop == NULL) {
+        XYLog("No _fWorkloop!!\n");
+        super::stop(pciNub);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    traceStage("start:gate");
+    _fCommandGate = IOCommandGate::commandGate(this, (IOCommandGate::Action)AirportItlwm::tsleepHandler);
+    if (_fCommandGate == 0) {
+        XYLog("No command gate!!\n");
+        super::stop(pciNub);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    _fWorkloop->addEventSource(_fCommandGate);
+    const IONetworkMedium *primaryMedium;
+    if (!createMediumTables(&primaryMedium) ||
+        !setCurrentMedium(primaryMedium) || !setSelectedMedium(primaryMedium)) {
+        XYLog("setup medium fail\n");
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    traceStage("start:hal-controller");
+    if (!fHalService->initWithController(this, _fWorkloop, _fCommandGate)) {
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    fHalService->get80211Controller()->ic_event_handler = eventHandler;
+
+    if (PE_parse_boot_argn("-novht", &boot_value, sizeof(boot_value)))
+        fHalService->get80211Controller()->ic_userflags |= IEEE80211_F_NOVHT;
+    if (PE_parse_boot_argn("-noht40", &boot_value, sizeof(boot_value)))
+        fHalService->get80211Controller()->ic_userflags |= IEEE80211_F_NOHT40;
+
+#ifdef AIRPORT_WCL
+    int he_enabled = 0;
+    if (PE_parse_boot_argn("itlwm_he", &he_enabled, sizeof(he_enabled)) && he_enabled == 1)
+        fHalService->get80211Controller()->ic_userflags |= IEEE80211_F_HEON;
+#endif
+
+    traceStage("start:hal-attach");
+    if (!fHalService->attach(pciNub)) {
+        XYLog("attach fail\n");
+        super::stop(pciNub);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    halAttached = true;
+    // Same serialization domain as IOInterruptEventSource and pollTimer.
+    fWatchdogWorkLoop = _fWorkloop;
+    if (fWatchdogWorkLoop) fWatchdogWorkLoop->retain();
+    if (fWatchdogWorkLoop == NULL) {
+        XYLog("init watchdog workloop fail\n");
+        fHalService->detach(pciNub);
+        halAttached = false;
+        super::stop(pciNub);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    watchdogTimer = IOTimerEventSource::timerEventSource(this, OSMemberFunctionCast(IOTimerEventSource::Action, this, &AirportItlwm::watchdogAction));
+    if (!watchdogTimer) {
+        XYLog("init watchdog fail\n");
+        fHalService->detach(pciNub);
+        halAttached = false;
+        super::stop(pciNub);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    fWatchdogWorkLoop->addEventSource(watchdogTimer);
+    scanSource = IOTimerEventSource::timerEventSource(this, &fakeScanDone);
+#ifdef AIRPORT_WCL
+    if (!scanSource || _fWorkloop->addEventSource(scanSource) != kIOReturnSuccess) {
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+#else
+    _fWorkloop->addEventSource(scanSource);
+#endif
+    scanSource->enable();
+
+    traceStage("start:native-interface-init");
+    fNetIf = new AirportItlwmSkywalkInterface;
+#ifdef AIRPORT_WCL
+    if (!fNetIf || !static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->init(this)) {
+#else
+    if (!fNetIf->init(this)) {
+#endif
+        XYLog("Skywalk interface init fail\n");
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    interfaceInitialized = true;
+    fNetIf->setInterfaceRole(1);
+    fNetIf->setInterfaceId(1);
+
+#ifndef AIRPORT_WCL
+    traceStage("start:corecapture");
+    if (!initCCLogs()) {
+        XYLog("CCLog init fail\n");
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+#endif
+    if (!fNetIf->attach(this)) {
+        XYLog("attach to service fail\n");
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    skywalkAttached = true;
+    if (!attachInterface(fNetIf, this)) {
+        XYLog("attach to interface fail\n");
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    nativeInterfaceAttached = true;
+    traceStage("start:bsd-interface");
+    if (!IONetworkController::attachInterface((IONetworkInterface **)&bsdInterface,
+#ifdef AIRPORT_WCL
+                                             false
+#else
+                                             true
+#endif
+                                             )) {
+        XYLog("attach to IONetworkController interface fail\n");
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    memset(&registInfo, 0, sizeof(registInfo));
+    if (!fNetIf->initRegistrationInfo(&registInfo, 1, sizeof(registInfo))) {
+        XYLog("initRegistrationInfo fail\n");
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+#ifdef AIRPORT_WCL
+    fNetIf->mExpansionData->fRegistrationInfo = (struct IOSkywalkNetworkInterface::RegistrationInfo *)IOMalloc(sizeof(struct IOSkywalkNetworkInterface::RegistrationInfo));
+    fNetIf->mExpansionData2->fRegistrationInfo = (struct IOSkywalkEthernetInterface::RegistrationInfo *)IOMalloc(sizeof(struct IOSkywalkEthernetInterface::RegistrationInfo));
+    if (!fNetIf->mExpansionData->fRegistrationInfo || !fNetIf->mExpansionData2->fRegistrationInfo) {
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    memcpy(fNetIf->mExpansionData->fRegistrationInfo, &registInfo, sizeof(registInfo));
+    memcpy(fNetIf->mExpansionData2->fRegistrationInfo, &registInfo, sizeof(registInfo));
+    if (fNetIf->getInterfaceRole() == 1)
+        fNetIf->deferBSDAttach(true);
+    traceStage("start:native-interface-start");
+    if (!fNetIf->start(this)) {
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+
+    /*
+     * ============ 0.4.74 AWDL 探针：延迟创建（20s）============
+     * 0.4.73 实测：role=7 过了第一道门，但 vif init 仍返回 false。
+     * 新假设：我们在 start() 内部调用太早——此时 BSD 接口尚未挂完、
+     * dataLinkLayerAttachComplete 未发出。真 Mac 上 airportd 是开机十几秒后才来。
+     * 改为 20 秒后在 workloop 里重试，并对比 attachVirtualInterface 的第 4 参数
+     * false / true 两种组合（SP49 / SP50 分别记录结果指针）。
+     */
+    if (mwx_awdl_probe(nullptr)) {
+        timer_call_awdl_setup(this);
+    }
+
+    /*
+     * 0.4.83：AWDL 射频可行性探针（默认关，boot-arg smtw_awdlhop=1 才启用）。
+     * 开机 60 秒后跳一次信道并计时 —— 这是"能不能做 AWDL"的生死线。
+     */
+    if (awdlHopEnabled()) {
+        timer_call_awdl_hop(this);
+    }
+
+    /* 0.4.90：固件 ROC 探针（boot-arg smtw_roc=1 才启用） */
+    if (awdlRocEnabled()) {
+        timer_call_awdl_roc(this);
+    }
+
+#else
+    if (!fNetIf->initRegistrationInfo(&registInfo, 1, sizeof(registInfo))) {
+        XYLog("initRegistrationInfo fail\n");
+        super::stop(provider);
+        releaseAll();
+        XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+        setProperty("SP5FailureLine", (UInt64)__LINE__, 32);
+        return false;
+    }
+    fNetIf->mExpansionData->fRegistrationInfo = (struct IOSkywalkNetworkInterface::RegistrationInfo *)IOMalloc(sizeof(struct IOSkywalkNetworkInterface::RegistrationInfo));
+    fNetIf->mExpansionData2->fRegistrationInfo = (struct IOSkywalkEthernetInterface::RegistrationInfo *)IOMalloc(sizeof(struct IOSkywalkEthernetInterface::RegistrationInfo));
+    memcpy(fNetIf->mExpansionData->fRegistrationInfo, &registInfo, sizeof(registInfo));
+    memcpy(fNetIf->mExpansionData2->fRegistrationInfo, &registInfo, sizeof(registInfo));
+    if (fNetIf->getInterfaceRole() == 1)
+        fNetIf->deferBSDAttach(true);
+    fNetIf->start(this);
+
+#endif
+    setLinkStatus(kIONetworkLinkValid);
+    if (TAILQ_EMPTY(&fHalService->get80211Controller()->ic_ess))
+        fHalService->get80211Controller()->ic_flags |= IEEE80211_F_AUTO_JOIN;
+#ifdef AIRPORT_WCL
+    bsdInterface->registerService();
+#endif
+    startupComplete = true;
+    if (pollIntervalMS) {
+        pollTimer = IOTimerEventSource::timerEventSource(this,
+            OSMemberFunctionCast(IOTimerEventSource::Action, this, &AirportItlwm::pollAction));
+        if (pollTimer && _fWorkloop->addEventSource(pollTimer) == kIOReturnSuccess) {
+            pollTimer->setTimeoutMS(pollIntervalMS);
+        } else {
+            OSSafeReleaseNULL(pollTimer);
+            XYLog("[SP5] optional poll timer unavailable; IRQ-only mode\n");
+        }
+    }
+    traceStage("start:ready");
+    registerService();
+    return true;
+}
+
+void AirportItlwm::stop(IOService *provider)
+{
+    traceStage("stop:begin");
+    super::stop(provider);
+    releaseAll();
+}
+
+void AirportItlwm::free()
+{
+    XYLog("%s\n", __PRETTY_FUNCTION__);
+    if (fHalService != NULL) {
+        fHalService->release();
+        fHalService = NULL;
+    }
+    if (syncFrameTemplate != NULL && syncFrameTemplateLength > 0) {
+        IOFree(syncFrameTemplate, syncFrameTemplateLength);
+        syncFrameTemplateLength = 0;
+        syncFrameTemplate = NULL;
+    }
+    if (roamProfile != NULL) {
+        IOFree(roamProfile, sizeof(struct apple80211_roam_profile_band_data));
+        roamProfile = NULL;
+    }
+    if (btcProfile != NULL) {
+        IOFree(btcProfile, sizeof(struct apple80211_btc_profiles_data));
+        btcProfile = NULL;
+    }
+    super::free();
+}
+
+bool AirportItlwm::createWorkQueue()
+{
+    XYLog("%s %d\n", __FUNCTION__, _fWorkloop != 0);
+    return _fWorkloop != 0;
+}
+
+#ifdef AIRPORT_WCL
+IOWorkLoop *AirportItlwm::getWorkLoop() const
+{
+    return _fWorkloop;
+}
+#endif
+
+IO80211WorkQueue *AirportItlwm::getWorkQueue()
+#ifdef AIRPORT_WCL
+const
+#endif
+{
+    return _fWorkloop;
+}
+
+#ifdef AIRPORT_WCL
+CommonFaultReporter *AirportItlwm::getFaultReporterFromDriver()
+#else
+void *AirportItlwm::getFaultReporterFromDriver()
+#endif
+{
+    return driverFaultReporter;
+}
+
+IOReturn AirportItlwm::enable(IO80211SkywalkInterface *netif)
+{
+    XYLog("%s\n", __PRETTY_FUNCTION__);
+    super::enable(netif);
+    _fCommandGate->enable();
+    if (power_state)
+        enableAdapter(bsdInterface);
+    return kIOReturnSuccess;
+}
+
+IOReturn AirportItlwm::disable(IO80211SkywalkInterface *netif)
+{
+    XYLog("%s\n", __PRETTY_FUNCTION__);
+    super::disable(netif);
+    setLinkStatus(kIONetworkLinkValid);
+    return kIOReturnSuccess;
+}
+
+bool AirportItlwm::configureInterface(IONetworkInterface *netif)
+{
+    IONetworkData *nd;
+    struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
+
+    /*
+     * 0.4.77：虚拟接口（AWDL/AirLink）不共享主接口的 80211com ifp。
+     * 「虚拟接口」与 en0 共用同一个 ieee80211com，若这里再跑一次
+     * ether_ifattach(ifp, ...) 会把同一个 ifnet 二次绑定到另一个
+     * IOEthernetInterface 上 —— 轻则统计错乱，重则 panic。
+     * 只做父类处理然后返回。
+     */
+    AirportItlwmEthernetInterface *veth =
+        OSDynamicCast(AirportItlwmEthernetInterface, netif);
+    if (veth && veth->isVirtual) {
+        setProperty("SP60CfgVirtual", (UInt64)1, 8);
+        return super::configureInterface(netif);
+    }
+
+    if (super::configureInterface(netif) == false) {
+        XYLog("super failed\n");
+        return false;
+    }
+
+    nd = netif->getParameter(kIONetworkStatsKey);
+    if (!nd || !(fpNetStats = (IONetworkStats *)nd->getBuffer())) {
+        XYLog("network statistics buffer unavailable?\n");
+        return false;
+    }
+    ifp->netStat = fpNetStats;
+    ether_ifattach(ifp, OSDynamicCast(IOEthernetInterface, netif));
+    fpNetStats->collisions = 0;
+#ifdef __PRIVATE_SPI__
+#ifdef AIRPORT_WCL
+    if (netif->configureOutputPullModel(fHalService->getDriverInfo()->getTxQueueSize(),
+        kIONetworkWorkLoopSynchronous, 0,
+        IOEthernetInterface::kOutputPacketSchedulingModelNormal, 0) != kIOReturnSuccess)
+        return false;
+#else
+    netif->configureOutputPullModel(fHalService->getDriverInfo()->getTxQueueSize(), 0, 0, IOEthernetInterface::kOutputPacketSchedulingModelNormal, 0);
+#endif
+#endif
+
+    return true;
+}
+
+IONetworkInterface *AirportItlwm::createInterface()
+{
+    AirportItlwmEthernetInterface *netif = new AirportItlwmEthernetInterface;
+    if (!netif)
+        return NULL;
+    /*
+     * 0.4.77：pendingVirtualIf 非空时，说明这次 attachInterface 是在为
+     * AWDL(AirLink) 虚拟接口造 BSD 封装，包的是那个 Skywalk 对象而不是 fNetIf。
+     */
+    IO80211SkywalkInterface *swIf = pendingVirtualIf ? pendingVirtualIf : fNetIf;
+    if (!netif->initWithSkywalkInterfaceAndProvider(this, swIf)) {
+        netif->release();
+        return NULL;
+    }
+    if (pendingVirtualIf) {
+        netif->isVirtual = true;
+        netif->vifRole   = 6;
+        if (pendingUnit) {
+            bool okUnit = netif->setVifUnit(pendingUnit);
+            this->setProperty("SP72UnitOk", (UInt64)(okUnit ? pendingUnit : 0xFFFF), 32);
+        }
+    }
+    return netif;
+}
+
+bool AirportItlwm::createMediumTables(const IONetworkMedium **primary)
+{
+    IONetworkMedium    *medium;
+
+    OSDictionary *mediumDict = OSDictionary::withCapacity(2);
+    if (mediumDict == NULL) {
+        XYLog("Cannot allocate OSDictionary\n");
+        return false;
+    }
+
+    medium = IONetworkMedium::medium(kIOMediumIEEE80211, 54000000);
+    IONetworkMedium::addMedium(mediumDict, medium);
+    medium->release();
+    if (primary) {
+        *primary = medium;
+    }
+    medium = IONetworkMedium::medium(kIOMediumIEEE80211None, 0);
+    IONetworkMedium::addMedium(mediumDict, medium);
+    medium->release();
+
+    bool result = publishMediumDictionary(mediumDict);
+    if (!result) {
+        XYLog("Cannot publish medium dictionary!\n");
+    }
+
+    mediumDict->release();
+    return result;
+}
+
+IOReturn AirportItlwm::selectMedium(const IONetworkMedium *medium) {
+    setSelectedMedium(medium);
+    return kIOReturnSuccess;
+}
+
+bool AirportItlwm::
+setLinkStatus(UInt32 status, const IONetworkMedium * activeMedium, UInt64 speed, OSData * data)
+{
+    struct _ifnet *ifq = &fHalService->get80211Controller()->ic_ac.ac_if;
+    if (status == currentStatus) {
+        return true;
+    }
+    bool ret = super::setLinkStatus(status, activeMedium, speed, data);
+    currentStatus = status;
+    if (fNetIf) {
+        if (status & kIONetworkLinkActive) {
+#ifdef __PRIVATE_SPI__
+            bsdInterface->startOutputThread();
+#endif
+            getCommandGate()->runAction(setLinkStateGated, (void *)kIO80211NetworkLinkUp, (void *)0);
+//            fNetIf->setLinkQualityMetric(100);
+        } else if (!(status & kIONetworkLinkNoNetworkChange)) {
+#ifdef __PRIVATE_SPI__
+            bsdInterface->stopOutputThread();
+            bsdInterface->flushOutputQueue();
+#endif
+            ifq_flush(&ifq->if_snd);
+            mq_purge(&fHalService->get80211Controller()->ic_mgtq);
+            getCommandGate()->runAction(setLinkStateGated, (void *)kIO80211NetworkLinkDown, (void *)fHalService->get80211Controller()->ic_deauth_reason);
+        }
+    }
+    return ret;
+}
+
+IOReturn AirportItlwm::
+setLinkStateGated(OSObject *target, void *arg0, void *arg1, void *arg2, void *arg3)
+{
+    AirportItlwm *that = OSDynamicCast(AirportItlwm, target);
+#ifdef AIRPORT_WCL
+    that->bsdInterface->setLinkState((IO80211LinkState)(uint64_t)arg0);
+    static_cast<AirportItlwmSkywalkInterface *>(that->fNetIf)->handleWCLLink(
+        (IO80211LinkState)(uint64_t)arg0 == kIO80211NetworkLinkUp);
+    return kIOReturnSuccess;
+#else
+    IOReturn ret = that->fNetIf->setLinkState((IO80211LinkState)(uint64_t)arg0, (unsigned int)(uint64_t)arg1);
+    that->fNetIf->setRunningState((IO80211LinkState)(uint64_t)arg0 == kIO80211NetworkLinkUp);
+    that->fNetIf->postMessage(APPLE80211_M_LINK_CHANGED, NULL, 0, false);
+    that->fNetIf->postMessage(APPLE80211_M_BSSID_CHANGED, NULL, 0, false);
+    that->fNetIf->postMessage(APPLE80211_M_SSID_CHANGED, NULL, 0, false);
+    if ((IO80211LinkState)(uint64_t)arg0 == kIO80211NetworkLinkUp) {
+        that->fNetIf->reportLinkStatus(3, 0x80);
+    } else {
+        that->fNetIf->reportLinkStatus(1, 0);
+    }
+    that->bsdInterface->setLinkState((IO80211LinkState)(uint64_t)arg0);
+    return ret;
+#endif
+}
+
+#ifdef __PRIVATE_SPI__
+IOReturn AirportItlwm::outputStart(IONetworkInterface *interface, IOOptionBits options)
+{
+    struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
+    mbuf_t m = NULL;
+#ifdef AIRPORT_WCL
+    if (!ifp->if_snd.queue)
+        return kIOReturnNoResources;
+    if (!ifq_empty(&ifp->if_snd))
+        (*ifp->if_start)(ifp);
+    const uint32_t capacity = ifp->if_snd.queue->getCapacity();
+    const uint32_t queued = ifq_len(&ifp->if_snd);
+    if (ifq_is_oactive(&ifp->if_snd) || queued >= capacity)
+        return kIOReturnNoResources;
+    const uint32_t count = MIN(32U, capacity - queued);
+    if (interface->dequeueOutputPackets(count, &m) != kIOReturnSuccess || !m)
+        return kIOReturnSuccess;
+    while (m) {
+        mbuf_t next = mbuf_nextpkt(m);
+        mbuf_setnextpkt(m, NULL);
+        enqueuePacket(m);
+        m = next;
+    }
+    (*ifp->if_start)(ifp);
+    if (ifq_is_oactive(&ifp->if_snd))
+        return kIOReturnNoResources;
+    return kIOReturnSuccess;
+#else
+    if (ifq_is_oactive(&ifp->if_snd))
+        return kIOReturnNoResources;
+    while (kIOReturnSuccess == interface->dequeueOutputPackets(1, &m)) {
+        if (outputPacket(m, NULL)!= kIOReturnOutputSuccess ||
+            ifq_is_oactive(&ifp->if_snd))
+            return kIOReturnNoResources;
+    }
+    return kIOReturnSuccess;
+#endif
+}
+
+IOReturn AirportItlwm::networkInterfaceNotification(
+                    IONetworkInterface * interface,
+                    uint32_t              type,
+                    void *                  argument )
+{
+    XYLog("%s\n", __FUNCTION__);
+    return kIOReturnSuccess;
+}
+#endif
+
+extern const char* hexdump(uint8_t *buf, size_t len);
+
+#ifdef AIRPORT_WCL
+UInt32 AirportItlwm::outputPacket(mbuf_t m, void *param)
+{
+    IOReturn status = _fCommandGate ? _fCommandGate->runAction(outputPacketGated, m) : kIOReturnNotReady;
+    if (status != kIOReturnOutputSuccess && status != kIOReturnOutputDropped) {
+        if (m && mbuf_type(m) != MBUF_TYPE_FREE)
+            freePacket(m);
+        return kIOReturnOutputDropped;
+    }
+    return status;
+}
+
+IOReturn AirportItlwm::outputPacketGated(OSObject *owner, void *arg0, void *, void *, void *)
+{
+    auto self = static_cast<AirportItlwm *>(owner);
+    UInt32 status = self->enqueuePacket(static_cast<mbuf_t>(arg0));
+    auto ifp = &self->fHalService->get80211Controller()->ic_ac.ac_if;
+    if (ifp->if_snd.queue)
+        (*ifp->if_start)(ifp);
+    return status;
+}
+
+UInt32 AirportItlwm::enqueuePacket(mbuf_t m)
+{
+    auto ic = fHalService->get80211Controller();
+    auto ifp = &ic->ic_ac.ac_if;
+    if (ic->ic_state == IEEE80211_S_RUN && ifp->if_snd.queue &&
+        m && mbuf_type(m) != MBUF_TYPE_FREE && (mbuf_flags(m) & MBUF_PKTHDR) &&
+        ifp->if_snd.queue->lockEnqueue(m))
+        return kIOReturnOutputSuccess;
+    if (ifp->netStat)
+        ++ifp->netStat->outputErrors;
+    if (m && mbuf_type(m) != MBUF_TYPE_FREE)
+        freePacket(m);
+    return kIOReturnOutputDropped;
+}
+#else
+UInt32 AirportItlwm::outputPacket(mbuf_t m, void *param)
+{
+//    XYLog("%s\n", __FUNCTION__);
+    IOReturn ret = kIOReturnOutputSuccess;
+    struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
+    
+    if (fHalService->get80211Controller()->ic_state != IEEE80211_S_RUN || ifp->if_snd.queue == NULL) {
+        if (m && mbuf_type(m) != MBUF_TYPE_FREE)
+            freePacket(m);
+        return kIOReturnOutputDropped;
+    }
+    if (m == NULL) {
+        XYLog("%s m==NULL!!\n", __FUNCTION__);
+        ifp->netStat->outputErrors++;
+        ret = kIOReturnOutputDropped;
+    }
+    if (!(mbuf_flags(m) & MBUF_PKTHDR) ){
+        XYLog("%s pkthdr is NULL!!\n", __FUNCTION__);
+        ifp->netStat->outputErrors++;
+        freePacket(m);
+        ret = kIOReturnOutputDropped;
+    }
+    if (mbuf_type(m) == MBUF_TYPE_FREE) {
+        XYLog("%s mbuf is FREE!!\n", __FUNCTION__);
+        ifp->netStat->outputErrors++;
+        ret = kIOReturnOutputDropped;
+    }
+    size_t len = mbuf_len(m);
+    ether_header_t *eh = (ether_header_t *)mbuf_data(m);
+    if (len >= sizeof(ether_header_t) && eh->ether_type == htons(ETHERTYPE_PAE)) { // EAPOL packet
+        const char* dump = hexdump((uint8_t*)mbuf_data(m), len);
+        XYLog("output EAPOL packet, len: %zu, data: %s\n", len, dump ? dump : "Failed to allocate memory");
+        if (dump)
+            IOFree((void*)dump, 3 * len + 1);
+    }
+    if (!ifp->if_snd.queue->lockEnqueue(m)) {
+        freePacket(m);
+        ret = kIOReturnOutputDropped;
+    }
+    (*ifp->if_start)(ifp);
+    return ret;
+}
+#endif
+
+const OSString * AirportItlwm::newVendorString() const
+{
+    return OSString::withCString("Apple");
+}
+
+const OSString * AirportItlwm::newModelString() const
+{
+    return OSString::withCString(fHalService->getDriverInfo()->getFirmwareName());
+}
+
+IOReturn AirportItlwm::getHardwareAddress(IOEthernetAddress *addrP)
+{
+    if (IEEE80211_ADDR_EQ(etheranyaddr, fHalService->get80211Controller()->ic_myaddr))
+        return kIOReturnError;
+    else {
+        IEEE80211_ADDR_COPY(addrP, fHalService->get80211Controller()->ic_myaddr);
+        return kIOReturnSuccess;
+    }
+}
+
+IOReturn AirportItlwm::setHardwareAddress(const void *addrP, UInt32 addrBytes)
+{
+    if (!fNetIf || !addrP)
+        return kIOReturnError;
+    if (addrBytes != IEEE80211_ADDR_LEN)
+        return kIOReturnBadArgument;
+
+    /*
+     * macOS 的「私有 Wi-Fi 地址」由 WCL 下发，界面里每个网络一份随机 MAC，
+     * 并且会在驱动就绪、每次扫描之后反复重放同一个请求。
+     *
+     * 0.1.7 曾经完整实现过它：改 BSD 地址 + 改固件地址，接口在运行时还要
+     * disable/enable 让 HAL 带着新 MAC 重启。问题在于 MT7922 上这次重启
+     * 永远回不来，现场日志（2026-10-28 00:35 那次开机）很清楚：
+     *
+     *   WCL lifecycle ready=0 mac_reconfig=1
+     *   mwx0: associated BSS enable=0 channel=36
+     *   mwx0: HAL disable complete
+     *   mwx0: hardware init recovery dma reset start
+     *   mwx0: command 46ed timeout          <- MCU MAC_ENABLE 无人应答
+     *   mwx0: GET_NIC_CAPAB response size error
+     *   mwx0: HAL enable done mwx_init=35
+     *
+     * 结果是网卡停在 READY 之外，join 被无限推迟；而且每次开机都会重演，
+     * 因为 macOS 一开机就把随机地址推下来。热重启救不回来，只能冷断电。
+     *
+     * 所以退回最保守的做法：请求的地址和当前不一致时不改任何东西，直接
+     * 报成功——wcl 不会重试，固件也就不会被拖着重启。
+     * 代价是私有地址不生效，网卡始终使用自己的硬件 MAC。
+     */
+    auto ic = fHalService->get80211Controller();
+    const UInt8 *requested = static_cast<const UInt8 *>(addrP);
+    if (IEEE80211_ADDR_EQ(requested, ic->ic_myaddr))
+        return kIOReturnSuccess;
+
+    XYLog("[SP13] setHardwareAddress: keep hw %02x:%02x:%02x:%02x:%02x:%02x "
+          "(private %02x:%02x:%02x:%02x:%02x:%02x refused, fw restart wedges MCU)\n",
+          ic->ic_myaddr[0], ic->ic_myaddr[1], ic->ic_myaddr[2],
+          ic->ic_myaddr[3], ic->ic_myaddr[4], ic->ic_myaddr[5],
+          requested[0], requested[1], requested[2],
+          requested[3], requested[4], requested[5]);
+    return kIOReturnSuccess;
+}
+
+UInt32 AirportItlwm::getFeatures() const
+{
+    return fHalService->getDriverInfo()->supportedFeatures();
+}
+
+IOReturn AirportItlwm::setPromiscuousMode(IOEnetPromiscuousMode mode)
+{
+    return kIOReturnSuccess;
+}
+
+IOReturn AirportItlwm::setMulticastMode(IOEnetMulticastMode mode)
+{
+    return kIOReturnSuccess;
+}
+
+IOReturn AirportItlwm::setMulticastList(IOEthernetAddress* addr, UInt32 len)
+{
+    return fHalService->getDriverController()->setMulticastList(addr, len);
+}
+
+IOReturn AirportItlwm::getPacketFilters(const OSSymbol *group, UInt32 *filters) const
+{
+    IOReturn    rtn = kIOReturnSuccess;
+    if (group == gIOEthernetWakeOnLANFilterGroup && magicPacketSupported)
+        *filters = kIOEthernetWakeOnMagicPacket;
+    else if (group == gIONetworkFilterGroup)
+        *filters = kIOPacketFilterMulticast | kIOPacketFilterPromiscuous;
+    else
+        rtn = IOEthernetController::getPacketFilters(group, filters);
+    return rtn;
+}
+
+SInt32 AirportItlwm::
+enableFeature(IO80211FeatureCode code, void *data)
+{
+    if (code == kIO80211Feature80211n) {
+        return 0;
+    }
+    return 102;
+}
+
+bool AirportItlwm::getLogPipes(CCPipe**logPipe, CCPipe**eventPipe, CCPipe**snapshotsPipe)
+{
+    bool ret = false;
+    if (logPipe) {
+        *logPipe = driverLogPipe;
+        ret = true;
+    }
+    if (eventPipe) {
+        *eventPipe = driverDataPathPipe;
+        ret = true;
+    }
+    if (snapshotsPipe) {
+        *snapshotsPipe = driverSnapshotsPipe;
+        ret = true;
+    }
+    return ret;
+}
+
+#define APPLE80211_CAPA_AWDL_FEATURE_AUTO_UNLOCK    0x00000004
+#define APPLE80211_CAPA_AWDL_FEATURE_WOW            0x00000080
+
+/* 0.4.71：见 AirportItlwmV2.hpp 内注释。转发到 Apple 导出的真正实现。
+ * 0.4.72：改用持久 ioreg 属性（XYLog 环会被 MonitorTimer 5s 日志刷掉）。 */
+static UInt32 s_cviCalls = 0;
+IO80211VirtualInterface *AirportItlwm::
+createVirtualInterface(ether_addr *mac, UInt role)
+{
+    s_cviCalls++;
+    IO80211VirtualInterface *vif = IO80211Controller::createVirtualInterface(mac, role);
+    setProperty("SP47CviCalls", (UInt64)s_cviCalls, 32);
+    setProperty("SP48CviResult", (UInt64)(uintptr_t)vif, 64);
+    /* 0.4.88：看 Apple 到底拿什么参数来要虚拟接口（role 是否 6、MAC 是否派生） */
+    setProperty("SP6ACviRole", (UInt64)role, 32);
+    if (mac) {
+        UInt64 m = 0;
+        for (int i = 0; i < 6; i++)
+            m = (m << 8) | ((const uint8_t *)mac)[i];
+        setProperty("SP6BCviMac", m, 64);
+    }
+    return vif;
+}
+
+IOReturn AirportItlwm::
+getCARD_CAPABILITIES(OSObject *object,
+                                     struct apple80211_capability_data *cd)
+{
+    uint32_t caps = fHalService->get80211Controller()->ic_caps;
+    memset(cd, 0, sizeof(struct apple80211_capability_data));
+
+    if (caps & IEEE80211_C_WEP)
+        cd->capabilities[0] |= 1 << APPLE80211_CAP_WEP;
+    if (caps & IEEE80211_C_RSN)
+        cd->capabilities[0] |= 1 << APPLE80211_CAP_TKIP | 1 << APPLE80211_CAP_AES_CCM;
+    // Disable not implemented capabilities
+    // if (caps & IEEE80211_C_PMGT)
+    //     cd->capabilities[0] |= 1 << APPLE80211_CAP_PMGT;
+    // if (caps & IEEE80211_C_IBSS)
+    //     cd->capabilities[0] |= 1 << APPLE80211_CAP_IBSS;
+    // if (caps & IEEE80211_C_HOSTAP)
+    //     cd->capabilities[0] |= 1 << APPLE80211_CAP_HOSTAP;
+    // AES not enabled, like on Apple cards
+
+    if (caps & IEEE80211_C_SHSLOT)
+        cd->capabilities[1] |= 1 << (APPLE80211_CAP_SHSLOT - 8);
+    if (caps & IEEE80211_C_SHPREAMBLE)
+        cd->capabilities[1] |= 1 << (APPLE80211_CAP_SHPREAMBLE - 8);
+    if (caps & IEEE80211_C_RSN)
+        cd->capabilities[1] |= 1 << (APPLE80211_CAP_WPA1 - 8) | 1 << (APPLE80211_CAP_WPA2 - 8) | 1 << (APPLE80211_CAP_TKIPMIC - 8);
+    // Disable not implemented capabilities
+    // if (caps & IEEE80211_C_TXPMGT)
+    //     cd->capabilities[1] |= 1 << (APPLE80211_CAP_TXPMGT - 8);
+    // if (caps & IEEE80211_C_MONITOR)
+    //     cd->capabilities[1] |= 1 << (APPLE80211_CAP_MONITOR - 8);
+    // WPA not enabled, like on Apple cards
+
+    cd->version = APPLE80211_VERSION;
+#ifdef AIRPORT_WCL
+    // WPA2 can use TKIP for group traffic even when unicast uses CCMP.
+    // net80211 handles TKIP/MIC in software; hiding it makes Apple80211
+    // reject these networks before it submits an association request.
+    cd->capabilities[0] = (caps & IEEE80211_C_RSN) ?
+        (1 << APPLE80211_CAP_AES_CCM) | (1 << APPLE80211_CAP_TKIP) : 0;
+    cd->capabilities[1] &= ~(1 << (APPLE80211_CAP_WPA1 - 8));
+    cd->capabilities[5] = 0x40; // Scan completion events.
+    cd->capabilities[2] = (1 << (APPLE80211_CAP_WME - 16)) |
+        (1 << (APPLE80211_CAP_SHORT_GI_40MHZ - 16)) |
+        (1 << (APPLE80211_CAP_SHORT_GI_20MHZ - 16));
+    // Tahoe WCLDeviceConfiguration::isHeSupported reads byte 17, bit 7.
+    // WCL uses this capability together with the BSS HE IE for PHY reporting.
+    if (caps & IEEE80211_C_HE)
+        cd->capabilities[17] |= 0x80;
+        /* 0.4.68 AWDL 探针：按 boot-arg 掩码打开 capabilities[6] 里的候选位（默认 0x08） */
+        {
+            uint32_t capMask = 0;
+            if (mwx_awdl_probe(&capMask) && capMask) {
+                cd->capabilities[6] |= (uint8_t)capMask;
+                this->setProperty("SP43CapB6", (UInt64)cd->capabilities[6], 8);
+            }
+        }
+#else
+    cd->capabilities[2] = 0xFF; // BURST, WME, SHORT_GI_40MHZ, SHORT_GI_20MHZ, WOW, TSN, ?, ?
+    cd->capabilities[3] = 0x2B;
+    cd->capabilities[5] = 0x40;
+    cd->capabilities[6] = (
+//                           1 |    //MFP capable
+                           0x8 |
+                           0x4 |
+                           0x80
+                           );
+    *(uint16_t *)&cd->capabilities[8] = 0x201;
+//
+//    cd->capabilities[2] |= 0x10;
+//    cd->capabilities[5] |= 0x1;
+//
+//    cd->capabilities[2] |= 0x2;
+//
+//    cd->capabilities[3] |= 0x20;
+//
+//    cd->capabilities[0] |= 0x80;
+//
+//    cd->capabilities[3] |= 0x80;
+//    cd->capabilities[4] |= 0x4;
+//
+//    cd->capabilities[4] |= 0x1;
+//    cd->capabilities[3] |= 0x1;
+//    cd->capabilities[6] |= 0x8;
+//
+//    cd->capabilities[3] |= 3;
+//    cd->capabilities[4] |= 2;
+//    cd->capabilities[6] |= 0x10;
+//    cd->capabilities[5] |= 0x20;
+//    cd->capabilities[5] |= 0x80;
+//
+//    if (cd->capabilities[6] & 0x20) {
+//        cd->capabilities[2] |= 8;
+//    }
+//    cd->capabilities[5] |= 8;
+//    cd->capabilities[8] |= 2;
+//
+//    cd->capabilities[11] |= (2 | 4 | 8 | 0x10 | 0x20 | 0x40 | 0x80);
+
+#endif
+    return kIOReturnSuccess;
+}
+
+IOReturn AirportItlwm::
+getDRIVER_VERSION(OSObject *object,
+                                  struct apple80211_version_data *hv)
+{
+    if (!hv)
+        return kIOReturnError;
+    hv->version = APPLE80211_VERSION;
+    snprintf(hv->string, sizeof(hv->string), "itlwm: %s%s fw: %s", ITLWM_VERSION, GIT_COMMIT, fHalService->getDriverInfo()->getFirmwareVersion());
+    hv->string_len = strlen(hv->string);
+    return kIOReturnSuccess;
+}
+
+IOReturn AirportItlwm::
+getHARDWARE_VERSION(OSObject *object,
+                                    struct apple80211_version_data *hv)
+{
+    if (!hv)
+        return kIOReturnError;
+    hv->version = APPLE80211_VERSION;
+    strncpy(hv->string, fHalService->getDriverInfo()->getFirmwareVersion(), sizeof(hv->string));
+    hv->string_len = strlen(fHalService->getDriverInfo()->getFirmwareVersion());
+    return kIOReturnSuccess;
+}
+
+IOReturn AirportItlwm::
+getCOUNTRY_CODE(OSObject *object,
+                                struct apple80211_country_code_data *cd)
+{
+    char user_override_cc[3];
+    const char *cc_fw = fHalService->getDriverInfo()->getFirmwareCountryCode();
+
+    if (!cd)
+        return kIOReturnError;
+    cd->version = APPLE80211_VERSION;
+    memset(user_override_cc, 0, sizeof(user_override_cc));
+    PE_parse_boot_argn("itlwm_cc", user_override_cc, 3);
+    /* user_override_cc > firmware_cc > geo_location_cc */
+    strncpy((char*)cd->cc, user_override_cc[0] ? user_override_cc : ((cc_fw[0] == 'Z' && cc_fw[1] == 'Z' && geo_location_cc[0]) ? geo_location_cc : cc_fw), sizeof(cd->cc));
+    return kIOReturnSuccess;
+}
+
+IOReturn AirportItlwm::
+setCOUNTRY_CODE(OSObject *object, struct apple80211_country_code_data *data)
+{
+#ifdef AIRPORT_WCL
+    if (!data)
+        return kIOReturnBadArgument;
+    if (data->cc[0] != 'x' && data->cc[0] != 'X' &&
+        memcmp(geo_location_cc, data->cc, sizeof(geo_location_cc)) != 0) {
+        memcpy(geo_location_cc, data->cc, sizeof(geo_location_cc));
+        if (fNetIf)
+            static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->handleWCLEvent(
+                IEEE80211_EVT_COUNTRY_CODE_UPDATE, nullptr);
+    }
+#else
+    XYLog("%s cc=%s\n", __FUNCTION__, data->cc);
+    if (data && data->cc[0] != 120 && data->cc[0] != 88) {
+        memcpy(geo_location_cc, data->cc, sizeof(geo_location_cc));
+        fNetIf->postMessage(APPLE80211_M_COUNTRY_CODE_CHANGED, NULL, 0, 0);
+    }
+#endif
+    return kIOReturnSuccess;
+}
+
+IOReturn AirportItlwm::
+getPOWER(OSObject *object,
+                         struct apple80211_power_data *pd)
+{
+    if (!pd)
+        return kIOReturnError;
+    pd->version = APPLE80211_VERSION;
+    pd->num_radios = 4;
+    pd->power_state[0] = power_state;
+    pd->power_state[1] = power_state;
+    pd->power_state[2] = power_state;
+    pd->power_state[3] = power_state;
+    return kIOReturnSuccess;
+}
+
+IOReturn AirportItlwm::
+setPOWER(OSObject *object,
+                         struct apple80211_power_data *pd)
+{
+#ifdef AIRPORT_WCL
+    if (!pd)
+        return kIOReturnError;
+    IOLog("itlwm: setPOWER: num_radios[%d]  power_state(0:%u  1:%u  2:%u  3:%u)\n", pd->num_radios, pd->power_state[0], pd->power_state[1], pd->power_state[2], pd->power_state[3]);
+    if (pd->num_radios > 0) {
+        bool isRunning = (fHalService->get80211Controller()->ic_ac.ac_if.if_flags & IFF_RUNNING) != 0;
+        if (pd->power_state[0] == 0) {
+            fHalService->get80211Controller()->ic_wcl_mac_reconfig = false;
+            changePowerStateToPriv(kPowerStateOff);
+            if (fHalService->get80211Controller()->ic_ac.ac_if.if_flags & (IFF_UP | IFF_RUNNING)) {
+                net80211_ifstats(fHalService->get80211Controller());
+                disableAdapter(bsdInterface);
+            }
+        } else {
+            changePowerStateToPriv(kPowerStateOn);
+            if (!isRunning)
+                enableAdapter(bsdInterface);
+        }
+        power_state = (pd->power_state[0]);
+    }
+
+    return kIOReturnSuccess;
+#else
+    if (!pd)
+        return kIOReturnError;
+    IOLog("itlwm: setPOWER: num_radios[%d]  power_state(0:%u  1:%u  2:%u  3:%u)\n", pd->num_radios, pd->power_state[0], pd->power_state[1], pd->power_state[2], pd->power_state[3]);
+    if (pd->num_radios > 0) {
+        bool isRunning = (fHalService->get80211Controller()->ic_ac.ac_if.if_flags & (IFF_UP | IFF_RUNNING)) != 0;
+        if (pd->power_state[0] == 0) {
+            changePowerStateToPriv(1);
+            if (isRunning) {
+                net80211_ifstats(fHalService->get80211Controller());
+                disableAdapter(bsdInterface);
+            }
+        } else {
+            changePowerStateToPriv(2);
+            if (!isRunning)
+                enableAdapter(bsdInterface);
+        }
+        power_state = (pd->power_state[0]);
+    }
+
+    return kIOReturnSuccess;
+#endif
+}
+
+SInt32 AirportItlwm::apple80211_ioctl(IO80211SkywalkInterface *interface,unsigned long cmd,void *data, bool b1, bool b2)
+{
+    if (!ml_at_interrupt_context())
+        XYLog("%s cmd: %s b1: %d b2: %d\n", __FUNCTION__, convertApple80211IOCTLToString((unsigned int)cmd), b1, b2);
+#ifdef AIRPORT_WCL
+    return kIOReturnUnsupported;
+#else
+    return super::apple80211_ioctl(interface, cmd, data, b1, b2);
+#endif
+}
+
+SInt32 AirportItlwm::apple80211SkywalkRequest(UInt request,int cmd,IO80211SkywalkInterface *interface,void *data)
+{
+    if (!ml_at_interrupt_context())
+        XYLog("%s 1 cmd: %s request: %d\n", __FUNCTION__, convertApple80211IOCTLToString(cmd), request);
+    return kIOReturnUnsupported;
+}
+
+SInt32 AirportItlwm::apple80211SkywalkRequest(UInt request,int cmd,IO80211SkywalkInterface *interface,void *data,void *)
+{
+    if (!ml_at_interrupt_context())
+        XYLog("%s 2 cmd: %s request: %d\n", __FUNCTION__, convertApple80211IOCTLToString(cmd), request);
+    return kIOReturnUnsupported;
+}
+
+IOReturn AirportItlwm::enableAdapter(IONetworkInterface *netif)
+{
+    if (systemSleeping || cleanupStarted || !halAttached || !fHalService)
+        return kIOReturnNotReady;
+#ifdef AIRPORT_WCL
+    IOReturn status = fHalService->enable(netif);
+    if (status != kIOReturnSuccess)
+        return status;
+#else
+    fHalService->enable(netif);
+#endif
+    if (watchdogTimer && !systemSleeping) {
+        watchdogTimer->enable();
+        watchdogTimer->setTimeoutMS(kWatchDogTimerPeriod);
+    }
+    return kIOReturnSuccess;
+}
+
+void AirportItlwm::disableAdapter(IONetworkInterface *netif)
+{
+    if (watchdogTimer) { watchdogTimer->disable(); watchdogTimer->cancelTimeout(); }
+    if (fHalService && halAttached) fHalService->disable(netif);
+}
+
+IOReturn AirportItlwm::
+tsleepHandler(OSObject* owner, void* arg0, void* arg1, void* arg2, void* arg3)
+{
+    AirportItlwm* dev = OSDynamicCast(AirportItlwm, owner);
+    if (dev == 0)
+        return kIOReturnError;
+
+    if (arg1 == 0) {
+        if (_fCommandGate->commandSleep(arg0, THREAD_INTERRUPTIBLE) == THREAD_AWAKENED)
+            return kIOReturnSuccess;
+        else
+            return kIOReturnTimeout;
+    } else {
+        AbsoluteTime deadline;
+        clock_interval_to_deadline((*(int*)arg1), kNanosecondScale, reinterpret_cast<uint64_t*> (&deadline));
+        if (_fCommandGate->commandSleep(arg0, deadline, THREAD_INTERRUPTIBLE) == THREAD_AWAKENED)
+            return kIOReturnSuccess;
+        else
+            return kIOReturnTimeout;
+    }
+}
+
+bool AirportItlwm::initPCIPowerManagment(IOPCIDevice *provider)
+{
+    UInt16 reg16;
+
+    reg16 = provider->configRead16(kIOPCIConfigCommand);
+
+    reg16 |= ( kIOPCICommandBusMaster       |
+               kIOPCICommandMemorySpace     |
+               kIOPCICommandMemWrInvalidate );
+
+    reg16 &= ~kIOPCICommandIOSpace;  // disable I/O space
+
+    provider->configWrite16( kIOPCIConfigCommand, reg16 );
+    provider->findPCICapability(kIOPCIPowerManagementCapability,
+                                &pmPCICapPtr);
+    if (pmPCICapPtr) {
+        UInt16 pciPMCReg = provider->configRead32( pmPCICapPtr ) >> 16;
+        if (pciPMCReg & kPCIPMCPMESupportFromD3Cold)
+            magicPacketSupported = true;
+        provider->configWrite16((pmPCICapPtr + 4), 0x8000 );
+        IOSleep(10);
+    }
+    return true;
+}
+
+static IOPMPowerState powerStateArray[kPowerStateCount] =
+{
+    {1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {1, kIOPMDeviceUsable, kIOPMPowerOn, kIOPMPowerOn, 0, 0, 0, 0, 0, 0, 0, 0}
+};
+
+void AirportItlwm::unregistPM()
+{
+    if (powerOffThreadCall) {
+        thread_call_free(powerOffThreadCall);
+        powerOffThreadCall = NULL;
+    }
+    if (powerOnThreadCall) {
+        thread_call_free(powerOnThreadCall);
+        powerOnThreadCall = NULL;
+    }
+}
+
+IOReturn AirportItlwm::setPowerState(unsigned long powerStateOrdinal, IOService *policyMaker)
+{
+    IOReturn result = IOPMAckImplied;
+
+    // The superclass registers PM before HAL/interface construction is done.
+    if (!startupComplete || cleanupStarted)
+        return result;
+
+    if (pmPowerState == powerStateOrdinal)
+        return result;
+    switch (powerStateOrdinal) {
+        case kPowerStateOff:
+            if (powerOffThreadCall) {
+                retain();
+                if (thread_call_enter(powerOffThreadCall))
+                    release();
+                result = 30000000;
+            }
+            break;
+        case kPowerStateOn:
+            if (powerOnThreadCall) {
+                retain();
+                if (thread_call_enter(powerOnThreadCall))
+                    release();
+                result = 30000000;
+            }
+            break;
+
+        default:
+            break;
+    }
+    return result;
+}
+
+IOReturn AirportItlwm::setWakeOnMagicPacket(bool active)
+{
+    magicPacketEnabled = active;
+    return kIOReturnSuccess;
+}
+
+static void handleSetPowerStateOff(thread_call_param_t param0,
+                             thread_call_param_t param1)
+{
+    AirportItlwm *self = (AirportItlwm *)param0;
+
+    if (param1 == 0)
+    {
+        self->getCommandGate()->runAction([](OSObject *owner, void *, void *, void *, void *) -> IOReturn {
+            static_cast<AirportItlwm *>(owner)->prepareForSleep();
+            return kIOReturnSuccess;
+        });
+        if (self->fHalService) self->fHalService->drainForSleep();
+        self->getCommandGate()->runAction((IOCommandGate::Action)
+                                           handleSetPowerStateOff,
+                                           (void *) 1);
+    }
+    else
+    {
+        self->setPowerStateOff();
+        self->release();
+    }
+}
+
+static void handleSetPowerStateOn(thread_call_param_t param0,
+                            thread_call_param_t param1)
+{
+    AirportItlwm *self = (AirportItlwm *) param0;
+
+    if (param1 == 0)
+    {
+        self->getCommandGate()->runAction((IOCommandGate::Action)
+                                           handleSetPowerStateOn,
+                                           (void *) 1);
+    }
+    else
+    {
+        self->setPowerStateOn();
+        self->release();
+    }
+}
+
+IOReturn AirportItlwm::registerWithPolicyMaker(IOService *policyMaker)
+{
+    IOReturn ret;
+
+    pmPowerState = kPowerStateOn;
+    pmPolicyMaker = policyMaker;
+
+    powerOffThreadCall = thread_call_allocate(
+                                            (thread_call_func_t)handleSetPowerStateOff,
+                                            (thread_call_param_t)this);
+    powerOnThreadCall  = thread_call_allocate(
+                                            (thread_call_func_t)handleSetPowerStateOn,
+                                              (thread_call_param_t)this);
+    ret = pmPolicyMaker->registerPowerDriver(this,
+                                             powerStateArray,
+                                             kPowerStateCount);
+    return ret;
+}
+
+void AirportItlwm::pollAction(IOTimerEventSource *timer)
+{
+    if (cleanupStarted || !startupComplete || !halAttached || !fHalService)
+        return;
+    // During queue drain, MCU replies still need service. suspendHardware()
+    // closes this last producer before acknowledging the power transition.
+    if (pmPowerState == kPowerStateOn) {
+        fHalService->pollInterrupts();
+        timer->setTimeoutMS(pollIntervalMS);
+    }
+}
+
+void AirportItlwm::prepareForSleep()
+{
+    if (systemSleeping || !halAttached || !fHalService) return;
+    traceStage("pm:prepare-begin");
+    systemSleeping = true;
+    struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
+    sleepWasUp = (ifp->if_flags & IFF_UP) != 0;
+    if (watchdogTimer) { watchdogTimer->disable(); watchdogTimer->cancelTimeout(); }
+    if (scanSource) scanSource->cancelTimeout();
+#ifdef AIRPORT_WCL
+    if (fNetIf && interfaceInitialized)
+        static_cast<AirportItlwmSkywalkInterface *>(fNetIf)->pauseWCLForSleep();
+#endif
+    traceStage("pm:workers-draining");
+}
+
+void AirportItlwm::setPowerStateOff()
+{
+    traceStage("pm:disable-adapter");
+    if (halAttached && fHalService) disableAdapter(bsdInterface);
+    if (pollTimer) { pollTimer->disable(); pollTimer->cancelTimeout(); }
+    IOReturn r = halAttached && fHalService ? fHalService->suspendHardware() : kIOReturnNotReady;
+    XYLog("[SP5] suspendHardware result=0x%x\n", r);
+    setProperty("SP5SuspendResult", (UInt64)(UInt32)r, 32);
+    pmPowerState = kPowerStateOff;
+    traceStage("pm:suspended");
+    if (pmPolicyMaker) pmPolicyMaker->acknowledgeSetPowerState();
+}
+
+void AirportItlwm::setPowerStateOn()
+{
+    traceStage("pm:resume-begin");
+    IOReturn r = halAttached && fHalService ? fHalService->resumeHardware() : kIOReturnNotReady;
+    XYLog("[SP5] resumeHardware result=0x%x\n", r);
+    setProperty("SP5ResumeResult", (UInt64)(UInt32)r, 32);
+    pmPowerState = kPowerStateOn;
+    if (r == kIOReturnSuccess) {
+        systemSleeping = false;
+        if (pollTimer) { pollTimer->enable(); pollTimer->setTimeoutMS(pollIntervalMS); }
+        if (sleepWasUp) {
+            traceStage("pm:adapter-restart");
+            r = enableAdapter(bsdInterface);
+            XYLog("[SP5] adapter restart result=0x%x\n", r);
+        }
+    } else {
+        /*
+         * A wake that cannot restore the device context used to leave Wi-Fi
+         * offline until the next reboot: the HAL stayed marked suspended, so
+         * enable() refused from then on and even a manual Wi-Fi power cycle
+         * could not recover. Hand the device back and let the ordinary
+         * bring-up path (preinit, WFSYS reset, firmware download) rebuild it.
+         */
+        UInt32 reason = fHalService ? fHalService->resumeFailReason() : 0;
+        setProperty("SP5ResumeFailReason", (UInt64)reason, 32);
+        XYLog("[SP5] resume failed reason=%u; rebuilding device\n", reason);
+        if (fHalService) fHalService->abandonResume();
+        systemSleeping = false;
+        if (pollTimer) { pollTimer->enable(); pollTimer->setTimeoutMS(pollIntervalMS); }
+        if (sleepWasUp) {
+            traceStage("pm:rebuild-after-wake");
+            r = enableAdapter(bsdInterface);
+            XYLog("[SP5] wake rebuild result=0x%x\n", r);
+        }
+    }
+    // A lost firmware/DMA context leaves Wi-Fi offline, not a forced reset
+    // of unknown rings. Preserve the result and let the system finish waking.
+    traceStage(r == kIOReturnSuccess ? "pm:resumed" : "pm:resume-failed-offline");
+    if (pmPolicyMaker) pmPolicyMaker->acknowledgeSetPowerState();
+}

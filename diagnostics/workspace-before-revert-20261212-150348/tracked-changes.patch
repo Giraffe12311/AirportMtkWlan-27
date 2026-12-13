@@ -1,0 +1,708 @@
+diff --git a/src093/AirportMtkWlan/AirportItlwmV2.cpp b/src093/AirportMtkWlan/AirportItlwmV2.cpp
+index cb4a8f2..e3b6332 100644
+--- a/src093/AirportMtkWlan/AirportItlwmV2.cpp
++++ b/src093/AirportMtkWlan/AirportItlwmV2.cpp
+@@ -255,8 +255,15 @@ void AirportItlwm::traceStage(const char *stage)
+ 
+ void AirportItlwm::releaseAll()
+ {
++    if (fHalService && fHalService->attachResourcesPinned()) {
++        interfaceStartReady = false;
++        startupComplete = false;
++        systemSleeping = true;
++        return;
++    }
+     if (cleanupStarted) return;
+     cleanupStarted = true;
++    interfaceStartReady = false;
+     startupComplete = false;
+     systemSleeping = true;
+     traceStage("cleanup:begin");
+@@ -339,6 +346,8 @@ void AirportItlwm::releaseAll()
+     OSSafeReleaseNULL(driverDataPathPipe);
+     OSSafeReleaseNULL(driverSnapshotsPipe);
+     unregistPM();
++    // All producers/interfaces are stopped; break HAL -> controller ownership.
++    if (fHalService) fHalService->unbindController();
+     // probe() retains the wrapper's HAL; this is only our reference.
+     OSSafeReleaseNULL(fHalService);
+     if (_fCommandGate) {
+@@ -463,6 +472,7 @@ bool AirportItlwm::init(OSDictionary *properties)
+     driverFaultReporter = nullptr;
+     halAttached = interfaceInitialized = skywalkAttached = nativeInterfaceAttached = false;
+     cleanupStarted = systemSleeping = sleepWasUp = startupComplete = false;
++    interfaceStartReady = false;
+     ownsWorkLoopReference = false;
+     awdlSyncEnable = true;
+     power_state = 0;
+@@ -1392,6 +1402,13 @@ bool AirportItlwm::startImpl(IOService *provider)
+     traceStage("start:hal-attach");
+     if (!fHalService->attach(pciNub)) {
+         XYLog("attach fail\n");
++        if (fHalService->attachQuarantined()) {
++            /* Worker still owns HAL dependencies; quarantine until reboot. */
++            interfaceStartReady = false;
++            startupComplete = false;
++            systemSleeping = true;
++            return false;
++        }
+         mtk27_clear_crash();          /* clean failure: do not skip next boot */
+         super::stop(pciNub);
+         releaseAll();
+@@ -1561,7 +1578,9 @@ bool AirportItlwm::startImpl(IOService *provider)
+     MTK27_MARK("before-netif-start");
+     MTK27_GATE(13, "fNetIf->start");
+     traceStage("start:native-interface-start");
++    interfaceStartReady = true;
+     if (!fNetIf->start(this)) {
++        interfaceStartReady = false;
+         super::stop(provider);
+         releaseAll();
+         XYLog("[SP5] START FAIL line=%u\n", __LINE__);
+@@ -1609,7 +1628,13 @@ bool AirportItlwm::startImpl(IOService *provider)
+     memcpy(fNetIf->mExpansionData2->fRegistrationInfo, &registInfo, sizeof(registInfo));
+     if (fNetIf->getInterfaceRole() == 1)
+         fNetIf->deferBSDAttach(true);
+-    fNetIf->start(this);
++    interfaceStartReady = true;
++    if (!fNetIf->start(this)) {
++        interfaceStartReady = false;
++        super::stop(provider);
++        releaseAll();
++        return false;
++    }
+ 
+ #endif
+     setLinkStatus(kIONetworkLinkValid);
+@@ -1640,6 +1665,14 @@ bool AirportItlwm::startImpl(IOService *provider)
+ 
+ void AirportItlwm::stop(IOService *provider)
+ {
++    if (fHalService && fHalService->attachResourcesPinned()) {
++        interfaceStartReady = false;
++        startupComplete = false;
++        systemSleeping = true;
++        return;
++    }
++    interfaceStartReady = false;
++    startupComplete = false;
+     traceStage("stop:begin");
+     super::stop(provider);
+     releaseAll();
+diff --git a/src093/AirportMtkWlan/AirportItlwmV2.hpp b/src093/AirportMtkWlan/AirportItlwmV2.hpp
+index 263ad7c..f5cfe35 100644
+--- a/src093/AirportMtkWlan/AirportItlwmV2.hpp
++++ b/src093/AirportMtkWlan/AirportItlwmV2.hpp
+@@ -318,25 +318,12 @@ public:
+      */
+     bool mtkInterfaceStartAllowed() const
+     {
+-        /*
+-         * 0.6.58 收紧：只用 cleanupStarted 判断，不再要求 startupComplete。
+-         *
+-         * 原因：接口（fNetIf）在 start 过程中（gate 11 附近）就已 registerService，
+-         * 而 startupComplete 要到 start 末尾（gate 14 之后）才置真。若用
+-         * "startupComplete && !cleanupStarted"，config 线程在此期间启动接口会被
+-         * 误拒 → 正常开机也可能丢 Wi-Fi（回归风险）。
+-         *
+-         * 而 panic 的真实成因是"控制器已被 releaseAll/free 拆掉"——那时
+-         * cleanupStarted 一定为 true。只判这一项即可挡住 panic，
+-         * 且对正常启动零影响。
+-         *
+-         * 0.6.59：恢复完整生命周期判断。配合 startupComplete 提前置真
+-         * （registerService 之前），接口只有在"控制器初始化完成(startupComplete)
+-         * 且未清理(cleanupStarted)、不在睡眠(systemSleeping)"时才允许 start()。
+-         */
+-        return startupComplete && !cleanupStarted && !systemSleeping;
++        // Interface start runs inside startImpl(), before startupComplete.
++        // Open this phase only once HAL and registration resources are ready.
++        return interfaceStartReady && !cleanupStarted && !systemSleeping;
+     }
+     bool cleanupStarted = false;
++    bool interfaceStartReady = false;
+     bool startupComplete = false;
+     IOTimerEventSource *pollTimer = nullptr;
+     UInt32 pollIntervalMS = 10;
+diff --git a/src093/AirportMtkWlan/IOPCIEDeviceWrapper.cpp b/src093/AirportMtkWlan/IOPCIEDeviceWrapper.cpp
+index ac336ba..62fae02 100644
+--- a/src093/AirportMtkWlan/IOPCIEDeviceWrapper.cpp
++++ b/src093/AirportMtkWlan/IOPCIEDeviceWrapper.cpp
+@@ -55,10 +55,11 @@ static void pciMsiXClearAndSet(IOPCIDevice *device, UInt8 msixCap, UInt16 clear,
+ }
+ 
+ extern IOWorkLoop *_fWorkloop;
++static IOPCIEDeviceWrapper *wrapperOwner = nullptr;
+ 
+ IOWorkLoop *IOPCIEDeviceWrapper::getWorkLoop() const
+ {
+-    return _fWorkloop;
++    return ownedWorkLoop;
+ }
+ 
+ IOService* IOPCIEDeviceWrapper::
+@@ -153,12 +154,19 @@ start(IOService *provider)
+ {
+     XYLog("%s\n", __PRETTY_FUNCTION__);
+     mtk_nv_mark(9110);   /* start 进入 */
++    IOPCIEDeviceWrapper *expected = nullptr;
++    if (!__atomic_compare_exchange_n(&wrapperOwner, &expected, this, false,
++                                    __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
++        return false;
+     ownedWorkLoop = IO80211WorkQueue::workQueue();
+-    _fWorkloop = static_cast<IO80211WorkQueue *>(ownedWorkLoop);
+-    if (!ownedWorkLoop) return false;
+-    if (!super::start(provider)) {
++    if (!ownedWorkLoop || !super::start(provider)) {
++        OSSafeReleaseNULL(ownedWorkLoop);
++        expected = this;
++        (void)__atomic_compare_exchange_n(&wrapperOwner, &expected,
++            (IOPCIEDeviceWrapper *)nullptr, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+         return false;
+     }
++    _fWorkloop = ownedWorkLoop;
+     mtk_nv_mark(9111);   /* super::start 返回 */
+     IOLog("%s::super start succeed\n", getName());
+     UInt8 builtIn = 0;
+@@ -175,6 +183,10 @@ void IOPCIEDeviceWrapper::
+ stop(IOService *provider)
+ {
+     XYLog("%s\n", __PRETTY_FUNCTION__);
++    if (halQuarantined()) {
++        XYLog("%s: HAL attach quarantined; keep provider alive until reboot\n", __FUNCTION__);
++        return;
++    }
+     PMstop();
+     super::stop(provider);
+ }
+@@ -182,14 +194,22 @@ stop(IOService *provider)
+ IOReturn IOPCIEDeviceWrapper::
+ setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice)
+ {
++    if (halQuarantined()) {
++        XYLog("%s: HAL attach quarantined; acknowledge without touching PM state\n", __FUNCTION__);
++        return IOPMAckImplied;
++    }
+     return IOPMAckImplied;
+ }
+ 
+ // Controller probe retains its own HAL/workloop references.
+ void IOPCIEDeviceWrapper::free()
+ {
++    // A quarantined worker pins this wrapper; free cannot be reached until safe.
+     OSSafeReleaseNULL(fHalService);
+     if (_fWorkloop == ownedWorkLoop) _fWorkloop = nullptr;
+     OSSafeReleaseNULL(ownedWorkLoop);
++    IOPCIEDeviceWrapper *expected = this;
++    (void)__atomic_compare_exchange_n(&wrapperOwner, &expected,
++        (IOPCIEDeviceWrapper *)nullptr, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+     super::free();
+ }
+diff --git a/src093/AirportMtkWlan/IOPCIEDeviceWrapper.hpp b/src093/AirportMtkWlan/IOPCIEDeviceWrapper.hpp
+index b8758e9..e0b9b60 100644
+--- a/src093/AirportMtkWlan/IOPCIEDeviceWrapper.hpp
++++ b/src093/AirportMtkWlan/IOPCIEDeviceWrapper.hpp
+@@ -25,6 +25,9 @@ public:
+     virtual bool start(IOService *provider) override;
+     virtual void stop(IOService *provider) override;
+     virtual void free() override;
++    bool halQuarantined() const {
++        return fHalService != nullptr && fHalService->attachResourcesPinned();
++    }
+     virtual IOWorkLoop* getWorkLoop() const override;
+     virtual IOReturn setPowerState(
+         unsigned long powerStateOrdinal,
+diff --git a/src093/SimpleMtkWlan/hal_mwx/MtkMwx.cpp b/src093/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
+index 85593c3..9ee926a 100644
+--- a/src093/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
++++ b/src093/SimpleMtkWlan/hal_mwx/MtkMwx.cpp
+@@ -255,6 +255,8 @@ mtk27_prep_mode(void)
+ 	return mtk_prep_mode_val;
+ }
+ 
++extern "C" uint64_t mtk_dma_smoketest(uint64_t);
++extern "C" int mtk_dma_smoketest2(void);
+ extern "C" int
+ mtk_att_stage(void)
+ {
+@@ -5107,6 +5109,8 @@ mwx_attach(struct device *parent, struct device *self, void *aux)
+ 		/* HAL detach owns the mapping on failure. */
+ 		return false;
+ 	}
++	// Detach owns the mapped handle even before event-source establishment.
++	sc->sc_ih = ih;
+ 	MWX_DEV_LOG(sc, "attach interrupt mapped source=%s\n",
+ 	    pci_intr_string(pa->pa_pc, ih));
+ 	MXMARK("attach:intr-mapped");
+@@ -5141,9 +5145,8 @@ mwx_attach(struct device *parent, struct device *self, void *aux)
+ 	mwx_write(sc, MT_WFDMA0_HOST_INT_ENA, 0);
+ 	mwx_write(sc, MT_PCIE_MAC_INT_ENABLE, 0xff);
+ 
+-	sc->sc_ih = pci_intr_establish(pa->pa_pc, ih, IPL_NET,
+-	    mwx_intr, sc, DEVNAME(sc));
+-	if (sc->sc_ih == NULL) {
++	if (pci_intr_establish(pa->pa_pc, ih, IPL_NET,
++	    mwx_intr, sc, DEVNAME(sc)) == NULL) {
+ 		printf("%s: can't establish interrupt\n", DEVNAME(sc));
+ 		goto fail;
+ 	}
+@@ -5559,7 +5562,7 @@ mwx_txwi_free(struct mwx_softc *sc)
+ 			struct mwx_txwi *mt = &q->mt_data[i];
+ 			bus_dmamap_destroy(sc->sc_dmat, mt->mt_map);
+ 			m_freem(mt->mt_mbuf);
+-			if (i >= MT_PACKET_ID_FIRST)
++			if (mt->mt_inlist)
+ 				LIST_REMOVE(mt, mt_entry);
+ 		}
+ 		free(q->mt_data, M_DEVBUF, q->mt_count * sizeof(*q->mt_data));
+@@ -5581,6 +5584,7 @@ mwx_txwi_free(struct mwx_softc *sc)
+ 	if (q->mt_map != NULL)
+ 		bus_dmamem_free(sc->sc_dmat, &q->mt_seg, 1);
+ 
++	bus_dmamap_destroy(sc->sc_dmat, q->mt_map);
+ 	memset(q, 0, sizeof(*q));
+ }
+ 
+@@ -5795,6 +5799,18 @@ mwx_queue_alloc(struct mwx_softc *sc, struct mwx_queue *q, int count,
+ 		goto fail;
+ 	}
+ 
++	q->mq_segs = (bus_dma_segment_t *)mallocarray(nsegs,
++	    sizeof(bus_dma_segment_t), M_DEVBUF, M_NOWAIT);
++	if (q->mq_segs == NULL) {
++		printf("%s: could not save desc segments\n", DEVNAME(sc));
++		bus_dmamem_free(sc->sc_dmat, segs, nsegs);
++		error = ENOMEM;
++		goto fail;
++	}
++	memcpy(q->mq_segs, segs, nsegs * sizeof(bus_dma_segment_t));
++	q->mq_nsegs = nsegs;
++	q->mq_seglen = size;
++
+ 	error = bus_dmamem_map(sc->sc_dmat, segs, nsegs, size,
+ 	    (void **)&q->mq_desc, BUS_DMA_NOWAIT);
+ 	if (error != 0) {
+@@ -5818,16 +5834,6 @@ mwx_queue_alloc(struct mwx_softc *sc, struct mwx_queue *q, int count,
+ 		error = ENOMEM;
+ 		goto fail;
+ 	}
+-	q->mq_segs = (bus_dma_segment_t *)mallocarray(nsegs,
+-	    sizeof(bus_dma_segment_t), M_DEVBUF, M_NOWAIT);
+-	if (q->mq_segs == NULL) {
+-		printf("%s: could not save desc segments\n", DEVNAME(sc));
+-		error = ENOMEM;
+-		goto fail;
+-	}
+-	memcpy(q->mq_segs, segs, nsegs * sizeof(bus_dma_segment_t));
+-	q->mq_nsegs = nsegs;
+-	q->mq_seglen = size;
+ 
+ 	q->mq_data = (struct mwx_queue_data *)mallocarray(count, sizeof(*q->mq_data),
+ 	    M_DEVBUF, M_NOWAIT | M_ZERO);
+@@ -6011,6 +6017,7 @@ mwx_queue_free(struct mwx_softc *sc, struct mwx_queue *q)
+ 		q->mq_seglen = 0;
+ 	}
+ 
++	bus_dmamap_destroy(sc->sc_dmat, q->mq_map);
+ 	memset(q, 0, sizeof(*q));
+ }
+ 
+@@ -7723,10 +7730,11 @@ mwx_init_hardware(struct mwx_softc *sc)
+ 	/* reset dma */
+ 	MWX_DEV_LOG(sc, "hardware init recovery dma reset start\n");
+ 	MXMARK("hw:recovery-dma-reset-before");
+-	if (MTK27_TRACE_ON()) {
+-		MWX_DEV_LOG(sc, "hardware init recovery dma reset skipped (trace)\n");
+-		return EAGAIN;
+-	}
++	/*
++	 * Trace mode must not change hardware cleanup semantics.  Skipping this
++	 * reset leaves WFDMA enabled with stale ring ownership, so a retry starts
++	 * against the previous firmware state and can hang during the next boot.
++	 */
+ 	rv = mwx_dma_reset(sc, 1);
+ 	if (rv != 0) {
+ 		MWX_DEV_LOG(sc, "hardware init recovery dma reset failed error=%d\n",
+@@ -11565,69 +11573,20 @@ MtkMwx::mwx_match(IOPCIDevice *device)
+  * still comes up: a hang then costs 25 seconds instead of a dead machine,
+  * while the last MTK27MARK line keeps showing the step that wedged.
+  */
+-static volatile int mtk_wk_done;
+-static volatile int mtk_wk_ok;
+-static volatile int mtk_wk_wedged;
+-static MtkMwx *mtk_wk_self;
+-static IOPCIDevice *mtk_wk_dev;
+-
+-static void
+-mtk_attach_worker(void *, wait_result_t)
+-{
+-	MtkMwx *self = mtk_wk_self;
+-
+-	MXMARK("hal:worker-enter");
+-	mtk_wk_ok = self->mtkAttachBody(mtk_wk_dev) ? 1 : 0;
+-	MXMARK(mtk_wk_ok ? "hal:worker-ok" : "hal:worker-fail");
+-	mtk_wk_done = 1;
+-}
+-
+-/*
+- * Everything that can wedge on 27 runs on the worker thread: malloc,
+- * taskq_init(), getMainWorkLoop() and mwx_attach().  The boot thread only
+- * starts the worker and waits a bounded time, so a wedged worker costs 25
+- * seconds instead of a machine that never boots.
+- */
+ bool
+ MtkMwx::attach(IOPCIDevice *device)
+ {
+-	thread_t th;
+-	int waited = 0;
+-
+-	MWX_LOG("HAL attach begin device=%p\n", (void *)device);
+-	MXMARK("hal:attach-begin");
+-	if (mtk_att_stage() <= 0) {
+-		printf("SimpleMtkWlan-mwx: mtk_att<=0 -> attach skipped (safe boot)\n");
+-		return false;
+-	}
+-	mtk_prep_advance();
+-
+-	mtk_wk_self = this;
+-	mtk_wk_dev = device;
+-	mtk_wk_done = 0;
+-	mtk_wk_ok = 0;
+-	if (kernel_thread_start((thread_continue_t)mtk_attach_worker, NULL, &th)
+-	    != KERN_SUCCESS) {
+-		printf("SimpleMtkWlan-mwx: MTK27 worker thread failed, "
+-		    "running attach inline\n");
+-		MXMARK("hal:worker-nostart");
+-		return mtkAttachBody(device);
+-	}
+-	thread_deallocate(th);
+-	MXMARK("hal:worker-started");
+-	while (!mtk_wk_done && waited < 25000) {
+-		IOSleep(100);
+-		waited += 100;
+-	}
+-	if (!mtk_wk_done) {
+-		mtk_wk_wedged = 1;
+-		printf("SimpleMtkWlan-mwx: MTK27 attach TIMEOUT after 25s, "
+-		    "abandoning driver so the system can boot\n");
+-		MXMARK("hal:attach-timeout-25s");
+-		return false;
+-	}
+-	MWX_LOG("HAL attach result ok=%d\n", mtk_wk_ok);
+-	return mtk_wk_ok != 0;
++    MWX_LOG("HAL attach begin device=%p (synchronous diagnostic mode)\n",
++        (void *)device);
++    MXMARK("hal:attach-begin");
++    if (mtk_att_stage() <= 0 || !device || !attachState.begin())
++        return false;
++    mtk_prep_advance();
++    attachDevice = device;
++    bool ok = mtkAttachBody(device);
++    MXMARK(ok ? "hal:body-ok" : "hal:body-fail");
++    attachState.finish(ok);
++    return ok;
+ }
+ 
+ /* Attach body. Runs on the worker thread only (see MtkMwx::attach above). */
+@@ -11635,6 +11594,15 @@ bool
+ MtkMwx::mtkAttachBody(IOPCIDevice *device)
+ {
+ 	MXMARK("hal:body-enter");
++	MtkMwx *expectedHal = NULL;
++	if (!__atomic_compare_exchange_n(&gMwxHal, &expectedHal, this, false,
++	    __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
++		MWX_LOG("HAL global owner already held; leave device offline\n");
++		MXMARK("hal:global-owner-busy");
++
++		return false;
++	}
++
+ 	if (com == NULL)
+ 		com = (struct mwx_softc *)malloc(sizeof(*com), M_DEVBUF, M_WAITOK | M_ZERO);
+ 	if (pci == NULL)
+@@ -11651,8 +11619,10 @@ MtkMwx::mtkAttachBody(IOPCIDevice *device)
+ 
+ 	/* One-shot: which allocator can still hand out memory below 4 GB. */
+ 	mtk27_probe_alloc();
+-	if (mtk_att_stage() <= 1)
++	if (mtk_att_stage() <= 1) {
++		releaseAll();
+ 		return false;
++	}
+ 
+ 	MXMARK("hal:taskq-enter");
+ 	if (!taskq_init()) {
+@@ -11661,10 +11631,25 @@ MtkMwx::mtkAttachBody(IOPCIDevice *device)
+ 		return false;
+ 	}
+ 	MXMARK("hal:taskq-ready");
+-	if (mtk_att_stage() <= 2)
+-		return false;
++	/* taskq_init succeeded; all later early returns must own cleanup. */
+ 	taskQueueOwned = true;
+-	gMwxHal = this;
++	if (mtk_att_stage() == 26) {
++		int ok = mtk_dma_smoketest2();
++		printf("SimpleMtkWlan-mwx: MTK27 dmasz done ok=%d/7\n", ok);
++		detach(device);
++		return false;
++	}
++	if (mtk_att_stage() == 25) {
++		uint64_t pa = mtk_dma_smoketest(0x10000);
++		mtk27_mark_fmt_c("dmatest pa=0x%llx", (unsigned long long)pa);
++		printf("SimpleMtkWlan-mwx: MTK27 dmatest pa=0x%llx\n", (unsigned long long)pa);
++		detach(device);
++		return false;
++	}
++	if (mtk_att_stage() <= 2) {
++		detach(device);
++		return false;
++	}
+ 	com->sc_regdev = device;
+ 	pci->pa_tag = device;
+ 	MXMARK("hal:getworkloop-enter");
+@@ -11675,11 +11660,15 @@ MtkMwx::mtkAttachBody(IOPCIDevice *device)
+ 	strlcpy(com->sc_dev.dv_xname, "mwx0", sizeof(com->sc_dev.dv_xname));
+ 	MWX_LOG("HAL attach pci_id=0x%08x workloop=%p\n",
+ 	    pci->pa_id, (void *)pci->workloop);
+-	if (mtk_att_stage() <= 3)
++	if (mtk_att_stage() <= 3) {
++		detach(device);
+ 		return false;
++	}
+ 	if (!mwx_attach(NULL, (struct device *)com, pci)) {
+-		MWX_LOG("HAL attach failed inside mwx_attach\n");
++		MWX_LOG("HAL attach failed inside mwx_attach; cleaning partial resources\n");
+ 		MXMARK("hal:mwx-attach-fail");
++		/* mwx_attach documents that its caller owns partial cleanup. */
++		detach(device);
+ 		return false;
+ 	}
+ 	MWX_LOG("HAL attach complete\n");
+@@ -11699,12 +11688,15 @@ MtkMwx::detach(IOPCIDevice *device)
+     }
+     struct ifnet *ifp = &com->sc_ic.ic_if;
+     com->sc_detaching = true;
+-    timeout_del(&com->sc_reset_to);
++    if (com->sc_reset_to)
++        timeout_del(&com->sc_reset_to);
+     /* Keep interrupts alive while in-flight MCU requests finish. */
+-    taskq_quiesce(com->sc_nswq);
++    if (com->sc_nswq)
++        taskq_quiesce(com->sc_nswq);
+     if (taskQueueOwned) taskq_quiesce(systq);
+     if (ifp->if_flags & IFF_RUNNING) mwx_stop(ifp);
+-    timeout_free(&com->sc_reset_to);
++    if (com->sc_reset_to)
++        timeout_free(&com->sc_reset_to);
+     /* No interrupt callback may access buffers during their destruction. */
+     if (com->sc_ih) {
+         pci_intr_disestablish(pci->pa_pc, com->sc_ih);
+@@ -11714,11 +11706,14 @@ MtkMwx::detach(IOPCIDevice *device)
+         mwx_write(com, MT_WFDMA0_HOST_INT_ENA, 0);
+         mwx_dma_disable(com, 1);
+     }
++    // Deny further PCI DMA before releasing any backing buffers.
++    if (device) device->setBusMasterEnable(false);
+     if (com->sc_net_attached) {
+         ieee80211_ifdetach(ifp);
+         com->sc_net_attached = false;
+     }
+-    taskq_destroy(com->sc_nswq);
++    if (com->sc_nswq)
++        taskq_destroy(com->sc_nswq);
+     com->sc_nswq = NULL;
+     if (taskQueueOwned) { taskq_destroy(systq); taskQueueOwned = false; }
+     mwx_amsdu_flush(com);
+@@ -12165,8 +12160,9 @@ MtkMwx::releaseAll()
+ 		mwx_free_mem(pci);
+ 		pci = NULL;
+ 	}
+-	if (gMwxHal == this)
+-		gMwxHal = NULL;
++	MtkMwx *expectedHal = this;
++	(void)__atomic_compare_exchange_n(&gMwxHal, &expectedHal, (MtkMwx *)NULL,
++	    false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+ }
+ 
+ void
+diff --git a/src093/SimpleMtkWlan/hal_mwx/MtkMwx.hpp b/src093/SimpleMtkWlan/hal_mwx/MtkMwx.hpp
+index c45f9a2..2b80415 100644
+--- a/src093/SimpleMtkWlan/hal_mwx/MtkMwx.hpp
++++ b/src093/SimpleMtkWlan/hal_mwx/MtkMwx.hpp
+@@ -19,6 +19,7 @@
+ 
+ #include <compat.h>
+ #include <HAL/MtkHalService.hpp>
++#include <HAL/MtkAttachState.hpp>
+ #include <HAL/MtkDriverInfo.hpp>
+ #include <HAL/MtkDriverController.hpp>
+ 
+@@ -106,6 +107,12 @@ public:
+      * 这一段在 27 上可能整段卡死，必须整体处在 "有界等待" 之内。
+      */
+     bool mtkAttachBody(IOPCIDevice *device);
++    void runAttachWorker();
++    bool attachQuarantined() const override { return attachState.load() == MtkAttachState::Abandoned; }
++    bool attachResourcesPinned() const override {
++        auto phase = attachState.load();
++        return phase == MtkAttachState::Running || phase == MtkAttachState::Abandoned;
++    }
+ 
+     IOEthernetController *mwxController();
+     int mwxSleepNsec(void *ident, int priority, const char *wmesg, uint64_t timo);
+@@ -130,6 +137,9 @@ private:
+     /* Set by every resumeHardware() failure branch, read back by the PM layer. */
+     UInt32 lastResumeFail = 0;
+ 
++    MtkAttachState attachState;
++    IOPCIDevice *attachDevice = nullptr;
++    IOService *attachProvider = nullptr;
+     bool taskQueueOwned;
+     struct mwx_softc *com;
+     struct pci_attach_args *pci;
+diff --git a/src093/include/HAL/MtkHalService.cpp b/src093/include/HAL/MtkHalService.cpp
+index ad01b0a..635e960 100644
+--- a/src093/include/HAL/MtkHalService.cpp
++++ b/src093/include/HAL/MtkHalService.cpp
+@@ -45,6 +45,19 @@ initWithController(IOEthernetController *controller, IOWorkLoop *workloop, IOCom
+     return this->inner_lock != nullptr;
+ }
+ 
++void MtkHalService::unbindController()
++{
++    IOEthernetController *controller = this->controller;
++    IOWorkLoop *workloop = this->mainWorkLoop;
++    IOCommandGate *gate = this->mainCommandGate;
++    this->controller = nullptr;
++    this->mainWorkLoop = nullptr;
++    this->mainCommandGate = nullptr;
++    if (gate) gate->release();
++    if (workloop) workloop->release();
++    if (controller) controller->release();
++}
++
+ IOEthernetController *MtkHalService::
+ getController()
+ {
+@@ -115,17 +128,7 @@ void MtkHalService::
+ free()
+ {
+     XYLog("%s\n", __PRETTY_FUNCTION__);
+-    if (this->mainWorkLoop) {
+-        this->mainWorkLoop->release();
+-    }
+-    this->mainWorkLoop = NULL;
+-    if (this->mainCommandGate) {
+-        this->mainCommandGate->release();
+-    }
+-    this->mainCommandGate = NULL;
+-    if (this->controller) {
+-        this->controller->release();
+-    }
++    unbindController();
+     if (inner_lock) lck_mtx_free(inner_lock, inner_gp);
+     if (inner_gp) lck_grp_free(inner_gp);
+     if (inner_gp_attr) lck_grp_attr_free(inner_gp_attr);
+diff --git a/src093/include/HAL/MtkHalService.hpp b/src093/include/HAL/MtkHalService.hpp
+index edb3887..f9f00be 100644
+--- a/src093/include/HAL/MtkHalService.hpp
++++ b/src093/include/HAL/MtkHalService.hpp
+@@ -44,6 +44,8 @@ class MtkHalService : public OSObject {
+ public:
+     
+     virtual bool attach(IOPCIDevice *device) = 0;
++    virtual bool attachQuarantined() const { return false; }
++    virtual bool attachResourcesPinned() const { return attachQuarantined(); }
+     
+     virtual void detach(IOPCIDevice *device) = 0;
+     
+@@ -88,6 +90,8 @@ public:
+ 
+ public:
+     virtual bool initWithController(IOEthernetController *controller, IOWorkLoop *workloop, IOCommandGate *commandGate);
++    /* Drop HAL-owned controller/workloop/gate references after detach. */
++    void unbindController();
+     
+ protected:
+     
+diff --git a/src093/mtk80211/compat.cpp b/src093/mtk80211/compat.cpp
+index fb135d6..c18570c 100644
+--- a/src093/mtk80211/compat.cpp
++++ b/src093/mtk80211/compat.cpp
+@@ -29,6 +29,7 @@
+ #include "compat.h"
+ #include <IOKit/IOLib.h>
+ #include <IOKit/IODMACommand.h>
++#include <pexpert/pexpert.h>
+ 
+ /* MTK27 breadcrumb hooks (no-ops unless boot-arg mtk_gate>=0). */
+ extern "C" void mtk27_mark_c(const char *name);
+@@ -410,6 +411,10 @@ probe_md(const char *tag, IOBufferMemoryDescriptor *m)
+ extern "C" void
+ mtk27_probe_alloc(void)
+ {
++	/* Diagnostic arena-pressure allocations are never part of normal attach. */
++	int enabled = 0;
++	if (!PE_parse_boot_argn("mtk_alloc_probe", &enabled, sizeof(enabled)) || enabled != 1)
++		return;
+ 	static int done;
+ 	const mach_vm_address_t mask32 = 0x00000000fffff000ull;
+ 
+@@ -775,3 +780,57 @@ void bus_dmamap_unload(bus_dma_tag_t tag, bus_dmamap_t map) {
+ 	map->dm_nsegs = 0;
+ 	map->dm_mapsize = 0;
+ }
++
++/* 供 HAL 调用的 DMA 冒烟测试：分配 + IODMACommand 取物理址，返回 pa(0失败) */
++extern "C" uint64_t
++mtk_dma_smoketest(uint64_t size)
++{
++	IOBufferMemoryDescriptor *m = alloc_dma_memory((size_t)size, PAGE_SIZE);
++	if (m == 0)
++		return 0;
++	uint64_t pa = dma_phys_via_cmd(m);
++	m->release();
++	return pa ? pa : 1;
++}
++
++/* 严谨 DMA 自检：逐尺寸分配, 用 IODMACommand 枚举分段, 打印 pa/段数/覆盖长度/VA/low */
++extern "C" int
++mtk_dma_smoketest2(void)
++{
++	static const uint64_t sizes[] = {0x1000,0x2000,0x10000,0x40000,0x80000,0xC0000,0x100000};
++	int ok = 0;
++	for (unsigned i = 0; i < sizeof(sizes)/sizeof(sizes[0]); i++) {
++		uint64_t size = sizes[i];
++		IOBufferMemoryDescriptor *m = alloc_dma_memory((size_t)size, PAGE_SIZE);
++		if (m == 0) {
++			printf("SimpleMtkWlan-mwx: MTK27 dmasz 0x%llx ALLOC=NULL\n",(unsigned long long)size);
++			continue;
++		}
++		void *va = m->getBytesNoCopy();
++		uint64_t pa0 = 0, cov = 0; UInt32 nseg = 0;
++		IODMACommand *cmd = IODMACommand::withSpecification(
++		    kIODMACommandOutputHost64, 64, 0xFFFFFFFFFFFFFFFFull,
++		    IODMACommand::kBypassed, 0, 1, NULL, NULL);
++		if (cmd && cmd->setMemoryDescriptor(m) == kIOReturnSuccess) {
++			uint64_t off = 0;
++			while (off < size) {
++				IODMACommand::Segment64 seg[8]; UInt32 n = 8;
++				if (cmd->gen64IOVMSegments(&off, seg, &n) != kIOReturnSuccess || n == 0) break;
++				for (UInt32 k = 0; k < n; k++) {
++					if (pa0 == 0) pa0 = seg[k].fIOVMAddr;
++					cov += seg[k].fLength;
++					nseg++;
++				}
++			}
++			cmd->clearMemoryDescriptor();
++		}
++		if (cmd) cmd->release();
++		printf("SimpleMtkWlan-mwx: MTK27 dmasz 0x%llx va=%p pa=0x%llx nseg=%u cov=0x%llx low=%d contig=%d\n",
++		    (unsigned long long)size, va, (unsigned long long)pa0, nseg,
++		    (unsigned long long)cov, (pa0 && pa0 <= 0xffffffffull) ? 1 : 0,
++		    (nseg == 1 && cov >= size) ? 1 : 0);
++		if (pa0 && pa0 <= 0xffffffffull && cov >= size) ok++;
++		m->release();
++	}
++	return ok;
++}

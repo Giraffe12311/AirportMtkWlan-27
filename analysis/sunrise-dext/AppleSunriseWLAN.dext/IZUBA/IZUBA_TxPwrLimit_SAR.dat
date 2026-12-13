@@ -1,0 +1,6219 @@
+{Ver:J700_Izuba_WLAN_EVT_SAR_Cap_Input_v3.00 Date:2025-10-30 03:06:21}
+<Ver:01>
+
+[XZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[X0]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[X2]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[X3]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[A6]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[A4]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[KP]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[AS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[AI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[AQ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[AG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[AR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[AW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[BS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[A1]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[BB]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[BZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[BM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[BQ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[BO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[VG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[KY]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[CL]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[CU]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[CW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[DM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[EC]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[SV]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[FM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[GD]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[GU]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[GT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[GY]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[HT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[HN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[JM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[MH]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[MS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[NI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[MP]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[PW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[PA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[PR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[KN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[LC]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[VC]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[A3]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[SX]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[SR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[TT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[TC]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[US]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[UM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[VI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[UY]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[VE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 24, 24, 24, 24
+subband12, 24, 24, 24, 24
+subband13, 25, 27, 25, 27
+subband14, 25, 27, 25, 27
+subband15, 25, 26, 25, 26
+subband16, 25, 26, 25, 26
+subband17, 25, 26, 25, 26
+subband18, 26, 26, 26, 26
+subband19, 26, 27, 26, 27
+subband20, 26, 27, 26, 27
+</tab>
+
+[KR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 42, 44, 42, 44
+subband2, 42, 44, 42, 44
+subband3, 42, 44, 42, 44
+subband4, 42, 44, 42, 44
+subband5, 42, 44, 42, 44
+subband6, 38, 38, 38, 38
+subband7, 37, 38, 37, 38
+subband8, 37, 38, 37, 38
+subband9, 37, 38, 37, 38
+subband10, 36, 38, 36, 38
+subband11, 38, 37, 38, 37
+subband12, 38, 37, 38, 37
+subband13, 37, 37, 37, 37
+subband14, 37, 36, 37, 36
+subband15, 36, 36, 36, 36
+subband16, 36, 36, 36, 36
+subband17, 38, 36, 38, 36
+subband18, 38, 36, 38, 36
+subband19, 38, 37, 38, 37
+subband20, 38, 37, 38, 37
+</tab>
+
+[JP]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 30, 30, 30, 30
+subband12, 30, 30, 30, 30
+subband13, 31, 33, 31, 33
+subband14, 31, 33, 31, 33
+subband15, 31, 32, 31, 32
+subband16, 31, 32, 31, 32
+subband17, 31, 32, 31, 32
+subband18, 32, 32, 32, 32
+subband19, 32, 33, 32, 33
+subband20, 32, 33, 32, 33
+</tab>
+
+[AU]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[BR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[CX]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[CC]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[CK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[HM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[MX]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[NZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[NU]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[NF]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[TV]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[AF]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[AM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BD]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BY]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[KH]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[DO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TL]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[FJ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[HK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[KZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[KI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[KG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MY]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MV]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[NR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[NP]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PY]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PH]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[RU]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SB]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[VU]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 33, 34, 33, 34
+subband12, 33, 34, 33, 34
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[TF]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 33, 34, 33, 34
+subband12, 33, 34, 33, 34
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[IN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 33, 34, 33, 34
+subband12, 33, 34, 33, 34
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[GS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 39, 38, 39, 38
+subband2, 39, 38, 39, 38
+subband3, 39, 38, 39, 38
+subband4, 39, 38, 39, 38
+subband5, 39, 38, 39, 38
+subband6, 32, 32, 32, 32
+subband7, 31, 32, 31, 32
+subband8, 30, 32, 30, 32
+subband9, 30, 32, 30, 32
+subband10, 31, 32, 31, 32
+subband11, 33, 34, 33, 34
+subband12, 33, 34, 33, 34
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[A0]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[AL]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[DZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[AD]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[AO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[AT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[AZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BH]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BJ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BV]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[IO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BF]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[BI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CV]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CF]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TD]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[KM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CD]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[HR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CY]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[DK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[DJ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[EG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GQ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[ER]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[EE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[ET]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[FK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[FO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[FI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[FR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GF]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PF]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[A2]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[DE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GH]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GL]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GP]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[VA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[HU]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[IS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[IR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[IQ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[IE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[IM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[IL]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[IT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[JE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[JO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[KE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[XK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[KW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LV]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LB]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LY]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[LU]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[ML]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MQ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MU]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[YT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MD]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MC]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[ME]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[NA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[NL]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[NC]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[NE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[NG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[NO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[OM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PL]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PT]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[QA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[RE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[RO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[RW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SH]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[MF]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[PM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[WS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[ST]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[RS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SC]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SL]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SK]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SI]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SO]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[ZA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SS]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[ES]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SD]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SJ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CH]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[SY]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[A5]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TJ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TR]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[TM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[UG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[UA]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[AE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[GB]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[UZ]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[WF]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[EH]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[YE]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[ZM]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[ZW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 42, 42, 42, 42
+subband12, 42, 42, 42, 42
+subband13, 42, 42, 42, 42
+subband14, 42, 42, 42, 42
+subband15, 42, 42, 42, 42
+subband16, 42, 42, 42, 42
+subband17, 42, 42, 42, 42
+subband18, 42, 42, 42, 42
+subband19, 42, 42, 42, 42
+subband20, 42, 42, 42, 42
+</tab>
+
+[CN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[ID]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[SG]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[TW]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[TH]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+
+[VN]
+<tab, siso_wf0, siso_wf1, mimo_wf0, mimo_wf1>
+subband1, 44, 44, 44, 44
+subband2, 44, 44, 44, 44
+subband3, 44, 44, 44, 44
+subband4, 44, 44, 44, 44
+subband5, 44, 44, 44, 44
+subband6, 39, 39, 39, 39
+subband7, 39, 39, 39, 39
+subband8, 38, 39, 38, 39
+subband9, 38, 39, 38, 39
+subband10, 39, 40, 39, 40
+subband11, 38, 39, 38, 39
+subband12, 38, 39, 38, 39
+subband13, 38, 38, 38, 38
+subband14, 39, 39, 39, 39
+subband15, 39, 38, 39, 38
+subband16, 39, 38, 39, 38
+subband17, 39, 38, 39, 38
+subband18, 39, 39, 39, 39
+subband19, 40, 39, 40, 39
+subband20, 40, 39, 40, 39
+</tab>
+

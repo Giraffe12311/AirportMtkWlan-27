@@ -1,0 +1,9 @@
+{
+  "test-interface-start-phase.py": "bcc4b055d969806c557878f89051b7e9eeafd2e485910efcd8312681d079b957",
+  "config-driver-disabled.plist": "059ce39513253bc3a22b321eba1dfb428e0ab7a4b6dce743116f4417242005fc",
+  "repair-notes.md": "a0f449d0050a603d7764fd601bad88eeedb57ddc321f07e7e347272c7aa9cf03",
+  "workspace-changes.patch": "d43cb546dfaa2c3fb83b22eca94883f69185366327bf6120f3484b84dc143c30",
+  "AirportMtkWlan.kext/Contents/Info.plist": "1320f43e181e0c35d23ad817aa2aecc4833e224d29ca866d9f82abc95ce33715",
+  "AirportMtkWlan.kext/Contents/_CodeSignature/CodeResources": "6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b",
+  "AirportMtkWlan.kext/Contents/MacOS/AirportMtkWlan": "1d3dd4d648532e15f89eb4669d107e897fa28e70858883cf88f03289c5acb7f8"
+}

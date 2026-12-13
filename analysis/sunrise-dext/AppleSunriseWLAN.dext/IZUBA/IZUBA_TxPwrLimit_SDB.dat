@@ -1,0 +1,22 @@
+{Ver:Izuba_SDB_WLAN_P2_PT_v1 Date:2025-08-09 05:19:31}
+
+<sdb, cck_siso_wf0, cck_siso_wf1, ofdm_siso_wf0, ofdm_siso_wf1, ofdma_siso_wf0, ofdma_siso_wf1, cck_mimo_wf0, cck_mimo_wf1, ofdm_mimo_wf0, ofdm_mimo_wf1, ofdma_mimo_wf0, ofdma_mimo_wf1>
+subband1, 42, 42, 42, 42, 42, 42, X, X, X, X, X, X
+subband2, 42, 42, 42, 42, 42, 42, X, X, X, X, X, X
+subband3, 42, 42, 42, 42, 42, 42, X, X, X, X, X, X
+subband4, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband5, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband6, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband7, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband8, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband9, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband10, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband11, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband12, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband13, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband14, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband15, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband16, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+subband17, X, X, 42, 42, 42, 42, X, X, X, X, X, X
+</sdb>
+

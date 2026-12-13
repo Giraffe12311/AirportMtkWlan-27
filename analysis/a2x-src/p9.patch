@@ -1,0 +1,421 @@
+diff --git a/Daemon/compat/include/lkpi/host.h b/Daemon/compat/include/lkpi/host.h
+index 893ba71..025a508 100644
+--- a/Daemon/compat/include/lkpi/host.h
++++ b/Daemon/compat/include/lkpi/host.h
+@@ -122,6 +122,10 @@ int lkpi_host_bridge_publish_mac(const uint8_t mac[6]);
+ 
+ int32_t lkpi_host_bridge_info(uint64_t *out, unsigned n);
+ void *lkpi_host_bridge_bar2(uint64_t *len);
++void *lkpi_host_bridge_bar0(uint64_t *len);              /* NULL when the personality does not expose BAR 0 (ABI 3) */
++int lkpi_host_bridge_abi3(uint64_t *flags);              /* 1 when the kext speaks ABI 3, else 0; flags = LKPI_HOST_INFO2_F_* */
++#define LKPI_HOST_ABI_VERSION_BAR0 3u
++#define LKPI_HOST_INFO2_F_BAR2_ABSENT 1u
+ int32_t lkpi_host_cfg_read(uint32_t off, unsigned width, uint32_t *val);
+ int32_t lkpi_host_cfg_write(uint32_t off, unsigned width, uint32_t val);
+ int32_t lkpi_host_bus_lead(int on);
+diff --git a/Daemon/rt/host_pci.c b/Daemon/rt/host_pci.c
+index 8f3ffae..e81aa22 100644
+--- a/Daemon/rt/host_pci.c
++++ b/Daemon/rt/host_pci.c
+@@ -28,6 +28,8 @@ _Static_assert(LKPI_HOST_INFO_MSI_INDEX == RTWB_INFO_MSI_INDEX, "info index MSI_
+ _Static_assert(LKPI_HOST_INFO_DMA_BUFS == RTWB_INFO_DMA_BUFS, "info index DMA_BUFS drifted");
+ _Static_assert(LKPI_HOST_INFO_DMA_BYTES == RTWB_INFO_DMA_BYTES, "info index DMA_BYTES drifted");
+ _Static_assert(LKPI_HOST_ABI_VERSION == RTWB_ABI_VERSION, "ABI version drifted");
++_Static_assert(LKPI_HOST_ABI_VERSION_BAR0 == RTWB_ABI_VERSION_BAR0, "ABI 3 version drifted");
++_Static_assert(LKPI_HOST_INFO2_F_BAR2_ABSENT == RTWB_INFO2_F_BAR2_ABSENT, "ABI 3 BAR2-absent flag drifted");
+ _Static_assert(LKPI_HOST_PCI_ID == RTWB_PCI_ID, "PCI id drifted");
+ _Static_assert(LKPI_HOST_DMA_MAX_BYTES == RTWB_DMA_MAX_BYTES, "DMA max bytes drifted");
+ _Static_assert(LKPI_HOST_DMA_ADDR_BITS == RTWB_DMA_ADDR_BITS, "DMA address bits drifted");
+@@ -122,6 +124,30 @@ int32_t lkpi_host_bridge_info(uint64_t *out, unsigned n)
+ 	return (int32_t)kr;
+ }
+ 
++void *lkpi_host_bridge_bar0(uint64_t *len)
++{
++	void *p;
++
++	lock();
++	p = g_open ? (void *)g_b.bar0 : NULL;
++	if (len)
++		*len = g_open ? g_b.bar0_len : 0;
++	unlock();
++	return p;
++}
++
++int lkpi_host_bridge_abi3(uint64_t *flags)
++{
++	int v;
++
++	lock();
++	v = g_open ? g_b.abi3 : 0;
++	if (flags)
++		*flags = g_open ? g_b.abi3_flags : 0;
++	unlock();
++	return v;
++}
++
+ void *lkpi_host_bridge_bar2(uint64_t *len)
+ {
+ 	void *p;
+diff --git a/Daemon/rt/lkpi_pci.c b/Daemon/rt/lkpi_pci.c
+index d7541e3..9fb5bf0 100644
+--- a/Daemon/rt/lkpi_pci.c
++++ b/Daemon/rt/lkpi_pci.c
+@@ -19,6 +19,8 @@
+ struct lkpi_pci {
+ 	void __iomem *bar2;
+ 	u64 bar2_len;
++	void __iomem *bar0;	/* only when the kext exposes BAR 0 (ABI 3 personality that asks for it) */
++	u64 bar0_len;
+ 
+ 	uint64_t irq_handle;
+ 	uint64_t irq_tid;
+@@ -305,6 +307,8 @@ u64 pci_resource_len(const struct pci_dev *pdev, int bar)
+ {
+ 	(void)pdev;
+ 
++	if (bar == 0)
++		return g_lkpi.bar0_len;
+ 	if (bar != 2)
+ 		return 0;
+ 	return g_lkpi.bar2_len;
+@@ -313,8 +317,16 @@ u64 pci_resource_len(const struct pci_dev *pdev, int bar)
+ void __iomem *pci_iomap(struct pci_dev *pdev, int bar, unsigned long maxlen)
+ {
+ 	(void)pdev;
++	if (bar == 0) {
++		if (!g_lkpi.bar0) {
++			printk(KERN_ERR "pci: pci_iomap of BAR 0 — this bridge personality does not expose BAR 0\n");
++			return NULL;
++		}
++		lkpi_mmio_set_base(g_lkpi.bar0, (size_t)g_lkpi.bar0_len);
++		return g_lkpi.bar0;
++	}
+ 	if (bar != 2) {
+-		printk(KERN_ERR "pci: pci_iomap of BAR %d — only BAR 2 is mapped by the bridge\n", bar);
++		printk(KERN_ERR "pci: pci_iomap of BAR %d — only BAR 2 and, when exposed, BAR 0 are mapped by the bridge\n", bar);
+ 		return NULL;
+ 	}
+ 	if (!g_lkpi.bar2) {
+@@ -530,6 +542,7 @@ static bool id_matches(const struct pci_device_id *id, u16 vendor, u16 device, u
+ int lkpi_rt_probe(void)
+ {
+ 	u64 info[LKPI_HOST_INFO_N];
++	u64 abi3_flags = 0;
+ 	int32_t kr;
+ 	u32 cfgid;
+ 	u16 vendor, device, svid = 0, sdid = 0;
+@@ -565,11 +578,21 @@ int lkpi_rt_probe(void)
+ 		lkpi_host_bridge_close();
+ 		return -EPROTO;
+ 	}
++	/* ABI 3 (BAR 0): this daemon needs a kext that answers it. A kext without it is refused with its own message; the
++	 * reverse (an ABI 2 daemon on an ABI 3 kext) never gets here, because the kext still reports ABI 2 on RTWB_SEL_INFO. */
++	if (!lkpi_host_bridge_abi3(&abi3_flags)) {
++		printk(KERN_ERR "pci: bridge kext speaks ABI 2 (no BAR 0 support), this build needs ABI %u — refusing; "
++		       "install the matching RTW89Bridge kext\n", LKPI_HOST_ABI_VERSION_BAR0);
++		lkpi_host_bridge_close();
++		return -EPROTO;
++	}
+ 	cfgid = (u32)info[LKPI_HOST_INFO_CONFIG_ID];
+ 	vendor = (u16)(cfgid & 0xffffu);
+ 	device = (u16)(cfgid >> 16);
+ 	g_lkpi.bar2 = lkpi_host_bridge_bar2(&g_lkpi.bar2_len);
+-	if (!g_lkpi.bar2 || g_lkpi.bar2_len == 0) {
++	g_lkpi.bar0 = lkpi_host_bridge_bar0(&g_lkpi.bar0_len);
++	if ((!g_lkpi.bar2 || g_lkpi.bar2_len == 0) &&
++	    !((abi3_flags & LKPI_HOST_INFO2_F_BAR2_ABSENT) && g_lkpi.bar0 && g_lkpi.bar0_len)) {
+ 		printk(KERN_ERR "pci: the bridge reported no BAR 2 mapping\n");
+ 		lkpi_host_bridge_close();
+ 		return -ENXIO;
+@@ -639,4 +662,6 @@ void lkpi_rt_remove(void)
+ 	lkpi_host_bridge_close();
+ 	g_lkpi.bar2 = NULL;
+ 	g_lkpi.bar2_len = 0;
++	g_lkpi.bar0 = NULL;
++	g_lkpi.bar0_len = 0;
+ }
+diff --git a/Kexts/RTW89Bridge/RTW89Bridge.cpp b/Kexts/RTW89Bridge/RTW89Bridge.cpp
+index 1ae0c5c..c4bd015 100644
+--- a/Kexts/RTW89Bridge/RTW89Bridge.cpp
++++ b/Kexts/RTW89Bridge/RTW89Bridge.cpp
+@@ -44,6 +44,7 @@ public:
+ 	IOReturn clientAttach(IOUserClient *c);
+ 	void clientDetach(IOUserClient *c);
+ 	IOReturn info(uint64_t *out);
++	IOReturn info2(uint64_t *out);
+ 	IOReturn publishMac(IOUserClient *client, const uint64_t *in);
+ 	IOReturn cfgRead(uint64_t off, uint64_t width, uint64_t *val);
+ 	IOReturn cfgWrite(uint64_t off, uint64_t width, uint64_t val);
+@@ -66,6 +67,7 @@ private:
+ 
+ 	IOPCIDevice *fPci;
+ 	IODeviceMemory *fBar2;
++	IODeviceMemory *fBar0;
+ 	IOMapper *fMapper;
+ 	IOWorkLoop *fWL;
+ 	IOInterruptEventSource *fIrq;
+@@ -128,13 +130,36 @@ bool RTW89Bridge::start(IOService *provider)
+ 	fPci->setBusMasterEnable(false);
+ 	fPci->setMemoryEnable(true);
+ 
+-	fBar2 = fPci->getDeviceMemoryWithRegister(kIOPCIConfigBaseAddress2);
+-	if (!fBar2 || fBar2->getLength() < 0x1000) {
+-		IOLog("RTW89Bridge: start refused — BAR2 %s\n", fBar2 ? "shorter than 4 KiB" : "absent");
+-		fBar2 = nullptr;
+-		goto fail;
++	/* A personality opts in to BAR 0 (rtwb-bar0) and may say BAR 2 is optional (rtwb-bar2-optional). The Realtek personality
++	 * says neither: BAR 2 is required, at least 4 KiB, and BAR 0 is never exposed, exactly as before ABI 3. */
++	{
++		OSBoolean *wantBar0 = OSDynamicCast(OSBoolean, getProperty("rtwb-bar0"));
++		OSBoolean *bar2Optional = OSDynamicCast(OSBoolean, getProperty("rtwb-bar2-optional"));
++		bool bar0On = wantBar0 && wantBar0->isTrue();
++		bool bar2Opt = bar2Optional && bar2Optional->isTrue();
++
++		fBar2 = fPci->getDeviceMemoryWithRegister(kIOPCIConfigBaseAddress2);
++		if (!bar2Opt && (!fBar2 || fBar2->getLength() < 0x1000)) {
++			IOLog("RTW89Bridge: start refused — BAR2 %s\n", fBar2 ? "shorter than 4 KiB" : "absent");
++			fBar2 = nullptr;
++			goto fail;
++		}
++		if (fBar2 && fBar2->getLength() < 0x1000)
++			fBar2 = nullptr;
++		if (bar0On) {
++			fBar0 = fPci->getDeviceMemoryWithRegister(kIOPCIConfigBaseAddress0);
++			if (fBar0 && fBar0->getLength() < 0x1000)
++				fBar0 = nullptr;
++		}
++		if (bar2Opt && !fBar2 && !fBar0) {
++			IOLog("RTW89Bridge: start refused — neither BAR2 nor BAR0 is usable\n");
++			goto fail;
++		}
++		if (fBar2)
++			fBar2->retain();
++		if (fBar0)
++			fBar0->retain();
+ 	}
+-	fBar2->retain();
+ 
+ 	fMapper = IOMapper::copyMapperForDevice(fPci);
+ 
+@@ -171,13 +196,14 @@ bool RTW89Bridge::start(IOService *provider)
+ 	setProperty("rtwb-version", RTWB_VERSION);
+ 	setProperty("rtwb-abi", RTWB_ABI_VERSION, 32);
+ 	setProperty(RTWB_META_ABI_PROPERTY, RTWB_META_ABI, 32);
+-	setProperty("rtwb-bar2-length", fBar2->getLength(), 64);
++	setProperty("rtwb-bar2-length", fBar2 ? fBar2->getLength() : 0, 64);
++	setProperty("rtwb-bar0-length", fBar0 ? fBar0->getLength() : 0, 64);
+ 	setProperty("rtwb-mapper", fMapper != nullptr);
+ 	setProperty("rtwb-msi-index", (uint64_t)(int64_t)fMsiIndex, 64);
+ 	setProperty("IOUserClientClass", "RTW89BridgeClient");
+ 	registerService();
+ 	IOLog("RTW89Bridge %s: attached, BAR2 %llu B, DMA %s, MSI index %d, bus lead OFF\n", RTWB_VERSION,
+-	      (unsigned long long)fBar2->getLength(), fMapper ? "MAPPED (IOMMU)" : "PHYS (no IOMMU: contiguous, below 4 GiB)",
++	      (unsigned long long)(fBar2 ? fBar2->getLength() : 0), fMapper ? "MAPPED (IOMMU)" : "PHYS (no IOMMU: contiguous, below 4 GiB)",
+ 	      fMsiIndex);
+ 	return true;
+ 
+@@ -225,6 +251,8 @@ void RTW89Bridge::free()
+ 		fMapper->release();
+ 	if (fBar2)
+ 		fBar2->release();
++	if (fBar0)
++		fBar0->release();
+ 	if (fDma)
+ 		IOFree(fDma, sizeof(RTWBDma) * RTWB_DMA_MAX_BUFS);
+ 	if (fPark)
+@@ -418,7 +446,7 @@ IOReturn RTW89Bridge::info(uint64_t *out)
+ 	IOLockLock(fLock);
+ 	out[RTWB_INFO_ABI] = RTWB_ABI_VERSION;
+ 	out[RTWB_INFO_CONFIG_ID] = fPci->configRead32(kIOPCIConfigVendorID);
+-	out[RTWB_INFO_BAR2_LEN] = fBar2->getLength();
++	out[RTWB_INFO_BAR2_LEN] = fBar2 ? fBar2->getLength() : 0;
+ 	out[RTWB_INFO_MAPPER] = rtwb_dma_mode(fMapper != nullptr);
+ 	out[RTWB_INFO_BUS_LEAD] = fBusLead;
+ 	out[RTWB_INFO_IRQ_ARMED] = fIrqArmed;
+@@ -432,6 +460,14 @@ IOReturn RTW89Bridge::info(uint64_t *out)
+ 	return kIOReturnSuccess;
+ }
+ 
++IOReturn RTW89Bridge::info2(uint64_t *out)
++{
++	out[RTWB_INFO2_ABI] = RTWB_ABI_VERSION_BAR0;
++	out[RTWB_INFO2_BAR0_LEN] = fBar0 ? fBar0->getLength() : 0;
++	out[RTWB_INFO2_FLAGS] = fBar2 ? 0 : RTWB_INFO2_F_BAR2_ABSENT;
++	return kIOReturnSuccess;
++}
++
+ IOReturn RTW89Bridge::cfgRead(uint64_t off, uint64_t width, uint64_t *val)
+ {
+ 	if (!rtwb_cfg_ok(off, width, 0, fProt, fNProt))
+@@ -618,11 +654,16 @@ IOReturn RTW89Bridge::memoryFor(UInt32 type, IOOptionBits *options, IOMemoryDesc
+ 	IOReturn r = kIOReturnBadArgument;
+ 
+ 	IOLockLock(fLock);
+-	if (type == RTWB_MEM_BAR2) {
++	if (type == RTWB_MEM_BAR2 && fBar2) {
+ 		fBar2->retain();
+ 		*memory = fBar2;
+ 		*options = kIOMapInhibitCache;
+ 		r = kIOReturnSuccess;
++	} else if (type == RTWB_MEM_BAR0 && fBar0) {
++		fBar0->retain();
++		*memory = fBar0;
++		*options = kIOMapInhibitCache;
++		r = kIOReturnSuccess;
+ 	} else if (type > RTWB_MEM_DMA_BASE && type <= RTWB_MEM_DMA_BASE + RTWB_DMA_MAX_BUFS &&
+ 	           fDma[type - RTWB_MEM_DMA_BASE - 1].bmd) {
+ 		IOBufferMemoryDescriptor *bmd = fDma[type - RTWB_MEM_DMA_BASE - 1].bmd;
+@@ -697,8 +738,8 @@ IOReturn RTW89BridgeClient::clientMemoryForType(UInt32 type, IOOptionBits *optio
+ IOReturn RTW89BridgeClient::externalMethod(uint32_t selector, IOExternalMethodArguments *a,
+                                            IOExternalMethodDispatch *dispatch, OSObject *target, void *reference)
+ {
+-	static const uint8_t nin[RTWB_SEL_COUNT] = { 0, 2, 3, 1, 1, 1, 1, 2 };
+-	static const uint8_t nout[RTWB_SEL_COUNT] = { RTWB_INFO_N, 1, 0, 0, 3, 0, 0, 1 };
++	static const uint8_t nin[RTWB_SEL_COUNT] = { 0, 2, 3, 1, 1, 1, 1, 2, 0 };
++	static const uint8_t nout[RTWB_SEL_COUNT] = { RTWB_INFO_N, 1, 0, 0, 3, 0, 0, 1, RTWB_INFO2_N };
+ 	const uint64_t *in;
+ 	uint64_t *out;
+ 
+@@ -732,6 +773,7 @@ IOReturn RTW89BridgeClient::externalMethod(uint32_t selector, IOExternalMethodAr
+ 	out = a->scalarOutput;
+ 	switch (selector) {
+ 	case RTWB_SEL_INFO:      return fBridge->info(out);
++	case RTWB_SEL_INFO2:     return fBridge->info2(out);
+ 	case RTWB_SEL_CFG_READ:  return fBridge->cfgRead(in[0], in[1], &out[0]);
+ 	case RTWB_SEL_CFG_WRITE: return fBridge->cfgWrite(in[0], in[1], in[2]);
+ 	case RTWB_SEL_BUS_LEAD:  return fBridge->busLead(in[0]);
+diff --git a/Kexts/RTW89Bridge/rtw89bridge_abi.h b/Kexts/RTW89Bridge/rtw89bridge_abi.h
+index 0335f49..30cc513 100644
+--- a/Kexts/RTW89Bridge/rtw89bridge_abi.h
++++ b/Kexts/RTW89Bridge/rtw89bridge_abi.h
+@@ -26,9 +26,23 @@ enum rtwb_selector {
+ 	RTWB_SEL_DMA_FREE,
+ 	RTWB_SEL_IRQ_ARM,
+ 	RTWB_SEL_IRQ_WAIT,
++	RTWB_SEL_INFO2,
+ 	RTWB_SEL_COUNT
+ };
+ 
++/* ABI 3 is additive. RTWB_SEL_INFO keeps its shape and still reports RTWB_ABI_VERSION (2), so a daemon built for ABI 2
++ * runs unchanged on a kext that also speaks ABI 3. A daemon built for ABI 3 asks RTWB_SEL_INFO2; a kext without it answers
++ * "bad argument", which the daemon reports as "bridge kext is ABI 2" and refuses. */
++#define RTWB_ABI_VERSION_BAR0 3u
++
++enum rtwb_info2 {
++	RTWB_INFO2_ABI = 0,      /* RTWB_ABI_VERSION_BAR0 */
++	RTWB_INFO2_BAR0_LEN,     /* 0 when BAR 0 is not exposed for this personality */
++	RTWB_INFO2_FLAGS,
++	RTWB_INFO2_N
++};
++#define RTWB_INFO2_F_BAR2_ABSENT 1u   /* this personality has no BAR 2 (BAR 2 optional) and the kext mapped none */
++
+ #define RTWB_DMA_MAPPED      1u
+ #define RTWB_DMA_PHYS        2u
+ 
+@@ -47,6 +61,7 @@ enum rtwb_info {
+ };
+ 
+ #define RTWB_MEM_BAR2        0u
++#define RTWB_MEM_BAR0        1u
+ #define RTWB_MEM_DMA_BASE    0x1000u
+ 
+ #define RTWB_DMA_MAX_BYTES   (4ull << 20)
+diff --git a/Kexts/RTW89Bridge/rtwb.c b/Kexts/RTW89Bridge/rtwb.c
+index 28b5e3d..4f8bc0b 100644
+--- a/Kexts/RTW89Bridge/rtwb.c
++++ b/Kexts/RTW89Bridge/rtwb.c
+@@ -41,8 +41,11 @@ const char *rtwb_err(kern_return_t kr)
+ 	return "other";
+ }
+ 
++static kern_return_t call(rtwb_t *b, uint32_t sel, const uint64_t *in, uint32_t nin, uint64_t *out, uint32_t nout);
++
+ kern_return_t rtwb_open(rtwb_t *b)
+ {
++	uint64_t i2[RTWB_INFO2_N] = { 0 };
+ 	io_service_t svc;
+ 	mach_vm_address_t addr = 0;
+ 	mach_vm_size_t size = 0;
+@@ -56,15 +59,34 @@ kern_return_t rtwb_open(rtwb_t *b)
+ 	IOObjectRelease(svc);
+ 	if (kr != KERN_SUCCESS)
+ 		return kr;
++	/* ABI 3 is asked first and is optional: a kext that predates it answers "bad argument" and abi3 stays 0. */
++	if (call(b, RTWB_SEL_INFO2, NULL, 0, i2, RTWB_INFO2_N) == KERN_SUCCESS && i2[RTWB_INFO2_ABI] == RTWB_ABI_VERSION_BAR0) {
++		b->abi3 = 1;
++		b->abi3_flags = i2[RTWB_INFO2_FLAGS];
++	}
+ 	kr = IOConnectMapMemory64(b->conn, RTWB_MEM_BAR2, mach_task_self(), &addr, &size,
+ 	                          kIOMapAnywhere | kIOMapInhibitCache);
+-	if (kr != KERN_SUCCESS) {
++	if (kr != KERN_SUCCESS && !(b->abi3 && (b->abi3_flags & RTWB_INFO2_F_BAR2_ABSENT))) {
+ 		IOServiceClose(b->conn);
+ 		b->conn = 0;
+ 		return kr;
+ 	}
+-	b->bar2 = (volatile uint8_t *)(uintptr_t)addr;
+-	b->bar2_len = size;
++	if (kr == KERN_SUCCESS) {
++		b->bar2 = (volatile uint8_t *)(uintptr_t)addr;
++		b->bar2_len = size;
++	}
++	if (b->abi3 && i2[RTWB_INFO2_BAR0_LEN]) {
++		addr = 0;
++		size = 0;
++		kr = IOConnectMapMemory64(b->conn, RTWB_MEM_BAR0, mach_task_self(), &addr, &size,
++		                          kIOMapAnywhere | kIOMapInhibitCache);
++		if (kr != KERN_SUCCESS) {
++			rtwb_close(b);
++			return kr;
++		}
++		b->bar0 = (volatile uint8_t *)(uintptr_t)addr;
++		b->bar0_len = size;
++	}
+ 	return KERN_SUCCESS;
+ }
+ 
+@@ -72,6 +94,8 @@ void rtwb_close(rtwb_t *b)
+ {
+ 	if (b->bar2)
+ 		IOConnectUnmapMemory64(b->conn, RTWB_MEM_BAR2, mach_task_self(), (mach_vm_address_t)(uintptr_t)b->bar2);
++	if (b->bar0)
++		IOConnectUnmapMemory64(b->conn, RTWB_MEM_BAR0, mach_task_self(), (mach_vm_address_t)(uintptr_t)b->bar0);
+ 	if (b->conn)
+ 		IOServiceClose(b->conn);
+ 	memset(b, 0, sizeof(*b));
+@@ -111,6 +135,11 @@ kern_return_t rtwb_info(rtwb_t *b, uint64_t out[RTWB_INFO_N])
+ 	return call(b, RTWB_SEL_INFO, NULL, 0, out, RTWB_INFO_N);
+ }
+ 
++kern_return_t rtwb_info2(rtwb_t *b, uint64_t out[RTWB_INFO2_N])
++{
++	return call(b, RTWB_SEL_INFO2, NULL, 0, out, RTWB_INFO2_N);
++}
++
+ kern_return_t rtwb_cfg_read(rtwb_t *b, uint32_t off, unsigned width, uint32_t *val)
+ {
+ 	uint64_t in[2] = { off, width }, out = 0;
+diff --git a/Kexts/RTW89Bridge/rtwb.h b/Kexts/RTW89Bridge/rtwb.h
+index a045728..e78b37a 100644
+--- a/Kexts/RTW89Bridge/rtwb.h
++++ b/Kexts/RTW89Bridge/rtwb.h
+@@ -21,6 +21,10 @@ typedef struct rtwb {
+ 	io_connect_t conn;
+ 	volatile uint8_t *bar2;
+ 	uint64_t bar2_len;
++	volatile uint8_t *bar0;   /* NULL unless the kext exposes BAR 0 for this personality (ABI 3) */
++	uint64_t bar0_len;
++	uint64_t abi3_flags;      /* RTWB_INFO2_FLAGS, 0 when the kext predates ABI 3 */
++	int abi3;                 /* the kext answered RTWB_SEL_INFO2 */
+ } rtwb_t;
+ 
+ typedef struct rtwb_dma {
+@@ -31,6 +35,7 @@ typedef struct rtwb_dma {
+ kern_return_t rtwb_open(rtwb_t *b);
+ void rtwb_close(rtwb_t *b);
+ kern_return_t rtwb_info(rtwb_t *b, uint64_t out[RTWB_INFO_N]);
++kern_return_t rtwb_info2(rtwb_t *b, uint64_t out[RTWB_INFO2_N]);
+ 
+ kern_return_t rtwb_publish_mac(rtwb_t *b, const uint8_t mac[6]);
+ kern_return_t rtwb_cfg_read(rtwb_t *b, uint32_t off, unsigned width, uint32_t *val);

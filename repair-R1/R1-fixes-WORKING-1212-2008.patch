@@ -1,0 +1,163 @@
+--- src/analysis/a2x-src/rtwbdlload.c.bak	2026-12-12 19:27:00
++++ src/analysis/a2x-src/rtwbdlload.c	2026-12-12 20:00:36
+@@ -105,11 +105,13 @@
+ static struct network selected;
+ static unsigned cursor[3], expected_fc;
+ static int reply, scanning, listening, seen, event_trace, io_error;
++unsigned mtk_dbg_kind[32];
+ static uint16_t association_id;
+ static void consume(const uint8_t *b,size_t n,struct pending *q) {
+     if(n<4 || le16r(b)>n || le16r(b)<4) return;
+     n=le16r(b);
+     unsigned kind=le32r(b)>>27;
++    { extern unsigned mtk_dbg_kind[32]; mtk_dbg_kind[kind&31]++; }
+     if(kind==0){
+         for(size_t i=0;i<status_count(b,n);i++){
+             uint32_t v=status_word(b,i);
+@@ -118,12 +120,15 @@
+         }
+         return;
+     }
+-    if(kind==7 && !(b[2]&1)){
++    if(kind==7 && (q || !(b[2]&1))){
+         if(q && !q->result && n>=36){
+             q->result=command_result(b,n,q,MYMAC);
+             if(event_trace && b[28]!=0xf0)
+                 printf("[回执] 事件=%02x 扩展=%02x 序号=%u 长度=%zu 标识=%02x 状态=%08x 匹配=%d\n",
+                     b[28],b[32],b[29],n,n>36?b[36]:0,n>=44?le32r(b+40):0,q->result);
++            if(!q->result)
++                printf("   [回执未匹配] b2=%02x b28=%02x b29=%u b32=%02x want_seq=%u want_id=%02x\n",
++                    b[2],b[28],b[29],b[32],q->seq,q->id);
+         }
+         return;
+     }
+@@ -137,9 +142,37 @@
+         else choose_network(&selected,f,len,g_target);
+         return;
+     }
+-    if(listening && !memcmp(f+16,selected.addr,6)){
++    if(listening && kind==2 && unicast_addr(f+10)){
++        /* 该信道上能从 AP 收到数据帧，就足以证明"信道正确、目标在场"。
++         * 手机热点只发数据/管理帧、beacon 常被过滤，因此不再强依赖 beacon。*/
++        if(memcmp(f+10,selected.addr,6)){
++            printf("按数据帧重锁定 AP：%02x:%02x:%02x:%02x:%02x:%02x -> %02x:%02x:%02x:%02x:%02x:%02x\n",
++                selected.addr[0],selected.addr[1],selected.addr[2],selected.addr[3],selected.addr[4],selected.addr[5],
++                f[10],f[11],f[12],f[13],f[14],f[15]);
++            memcpy(selected.addr,f+10,6);
++        }
++        seen=1;
++        return;
++    }
++    if(listening){
++        /* 诊断：打印前 12 个在监听阶段到达的帧，确认 RX 是否还在送数据 */
++        { static int dbg;
++          if(dbg<12){ dbg++;
++            printf("[监听帧%d] kind=%d n=%zu off=%zu fc=%02x%02x a1=%02x:%02x:%02x:%02x:%02x:%02x a2=%02x:%02x:%02x:%02x:%02x:%02x\n",
++              dbg,kind,n,off,f[0],f[1],
++              f[4],f[5],f[6],f[7],f[8],f[9], f[10],f[11],f[12],f[13],f[14],f[15]); } }
++        /* 手机热点的 BSSID 会轮换：不再要求与扫描时完全相同的 BSSID。
++         * 只要同一 SSID、同一信道的 beacon/probe-resp 再次出现，就改用它实测到的地址。*/
+         struct network current={0};
+-        if(choose_network(&current,f,len,g_target) && current.channel==selected.channel) seen=1;
++        if(choose_network(&current,f,len,g_target) && current.channel==selected.channel){
++            if(memcmp(current.addr,selected.addr,6)){
++                printf("目标BSSID变化 %02x:%02x:%02x:%02x:%02x:%02x -> %02x:%02x:%02x:%02x:%02x:%02x\n",
++                    selected.addr[0],selected.addr[1],selected.addr[2],selected.addr[3],selected.addr[4],selected.addr[5],
++                    current.addr[0],current.addr[1],current.addr[2],current.addr[3],current.addr[4],current.addr[5]);
++                memcpy(selected.addr,current.addr,6);
++            }
++            seen=1;
++        }
+     }
+     if(expected_fc && !reply){
+         reply=management_result(f,len,&selected,MYMAC,expected_fc);
+@@ -147,7 +180,21 @@
+             association_id=(uint16_t)(le16r(f+28)&0x3fff);
+             if(!association_id || association_id>2007) reply=-65536;
+         }
++    }
++}
++/* 重新武装 RX 数据环(0xd4520)：把 256 个描述符全部交回硬件。
++ * 扫描/切信道后固件可能停止在该环写入，只有整环重填才能恢复收帧。*/
++static void rx_refill_data(void){
++    for(int i=0;i<256;i++){
++        DDATA[i*4+0]=(uint32_t)(DATAP+(uint64_t)i*2048);
++        DDATA[i*4+1]=((2048u&0x3fff)<<16)|(1u<<30);
++        DDATA[i*4+2]=0; DDATA[i*4+3]=0;
+     }
++    __sync_synchronize();
++    wr(0xd4520+8,255);
++    usleep(2000);
++    printf("  [refill] DIDX=%u (数据环已重填)\n", rr(0xd4520+12));
++    cursor[2]=rr(0xd4520+12);
+ }
+ /* 环零、四、二各自只有一个消费位置。只归还已完成的槽，不追着硬件写指针跳转。 */
+ static unsigned pump(struct pending *q){
+@@ -166,7 +213,7 @@
+             uint32_t ctl=s[1];
+             if(!(ctl>>31)){
+                 /* 仅在旧槽为空、尾端回退且零号槽确实完成时恢复复位后的队列。 */
+-                if(k==1 && end<idx && end && (d[1]>>31)){
++                if(end<idx && end && (d[1]>>31)){   /* 三个环都允许复位恢复（原来只覆盖 WA 环）*/
+                     printf("[接收环] 索引复位 %u -> 0，硬件位置=%u\n",idx,end);
+                     cursor[k]=0;
+                     continue;
+@@ -276,7 +323,7 @@
+     printf("  [uni-txd] %s prod=%u didx=%u fetched=%s(%dms) base=0x%08x cnt=%u\n",
+            tag, p17, rr(R17+0xc), (took>=0)?"YES":"NO", took, rr(R17), rr(R17+4));
+     if(took<0) return -2; }
+-  return wait_command(tag,UNI_CMD,va[39],cid&255,1500);
++  return wait_command(tag,UNI_CMD,va[39],cid&255,3000);
+ }
+ 
+ /* HAL mt7921_mcu_set_channel_domain: hdr(12B) + n_2ch + n_5ch 条 {u16 hw_value,u16 pad,u32 flags} */
+@@ -813,6 +860,22 @@
+      usleep(1000);
+  }
+  scanning=0;
++ /* 扫描结束后必须取消硬件扫描：否则固件继续在其它信道扫描，
++  * 切到目标信道后收不到任何数据帧（实测：监听 3.5s 内零帧）。*/
++ mcu_ce(0x0004001bu,NULL,0,"cancel_scan");
++ usleep(200000);
++ /* 空闲态下固件往往不再向主机送帧：打开 sniffer(monitor) 让 RX 继续工作，
++  * 否则切到目标信道后 3.5 秒只前进 1 帧（实测）。*/
++ { struct sniffer_req sn; memset(&sn,0,sizeof sn); sn.tag=0; sn.len=8; sn.enable=1; sn.band_idx=0;
++   printf("  [sniffer] enable=1 (band0)\n");
++   printf("  rc=%d\n", mcu_uni2(0x00020024u,7,&sn,sizeof sn,"sniffer_on")); }
++ usleep(50000);
++ rx_refill_data();
++ /* 扫描后固件通常会重设 RX 过滤：再次清零 RFCR，否则切到目标信道后一帧也收不到 */
++ { uint32_t r0=0x820f5000u, r1=0x820e5000u;
++   printf("  [scan后] RFCR band0=0x%08x band1=0x%08x -> 清零\n", rgr(r0), rgr(r1));
++   wr(rg(r0),0); wr(rg(r1),0);
++   printf("  [scan后] RFCR now  band0=0x%08x band1=0x%08x\n", rgr(r0), rgr(r1)); }
+  if(io_error || !selected.valid){
+      puts("没有找到匹配的有效低频段目标，停止"); result=11; goto done;
+  }
+@@ -825,13 +888,24 @@
+  if(set_rx_path(ch,0) || set_channel(ch,0) || io_error) goto done;
+  pump(NULL);
+  listening=1;
+- for(int t=0;t<3500 && !seen && !io_error;t++){ pump(NULL); usleep(1000); }
++ for(int t=0;t<3500 && !seen && !io_error;t++){
++     pump(NULL); usleep(1000);
++     if(t%500==0) printf("   [监听%4dms] DIDX2=%u cursor2=%u io_error=%d\n", t, rr(0xd4520+12), cursor[2], io_error);
++ }
+  listening=0;
++ { unsigned tot=0; for(int i=0;i<32;i++) tot+=mtk_dbg_kind[i];
++   printf("[pump统计] 累计消费=%u 分布:", tot);
++   for(int i=0;i<32;i++) if(mtk_dbg_kind[i]) printf(" kind%d=%u", i, mtk_dbg_kind[i]);
++   printf("\n"); }
+  if(!seen || io_error){ puts("切换后未再次确认同一目标，停止"); result=13; goto done; }
+  puts("目标信道复核通过");
+  if(strcmp(argv[6],"join")!=0){ result=0; goto done; }
+  result=14;
+- if(sta_rec_peer(ap) || bss_connect(ap,ch,0) || bss_rlm(ch,0) || io_error) goto done;
++ /* HAL 顺序：先登记 BSS/信道上下文(bss_info/rlm)，再登记 peer(sta_rec)。
++  * 顺序颠倒时固件常不回应 STA_REC（实测：无匹配回执）。*/
++ if(bss_connect(ap,ch,0) || bss_rlm(ch,0) || io_error) goto done;
++ /* sta_rec 失败不阻断：先看 auth 是否能有回应（固件可能已由 bss_connect 建好 WTBL）*/
++ if(sta_rec_peer(ap)) printf("  [warn] sta_rec 无回执，继续尝试 AUTH\n");
+  g_wcid=1; g_rate=0; g_txstatus=1;
+  pump(NULL);
+  result=15;
