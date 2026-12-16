@@ -27,23 +27,25 @@ on run args
         error "未知操作"
     end if
     set diagnosticMode to "standard"
-    if (count of args) > 6 then error "诊断参数过多"
+    if (count of args) > 7 then error "诊断参数过多"
     if (count of args) ≥ 5 then set diagnosticMode to item 5 of args
     if diagnosticMode is not "standard" and diagnosticMode is not "queues" and diagnosticMode is not "rates" and diagnosticMode is not "windows" then error "未知诊断参数"
     if operation is not "scoped" and diagnosticMode is not "standard" then error "诊断仅供限定接口测试"
-    set diagnostic to "unset MTK_QUEUE_TEST MTK_SCOPED_RATE_TEST MTK_CHANNEL MTK_BAND MTK_TEST_BSSID MTK_PREFERRED_AP MTK_RECONNECT; "
+    set diagnostic to "unset MTK_QUEUE_TEST MTK_SCOPED_RATE_TEST MTK_CHANNEL MTK_BAND MTK_TEST_BSSID MTK_PREFERRED_AP MTK_RECONNECT MTK_PSK_FILE; "
     if reconnect then
         set diagnostic to diagnostic & "export MTK_RECONNECT=1; "
         set messageText to messageText & " 接入点断开后，本次最多自动重连三次。"
     end if
-    if (count of args) is 6 then
+    if (count of args) ≥ 6 then
         if operation is not "online" and operation is not "scoped" then error "扫描不支持固定接入点"
         set apChoice to item 6 of args
-        if apChoice starts with "channel:" then
+        if apChoice is "" then
+            -- no fixed AP or channel
+        else if apChoice starts with "channel:" then
             set chosenChannel to (text 9 thru -1 of apChoice) as integer
             if chosenChannel ≥ 1 and chosenChannel ≤ 13 then
                 set diagnostic to diagnostic & "export MTK_BAND=2; "
-            else if chosenChannel is in {36, 40, 44, 48, 149, 153, 157, 161, 165} then
+            else if chosenChannel is in {36, 40, 44, 48, 52, 56, 60, 64, 149, 153, 157, 161, 165} then
                 set diagnostic to diagnostic & "export MTK_BAND=5; "
             else
                 error "不支持该信道"
@@ -54,6 +56,15 @@ on run args
             set diagnostic to diagnostic & "export MTK_PREFERRED_AP=" & quoted form of (text 8 thru -1 of apChoice) & "; "
         else
             set diagnostic to diagnostic & "export MTK_TEST_BSSID=" & quoted form of apChoice & "; "
+        end if
+    end if
+    if (count of args) is 7 then
+        set pskArg to item 7 of args
+        if pskArg starts with "psk:/var/tmp/mtk-psk." then
+            set pskPath to text 5 thru -1 of pskArg
+            set diagnostic to diagnostic & "export MTK_PSK_FILE=" & quoted form of pskPath & "; "
+        else
+            error "无效的 WPA2 密码参数"
         end if
     end if
     if operation is "scoped" then

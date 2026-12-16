@@ -1,20 +1,40 @@
 #!/bin/bash
 set -u
+cleanup_psk(){
+  if [[ "${MTK_PSK_FILE:-}" =~ ^/var/tmp/mtk-psk\.[a-zA-Z0-9]{8}$ ]]; then
+    rm -f "$MTK_PSK_FILE"
+  fi
+}
+trap cleanup_psk EXIT
 
 run_session() {
   local mode=$1 network=$2 attempt=1 status tick
-  local previous="" chosen
-  local recovering=0 delay
+  local previous="" report line selected safe_tx=0
+  local recovering=0 tx_recoveries=0 delay
   while [ "$attempt" -le 3 ]; do
     [ ! -e "$MTK_CANCEL_PATH" ] || return 34
     printf 'MTK_ATTEMPT %d\n' "$attempt"
-    chosen=$(MTK_SESSION_REPORT=1 MTK_PREVIOUS_AP="$previous" /bin/bash run.sh "$mode" "$network" 4>&1 1>&3)
+    report=$(MTK_SESSION_REPORT=1 MTK_PREVIOUS_AP="$previous" /bin/bash run.sh "$mode" "$network" 4>&1 1>&3)
     status=$?
+    selected=""
+    safe_tx=0
+    while IFS= read -r line; do
+      if [[ "$line" =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]]; then
+        selected=$line
+      elif [[ "$line" == 'MTK_SESSION_TX_STALL safe=1 dma_release=ok mcu_cleanup=skipped ownership=unproven' ]]; then
+        safe_tx=1
+      fi
+    done <<< "$report"
     unset MTK_PREFERRED_AP MTK_CHANNEL
-    if [[ "$chosen" =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]]; then
-      previous=$chosen
+    if [[ "$selected" =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]]; then
+      previous=$selected
     fi
     case "$mode:$status" in
+      online:24|scoped:24)
+        [ "$safe_tx" = 1 ] && [ "${MTK_RECONNECT:-0}" = 1 ] && [ "$tx_recoveries" = 0 ] || return "$status"
+        tx_recoveries=1
+        recovering=1
+        printf 'MTK_TX_RECOVERY safe=1 attempt=%d dma_release=ok\n' "$((attempt+1))" ;;
       online:40)
         [ "${MTK_RECONNECT:-0}" = 1 ] || return 40
         if [ "$recovering" = 0 ]; then
@@ -26,7 +46,10 @@ run_session() {
       *) return "$status" ;;
     esac
     [ "$attempt" -lt 3 ] || return "$status"
-    if [ "$recovering" = 1 ]; then
+    if [ "$tx_recoveries" = 1 ] && [ "$safe_tx" = 1 ]; then
+      delay=2
+      printf 'MTK_RECONNECT %d %d %d\n' "$((attempt+1))" "$delay" "$status"
+    elif [ "$recovering" = 1 ]; then
       delay=$((2 << attempt))
       printf 'MTK_RECONNECT %d %d %d\n' "$((attempt+1))" "$delay" "$status"
     else
@@ -50,8 +73,8 @@ scan_and_choose(){
   printf '%s\n' "$output"
   [ "$status" -eq 0 ] || return "$status"
   while IFS= read -r line; do
-    if [[ "$line" =~ ^MTK_NETWORK[[:space:]]([1-9]|1[0-3]|36|40|44|48|149|153|157|161|165)[[:space:]]0[[:space:]]([0-9a-f]{2}){1,32}$ ]]; then
-      hex=${line##* }
+    if [[ "$line" =~ ^MTK_NETWORK[[:space:]]([1-9]|1[0-3]|36|40|44|48|52|56|60|64|149|153|157|161|165)[[:space:]]0[[:space:]](([0-9a-f]{2}){1,32})([[:space:]]-[0-9]+)?$ ]]; then
+      hex=${BASH_REMATCH[2]}
       choices+=("$hex.${BASH_REMATCH[1]}")
     fi
   done <<< "$output"

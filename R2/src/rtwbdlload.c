@@ -20,11 +20,11 @@ static int keep_full_power(void);
 static int chan_domain_full(void);
 static void hal_prescan_seq(void);
 static io_connect_t C; static volatile uint8_t*BAR;
-static uint32_t rr(uint32_t o){return *(volatile uint32_t*)(BAR+o);} 
-static void wr(uint32_t o,uint32_t v){*(volatile uint32_t*)(BAR+o)=v;(void)rr(o);} 
+static uint32_t rr(uint32_t o){return *(volatile uint32_t*)(BAR+o);}
+static void wr(uint32_t o,uint32_t v){*(volatile uint32_t*)(BAR+o)=v;(void)rr(o);}
 static void rmw(uint32_t o,uint32_t v,uint32_t m){uint32_t x=rr(o);wr(o,(x&~m)|(v&m));}
 static uint32_t l1rr(uint32_t reg){uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu;rmw(0xfe24c,base,0xffffu);return rr(0x40000u+off);}
-static void l1wr(uint32_t reg,uint32_t v){uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu;rmw(0xfe24c,base,0xffffu);wr(0x40000u+off,v);} 
+static void l1wr(uint32_t reg,uint32_t v){uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu;rmw(0xfe24c,base,0xffffu);wr(0x40000u+off,v);}
 struct fx{uint32_t p,m,sz;};
 static const struct fx FX[]={
  {0x820d0000,0x30000,0x10000},
@@ -71,10 +71,11 @@ static const struct fx FX[]={
  {0x820fc000,0xa4600,0x00200},
  {0x820fd000,0xa4800,0x00800}
 };
-static uint32_t rg(uint32_t reg){ if(reg<0x100000)return reg; for(unsigned i=0;i<sizeof(FX)/sizeof(FX[0]);i++){ if(reg>=FX[i].p && reg-FX[i].p<=FX[i].sz) return FX[i].m+(reg-FX[i].p);} 
+static uint32_t rg(uint32_t reg){ if(reg<0x100000)return reg; for(unsigned i=0;i<sizeof(FX)/sizeof(FX[0]);i++){ if(reg>=FX[i].p && reg-FX[i].p<=FX[i].sz) return FX[i].m+(reg-FX[i].p);}
   uint32_t off=reg&0xffffu,base=(reg>>16)&0xffffu; rmw(0xfe24c,base,0xffffu); return 0x40000u+off; }
 static uint32_t rgr(uint32_t reg){ return rr(rg(reg)); }
 #define DMA_MAX_HANDLES 16u
+#include "link.h"
 #define DMA_BLOCK_SIZE  (128u*1024u)
 #define DMA_BLOCKS      4u
 #define DMA_SLOT_SIZE   2048u
@@ -221,7 +222,7 @@ static int dma_release_all(void){
   printf("DMA_CLEANUP handles=%u release_errors=%u\n",count,dma_release_errors);
   return (int)dma_release_errors;
 }
-static void buslead(uint64_t on){uint64_t in[1]={on},o[1]={0};uint32_t oc=0;IOConnectCallScalarMethod(C,3,in,1,o,&oc);} 
+static void buslead(uint64_t on){uint64_t in[1]={on},o[1]={0};uint32_t oc=0;IOConnectCallScalarMethod(C,3,in,1,o,&oc);}
 #define GLO 0xd4208
 #define PF(b,d) (((uint32_t)(b)<<16)|(uint32_t)(d))
 #define R17 0xd4410
@@ -236,9 +237,11 @@ static uint32_t p17=0,p16=0; static int g_wa_n=256; static uint32_t cons16=0,las
 static uint32_t rd_be(const uint8_t*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static uint32_t rd_le(const uint8_t*p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 #include "mtk_review.h"
+#include "wpa2.h"
+static uint8_t MYMAC[6];
 static void online_receive(const uint8_t *,size_t);
 static void online_status(const uint8_t *);
-static uint8_t MYMAC[6];
+static void tx_free_notification(const uint8_t *,size_t);
 static struct network selected;
 static uint8_t pinned_address[6];
 static const uint8_t *pinned_bssid;
@@ -259,13 +262,24 @@ unsigned mtk_dbg_kind[32];
 static uint16_t association_id;
 static int disconnected;
 static int lease_active;
+static struct wpa2_state g_wpa2;
+static int g_wpa2_mode;
+static uint8_t g_rsn_group=4;
+static char g_psk[128];
+static uint8_t eapol_tx[256];
+static size_t eapol_tx_len;
 #include "lease.h"
 static struct transaction lease;
+static struct lease_renew renew;
 static void consume(const uint8_t *b,size_t n,struct pending *q) {
     if(n<4 || le16r(b)>n || le16r(b)<4) return;
     n=le16r(b);
     unsigned kind=le32r(b)>>27;
     { extern unsigned mtk_dbg_kind[32]; mtk_dbg_kind[kind&31]++; }
+    if(kind==6){
+        tx_free_notification(b,n);
+        return;
+    }
     if(kind==0){
         for(size_t i=0;i<status_count(b,n);i++){
             uint32_t v=status_word(b,i);
@@ -298,12 +312,63 @@ static void consume(const uint8_t *b,size_t n,struct pending *q) {
         printf("[DHCP事件] 收到目标 AP 发给本机的断开管理帧\n");
     }
     if(kind==2){
-        accept_reply(&lease,f,len);
-        online_receive(f,len);
+        if(g_wpa2.stage!=WPA2_OFF){
+            if((f[0]==0x08 || f[0]==0x88) && !(f[1]&0x40)){
+                size_t rlen=0;
+                int ev=wpa2_on_eapol(&g_wpa2,f,len,eapol_tx,sizeof eapol_tx,&rlen);
+                if(ev>0 && rlen){
+                    eapol_tx_len=rlen;
+                    printf("MTK_WPA2 event=%d m1=%u m3=%u g1=%u gtk=%u\n",
+                           ev,g_wpa2.m1_count,g_wpa2.m3_count,g_wpa2.g1_count,g_wpa2.have_gtk);
+                }
+            }else if(g_wpa2.stage==WPA2_READY && (f[0]==0x08 || f[0]==0x88) && (f[1]&0x40) &&
+                     len>=41 && !memcmp(f+10,selected.addr,6)){
+                int ucast=!memcmp(f+4,MYMAC,6);
+                int bcast=(f[4]&1)!=0;
+                const uint8_t *key=ucast?g_wpa2.tk:(bcast && g_wpa2.have_gtk?g_wpa2.gtk:NULL);
+                if(key){
+                    uint8_t plain[2048];
+                    uint64_t pn=0; uint8_t kid=0;
+                    size_t plen=wpa2_ccmp_decrypt(key,f,len,&pn,&kid,plain,sizeof plain);
+                    if(!plen){
+                        g_wpa2.decrypt_err++;
+                    }else if(ucast && pn<=g_wpa2.rx_pn_ucast){
+                        g_wpa2.replay_drop++;
+                    }else if(!ucast && (kid!=g_wpa2.gtk_id || pn<=g_wpa2.rx_pn_bcast)){
+                        g_wpa2.replay_drop++;
+                    }else{
+                        if(ucast)g_wpa2.rx_pn_ucast=pn; else g_wpa2.rx_pn_bcast=pn;
+                        g_wpa2.decrypt_ok++;
+                        size_t rlen=0;
+                        int ev=wpa2_on_eapol(&g_wpa2,plain,plen,eapol_tx,sizeof eapol_tx,&rlen);
+                        if(ev>0 && rlen){
+                            eapol_tx_len=rlen;
+                            printf("MTK_WPA2 event=%d m1=%u m3=%u g1=%u gtk=%u\n",
+                                   ev,g_wpa2.m1_count,g_wpa2.m3_count,g_wpa2.g1_count,g_wpa2.have_gtk);
+                        }else{
+                            accept_reply(&lease,plain,plen);
+                            accept_renew_reply(&renew,&lease,plain,plen);
+                            online_receive(plain,plen);
+                        }
+                    }
+                }
+            }
+        }else{
+            accept_reply(&lease,f,len);
+            accept_renew_reply(&renew,&lease,f,len);
+            online_receive(f,len);
+        }
     }
     if(scanning){
         if(listing){
-            add_network(nearby,&nearby_count,128,f,len);
+            if(add_network_rcpi(nearby,&nearby_count,128,f,len,rx_rcpi(b,n))){
+                const struct network *item=&nearby[nearby_count-1];
+                printf("MTK_NETWORK %u %u ",item->channel,item->protected_network);
+                for(unsigned pos=0;pos<item->len;pos++)printf("%02x",item->name[pos]);
+                if(item->rcpi)printf(" %d",rcpi_to_dbm(item->rcpi));
+                puts("");
+                fflush(stdout);
+            }
             return;
         }
         if(len>=36 && (f[0]==0x80 || f[0]==0x50)){
@@ -325,15 +390,25 @@ static void consume(const uint8_t *b,size_t n,struct pending *q) {
         else choose_network(destination,f,len,g_target);
         if(!candidate.valid || (requested_channel && candidate.channel!=requested_channel) ||
            (requested_band>=0 && radio_band(candidate.channel)!=requested_band))return;
+        uint8_t cand_grp=4;
+        if(g_wpa2_mode){
+            if(!candidate.protected_network || !wpa2_parse_rsn(f,len,&cand_grp))return;
+            candidate.protected_network=0; /* validated WPA2-PSK CCMP */
+        }
         candidate.rcpi=rx_rcpi(b,n);
         if(!prefer_known && !retry_selection && (!selected.valid ||
-           (selected.protected_network && !candidate.protected_network)))selected=candidate;
-        if(prefer_known && prefer_known_ap(&selected,&candidate,preferred_address))
+           (selected.protected_network && !candidate.protected_network))){selected=candidate;g_rsn_group=cand_grp;}
+        if(prefer_known && prefer_known_ap(&selected,&candidate,preferred_address)){
+            g_rsn_group=cand_grp;
             printf("MTK_PREFERRED matched=%d\n",!memcmp(selected.addr,preferred_address,6));
-        if(retry_selection && prefer_retry_candidate(&selected,&candidate,previous_address))
+        }
+        if(retry_selection && prefer_retry_candidate(&selected,&candidate,previous_address)){
+            g_rsn_group=cand_grp;
             printf("MTK_RETRY_AP previous=%d\n",!memcmp(selected.addr,previous_address,6));
-        if(!pinned_bssid)prefer_signal(&selected,&candidate,prefer_known?preferred_address:NULL,
-                                       retry_selection?previous_address:NULL);
+        }
+        if(!pinned_bssid && prefer_signal(&selected,&candidate,prefer_known?preferred_address:NULL,
+                                          retry_selection?previous_address:NULL))
+            g_rsn_group=cand_grp;
         return;
     }
     if(listening && same_ap(&selected,f,len,g_target)) seen=1;
@@ -433,7 +508,7 @@ static int scatter17(const uint8_t*data,long len,const char*tag){
       uint32_t di=(p17+slot)%256; D17[di*4]=(uint32_t)slotphys; D17[di*4+1]=((tot&0x3fff)<<16)|(1u<<30); D17[di*4+2]=0; D17[di*4+3]=0; __sync_synchronize();
       slot++; off+=n; }
     p17+=slot; total+=slot; wr(R17+8,p17&255);
-    int ok=0; for(int t=0;t<8000;t++){ uint32_t d=rr(R17+0xc); if(d==p17 || ((d&255)==(p17&255))){ok=1;break;} usleep(1000);} 
+    int ok=0; for(int t=0;t<8000;t++){ uint32_t d=rr(R17+0xc); if(d==p17 || ((d&255)==(p17&255))){ok=1;break;} usleep(1000);}
     if(!ok){printf("  [%s] scatter17 TIMEOUT didx=%u\n",tag,rr(R17+0xc));return -1;} }
   printf("  [%s] scatter17 %u chunks ok\n",tag,total); return 0;
 }
@@ -449,7 +524,7 @@ static int scatter16txd(const uint8_t*data,long len,const char*tag){
       uint32_t di=(p16+slot)%128; D16[di*4]=(uint32_t)slotphys; D16[di*4+1]=((tot&0x3fff)<<16)|(1u<<30); D16[di*4+2]=0; D16[di*4+3]=0; __sync_synchronize();
       slot++; off+=n; }
     p16+=slot; total+=slot; wr(R16+8,p16&127);
-    int ok=0; for(int t=0;t<12000;t++){ uint32_t d=rr(R16+0xc)&127; uint32_t delta=(d-last16)&127; cons16+=delta; last16=d; if(cons16>=p16){ok=1;break;} usleep(1000);} 
+    int ok=0; for(int t=0;t<12000;t++){ uint32_t d=rr(R16+0xc)&127; uint32_t delta=(d-last16)&127; cons16+=delta; last16=d; if(cons16>=p16){ok=1;break;} usleep(1000);}
     if(!ok){printf("  [%s] scatter16txd TIMEOUT didx=%u cons=%u p16=%u\n",tag,rr(R16+0xc),cons16,p16);return -1;} }
   printf("  [%s] scatter16txd %u chunks ok\n",tag,total); return 0;
 }
@@ -464,7 +539,7 @@ static int scatter(const uint8_t*data,long len,const char*tag){
       uint32_t di=(p16+slot)%128; D16[di*4]=(uint32_t)slotphys; D16[di*4+1]=(((uint32_t)n&0x3fff)<<16)|(1u<<30); D16[di*4+2]=0; D16[di*4+3]=0; __sync_synchronize();
       slot++; off+=n; }
     p16+=slot; total+=slot; wr(R16+8,p16&127);
-    int ok=0; for(int t=0;t<12000;t++){ uint32_t d=rr(R16+0xc)&127; uint32_t delta=(d-last16)&127; cons16+=delta; last16=d; if(cons16>=p16){ok=1;break;} usleep(1000);} 
+    int ok=0; for(int t=0;t<12000;t++){ uint32_t d=rr(R16+0xc)&127; uint32_t delta=(d-last16)&127; cons16+=delta; last16=d; if(cons16>=p16){ok=1;break;} usleep(1000);}
     if(!ok){printf("  [%s] scatter TIMEOUT didx=%u cons=%u p16=%u\n",tag,rr(R16+0xc),cons16,p16);return -1;} }
   printf("  [%s] scatter %u chunks ok\n",tag,total); return 0;
 }
@@ -478,7 +553,7 @@ static int mcu(uint32_t cid,const void*payload,uint32_t len,const char*tag){
   va[36]=(uint8_t)cid;va[37]=0xa0;va[38]=3;va[39]=(uint8_t)((p17%15)+1); if(len) memcpy(va+64,payload,len); __sync_synchronize();
   uint32_t idx=p17%256; D17[idx*4]=(uint32_t)cmdphys;D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
   p17++; wr(R17+8,p17&255);
-  for(int t=0;t<1000;t++){ if((rr(R17+12)&255)==(p17&255)) break; if(t==999) return -2; usleep(1000); } 
+  for(int t=0;t<1000;t++){ if((rr(R17+12)&255)==(p17&255)) break; if(t==999) return -2; usleep(1000); }
   return wait_command(tag,BOOT_CMD,va[39],cid,800);
 }
 /* proper connac2 uni_txd (48B): len@32(u16), cid@34(u16), pkt@37, frag@38, seq@39, cksum@40, s2d@42, option@43 */
@@ -509,7 +584,7 @@ struct cdom_hdr2 { uint8_t alpha2[4]; uint8_t bw_2g,bw_5g,bw_6g,pad,n_2ch,n_5ch,
 static int chan_domain_full(void){
   struct cdom_hdr2 h; memset(&h,0,sizeof h);
   h.alpha2[0]='0'; h.alpha2[1]='0'; h.alpha2[2]=0; h.alpha2[3]=0;
-  h.bw_2g=0; h.bw_5g=0; h.bw_6g=0; h.pad=0;
+  h.bw_2g=0; h.bw_5g=3; h.bw_6g=0; h.pad=0;
   uint8_t buf[12+64*8]; memset(buf,0,sizeof buf);
   memcpy(buf,&h,12);
   int n2=CHANNELS_2G,n5=CHANNEL_COUNT-CHANNELS_2G;
@@ -623,7 +698,7 @@ static int set_rate_txpower(void){
     for(unsigned j=0;j<n;j++){
       uint8_t *sku=buf+44+j*162;
       sku[0]=radio_channels[idx+j];
-      memset(sku+1,band?0x14:0x28,161);
+      memset(sku+1,band?0x20:0x28,161);
     }
     int rc=mcu_ce(0x0004005du,buf,44+n*162,band?"txpower_5g":"txpower_2g");
     printf("MTK_POWER band=%d count=%u last=%u rc=%d\n",band,n,buf[6],rc);
@@ -635,7 +710,7 @@ static int set_rate_txpower(void){
 /* ================= TX 通路（管理帧 auth） ================= */
 #define TXRING 0xd4300u
 struct txwi_t { uint32_t w[8]; uint16_t msdu_id[4]; struct { uint32_t b0; uint16_t len0, len1; uint32_t b1; } ptr[2]; };
-enum { TX_SLOTS=256, TX_PAYLOAD_SIZE=2048, TX_HEADER_SIZE=64 };
+enum { TX_SLOTS=256, TX_PAYLOAD_SIZE=2048, TX_HEADER_SIZE=64, TX_IP_HEADER_OFFSET=32 };
 _Static_assert(sizeof(struct txwi_t)==TX_HEADER_SIZE,"TXWI size");
 static void tx_kick(uint32_t cidx){ wr(TXRING+8, cidx & 255); }
 static uint32_t g_wcid=0, g_rate=0, g_data_rate=0x4a, g_qidx=3, g_txstatus=0;
@@ -650,11 +725,125 @@ static int set_data_rate(const char *value){
   printf("MTK_DATA_RATE 只接受 1 2 5.5 11 6 9 12 18 24 36 48 54\n");
   return -1;
 }
-static unsigned long long tx_waits,tx_polls;
+static int tx_is_adaptive_ipv4(const uint8_t *frame,uint32_t flen,const char *tag){
+  return tag && !strcmp(tag,"ipv4") && flen>=TX_IP_HEADER_OFFSET+20 &&
+         (frame[0]&0x0c)==0x08 && !(frame[4]&1) && !(frame[16]&1) &&
+         !memcmp(frame+24,"\xaa\xaa\x03\x00\x00\x00",6) &&
+         ((frame[30]<<8)|frame[31])==0x800 && (frame[TX_IP_HEADER_OFFSET]>>4)==4;
+}
+static uint32_t tx_frame_rate(const uint8_t *frame,int adaptive_ipv4){
+  if((frame[0]&0x0c)!=0x08)return g_rate;
+  return adaptive_ipv4?g_data_rate:0x4b;
+}
+static unsigned long long tx_waits,tx_polls,tx_spins;
 static unsigned tx_peak;
+static int tx_stalled;
+
+/* DMA consumption and firmware TXWI reclamation are separate events.
+ * DMA_DIDX only says the ring descriptor was fetched. The kind-6 TX-free
+ * notification is the sole authority that can return a 15-bit MSDU token.
+ * Keep a bounded token pool so a missing notification stops new submissions
+ * well before the firmware's fixed resource table is exhausted. */
+enum { TX_TOKEN_LIMIT=512, TX_TOKEN_FIRST=3, TX_FREE_RECORD_LIMIT=1024 };
+static uint8_t tx_token_owned[TX_TOKEN_LIMIT];
+static unsigned tx_token_cursor=TX_TOKEN_FIRST,tx_tokens_used,tx_tokens_peak;
+static unsigned tx_slot_owned[TX_SLOTS],tx_slots_owned;
+static unsigned long long tx_free_events,tx_free_examined,tx_free_released;
+static unsigned long long tx_free_unmatched,tx_free_invalid,tx_free_malformed;
+
+static void tx_ownership_reset(void){
+  memset(tx_token_owned,0,sizeof tx_token_owned);
+  memset(tx_slot_owned,0,sizeof tx_slot_owned);
+  tx_token_cursor=TX_TOKEN_FIRST;tx_tokens_used=tx_tokens_peak=0;
+  tx_slots_owned=0;tx_free_events=tx_free_examined=tx_free_released=0;
+  tx_free_unmatched=tx_free_invalid=tx_free_malformed=0;
+}
+static int tx_token_acquire(void){
+  if(tx_tokens_used>=TX_TOKEN_LIMIT-TX_TOKEN_FIRST)return -1;
+  for(unsigned left=TX_TOKEN_LIMIT-TX_TOKEN_FIRST;left;left--){
+    unsigned id=tx_token_cursor;
+    tx_token_cursor=id+1<TX_TOKEN_LIMIT?id+1:TX_TOKEN_FIRST;
+    if(!tx_token_owned[id]){
+      tx_token_owned[id]=1;
+      tx_tokens_used++;
+      if(tx_tokens_used>tx_tokens_peak)tx_tokens_peak=tx_tokens_used;
+      return (int)id;
+    }
+  }
+  return -1;
+}
+static int tx_token_release(unsigned id){
+  if(id<TX_TOKEN_FIRST || id>=TX_TOKEN_LIMIT || !tx_token_owned[id])return 0;
+  tx_token_owned[id]=0;
+  tx_tokens_used--;
+  return 1;
+}
+static int tx_free_record_span(const uint8_t *b,size_t n,unsigned *span){
+  if(n<8 || (n-8)%4){tx_free_malformed++;return -1;}
+  uint32_t header=le32r(b);
+  unsigned remaining=(header>>16)&0x03ffu;
+  size_t available=(n-8)/4;
+  unsigned records=0;
+  while(remaining){
+    if(records>=available || records>=TX_FREE_RECORD_LIMIT){
+      tx_free_malformed++;return -1;
+    }
+    uint32_t word=le32r(b+8+(size_t)records*4);
+    records++;
+    remaining--;
+    if(word&0x80000000u)remaining++;
+  }
+  *span=records;
+  return 0;
+}
+static void tx_free_notification(const uint8_t *b,size_t n){
+  tx_free_events++;
+  unsigned records=0;
+  if(tx_free_record_span(b,n,&records))return;
+  for(unsigned i=0;i<records;i++){
+    uint32_t word=le32r(b+8+(size_t)i*4);
+    tx_free_examined++;
+    if(word&0x80000000u)continue;
+    unsigned id=(word>>16)&0x7fffu;
+    if(id<TX_TOKEN_FIRST || id>=TX_TOKEN_LIMIT){
+      tx_free_invalid++;
+    }else if(tx_token_owned[id]){
+      tx_token_release(id);
+      tx_free_released++;
+    }else{
+      tx_free_unmatched++;
+    }
+  }
+}
+static void tx_ring_release_slot(unsigned idx){
+  if(idx<TX_SLOTS && tx_slot_owned[idx]){
+    tx_slot_owned[idx]=0;
+    if(tx_slots_owned)tx_slots_owned--;
+  }
+}
+static void tx_result_report(void){
+  printf("MTK_TX_RESOURCE tokens_used=%u tokens_peak=%u free_events=%llu examined=%llu released=%llu unmatched=%llu invalid=%llu malformed=%llu ring_owned=%u\n",
+         tx_tokens_used,tx_tokens_peak,tx_free_events,tx_free_examined,tx_free_released,
+         tx_free_unmatched,tx_free_invalid,tx_free_malformed,tx_slots_owned);
+}
 static int tx_send_tagged(const uint8_t *frame, uint32_t flen, uint32_t subtype, const char *tag,uint8_t pid){
+  if(tx_stalled || io_error)return -1;
+  int adaptive_ipv4=tx_is_adaptive_ipv4(frame,flen,tag);
+  uint8_t enc_buf[TX_PAYLOAD_SIZE];
+  if(g_wpa2.stage==WPA2_READY && flen>=24 && (frame[0]&0x0c)==0x08 && !(frame[1]&0x40) &&
+     strcmp(tag,"eapol")!=0){
+    size_t elen=wpa2_ccmp_encrypt(g_wpa2.tk,g_wpa2.tx_pn++,0,frame,flen,enc_buf,sizeof enc_buf);
+    if(!elen)return -1;
+    frame=enc_buf;
+    flen=(uint32_t)elen;
+  }
   if(flen<24 || flen>TX_PAYLOAD_SIZE)return -1;
   uint32_t idx=txprod%TX_SLOTS;
+  if(tx_slot_owned[idx]){
+    printf("MTK_TX_OWNERSHIP_ERROR slot=%u prod=%u reason=slot_not_free\n",idx,txprod);
+    tx_stalled=1;
+    return -1;
+  }
   uint8_t*tva=NULL;uint64_t txwi_phys=0;
   uint8_t*payload=NULL;uint64_t payload_phys=0;
   if(dma_small_range(SMALL_TXWI_OFF+(uint64_t)idx*TX_HEADER_SIZE,TX_HEADER_SIZE,
@@ -662,6 +851,22 @@ static int tx_send_tagged(const uint8_t *frame, uint32_t flen, uint32_t subtype,
      dma_split_range(&g_txpayload,(uint64_t)idx*TX_PAYLOAD_SIZE,TX_PAYLOAD_SIZE,
                      &payload_phys,&payload)){
     printf("  [%s] TX layout fail slot=%u\n",tag,idx);return -1;
+  }
+  int token=tx_token_acquire();
+  if(token<0){
+    (void)pump(NULL);
+    if(io_error){
+      printf("MTK_TX_RESOURCE_IO_ERROR tag=%s slot=%u prod=%u\n",tag,idx,txprod);
+      tx_stalled=1;
+      return -1;
+    }
+    token=tx_token_acquire();
+  }
+  if(token<0){
+    printf("MTK_TX_RESOURCE_EXHAUSTED tag=%s slot=%u tokens_used=%u free_events=%llu released=%llu unmatched=%llu invalid=%llu\n",
+           tag,idx,tx_tokens_used,tx_free_events,tx_free_released,tx_free_unmatched,tx_free_invalid);
+    tx_stalled=1;
+    return -1;
   }
   struct txwi_t *t=(struct txwi_t*)tva;
   memcpy(payload,frame,flen); __sync_synchronize();
@@ -676,15 +881,12 @@ static int tx_send_tagged(const uint8_t *frame, uint32_t flen, uint32_t subtype,
   /* w3: REM_TX_COUNT(15) | BA_DISABLE */
   t->w[3]=(15u<<11)|(1u<<28);
   t->w[5]=pid ? ((1u<<10)|pid) : g_txstatus ? ((1u<<10)|1u) : 1u;
-  /* w6: FIXED_BW | MT_TX_RATE mode/idx/NSS。管理帧保留 1M CCK，广播数据不超过 6M。 */
-  { uint32_t rate=g_rate;
-    if((frame[0]&0x0c)==0x08){ rate=g_data_rate; if((frame[4]&1)||(frame[16]&1))rate=0x4b; }
+  /* w6: FIXED_BW | MT_TX_RATE mode/idx/NSS。只有普通单播 IPv4 使用自适应速率。 */
+  { uint32_t rate=tx_frame_rate(frame,adaptive_ipv4);
     t->w[6]=(1u<<2)|((rate&0x3fffu)<<16); }
   /* w7: 26 工作驱动为 0 */
   t->w[7]=0u;
-  static uint32_t g_msdu=2; g_msdu++;
-  if(g_msdu > 0x7ff0u) g_msdu = 3;
-  t->msdu_id[0]=(uint16_t)(0x8000u | (g_msdu & 0x7fffu)); /* VALID|唯一idx(>=3) */
+  t->msdu_id[0]=(uint16_t)(0x8000u | (unsigned)token); /* VALID|有界且由TX free确认回收的token */
   t->ptr[0].b0=(uint32_t)payload_phys;
   t->ptr[0].len0=(uint16_t)(flen|0x8000); /* MT_TXD_LEN_LAST */
   __sync_synchronize();
@@ -695,25 +897,54 @@ static int tx_send_tagged(const uint8_t *frame, uint32_t flen, uint32_t subtype,
   DTX[idx*4+1]=((64u&0x3fff)<<16)|(1u<<30);   /* SD_LEN0(64)|LAST_SEC0 */
   DTX[idx*4+2]=0; DTX[idx*4+3]=0;
   __sync_synchronize();
+  tx_slot_owned[idx]=1;
+  tx_slots_owned++;
   txprod++; tx_kick(txprod);
   if(g_txstatus)printf("  [%s] TXWI w0=%08x w1=%08x w2=%08x w3=%08x w5=%08x w6=%08x w7=%08x len=%u cidx=%u\n",
          tag,t->w[0],t->w[1],t->w[2],t->w[3],t->w[5],t->w[6],t->w[7],flen,txprod&255);
   unsigned polls=0;
+  unsigned spins=0;
+  unsigned spin_budget=LINK_TX_SPIN_LIMIT;
   int ok=0;
   for(;;){
+      unsigned turn=0;
+      while(turn<spin_budget && (rr(TXRING+0xc)&255)!=(txprod&255) && !io_error){
+#if defined(__aarch64__)
+          __asm__ __volatile__("yield" ::: "memory");
+#elif defined(__x86_64__)
+          __asm__ __volatile__("pause" ::: "memory");
+#else
+          __sync_synchronize();
+#endif
+          turn++;
+      }
+      spins+=turn;
+      spin_budget-=turn;
       if((rr(TXRING+0xc)&255)==(txprod&255)){ok=1;break;}
-      if(polls>=200 || io_error)break;
+      if(polls>=LINK_TX_POLL_LIMIT || io_error)break;
       if(!g_txstatus){
           pump(NULL);
           if(io_error)break;
       }
-      usleep(!g_txstatus && polls<4 ? 100 : 2000);
       polls++;
+      if((rr(TXRING+0xc)&255)==(txprod&255)){ok=1;break;}
+      usleep(link_tx_wait_us(polls-1));
   }
   if(polls)tx_waits++;
   tx_polls+=polls;
+  tx_spins+=spins;
   if(polls>tx_peak)tx_peak=polls;
-  if(g_txstatus || !ok)printf("  [%s] TX done=%d didx=%u HOST=0x%08x\n",tag,ok,rr(TXRING+0xc),rr(0xd4200));
+  if(ok)tx_ring_release_slot(idx);
+  if(!ok){
+    printf("MTK_TX_STALL tag=%s slot=%u prod=%u cidx=%u didx=%u glo=0x%08x host=0x%08x desc=%08x/%08x/%08x/%08x token=%d tokens_used=%u ring_owned=%u free_events=%llu released=%llu unmatched=%llu invalid=%llu\n",
+           tag,idx,txprod,rr(TXRING+8)&255,rr(TXRING+0xc)&255,rr(GLO),rr(0xd4200),
+           DTX[idx*4],DTX[idx*4+1],DTX[idx*4+2],DTX[idx*4+3],token,
+           tx_tokens_used,tx_slots_owned,tx_free_events,tx_free_released,
+           tx_free_unmatched,tx_free_invalid);
+    tx_stalled=1;
+  }else if(g_txstatus){
+    printf("  [%s] TX done=1 didx=%u HOST=0x%08x\n",tag,rr(TXRING+0xc),rr(0xd4200));
+  }
   return ok?0:-1;
 }
 
@@ -851,9 +1082,42 @@ static int do_assoc_req(const uint8_t *bssid){
   f[o++]=0x00; f[o++]=(uint8_t)(int)selected.len;   /* SSID IE */
   if((int)selected.len){ memcpy(f+o,selected.name,(int)selected.len); o+=(int)selected.len; }
   o+=(int)assoc_rates(f+o,radio_band(selected.channel));
-  printf("== ASSOC_REQ -> %02x:%02x:%02x:%02x:%02x:%02x ssid_len=%d len=%d ==\n",
-         bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],(int)selected.len,o);
+  if(g_wpa2_mode){ memcpy(f+o,g_wpa2.rsn_ie,sizeof g_wpa2.rsn_ie); o+=(int)sizeof g_wpa2.rsn_ie; }
+  printf("== ASSOC_REQ -> %02x:%02x:%02x:%02x:%02x:%02x ssid_len=%d len=%d wpa2=%d ==\n",
+         bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5],(int)selected.len,o,g_wpa2_mode);
   return tx_send_frame(f, (uint32_t)o, 0, "assoc");
+}
+static int do_deauth(const uint8_t *bssid){
+  uint8_t f[26]; memset(f,0,sizeof f);
+  f[0]=0xc0; f[1]=0x00;
+  memcpy(f+4,bssid,6); memcpy(f+10,MYMAC,6); memcpy(f+16,bssid,6);
+  f[24]=0x03; f[25]=0x00;
+  printf("== DEAUTH -> %02x:%02x:%02x:%02x:%02x:%02x ==\n",
+         bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5]);
+  return tx_send_frame(f, 26, 0, "deauth");
+}
+static int run_wpa2_handshake(void){
+  puts("[WPA2] 等待 4 次握手…");
+  for(int t=0;t<5000 && g_wpa2.stage!=WPA2_READY && !io_error && !disconnected;t++){
+    if(stop_requested(t))return 34;
+    pump(NULL);
+    if(eapol_tx_len){
+      size_t n=eapol_tx_len; eapol_tx_len=0;
+      if(tx_send_frame(eapol_tx,(uint32_t)n,0,"eapol"))return 41;
+    }
+    if(g_wpa2.stage==WPA2_READY)break;
+    usleep(1000);
+  }
+  if(eapol_tx_len){
+    size_t n=eapol_tx_len; eapol_tx_len=0;
+    if(tx_send_frame(eapol_tx,(uint32_t)n,0,"eapol"))return 41;
+  }
+  if(g_wpa2.stage!=WPA2_READY){
+    printf("[WPA2] 握手未完成 stage=%d m1=%u m3=%u\n",(int)g_wpa2.stage,g_wpa2.m1_count,g_wpa2.m3_count);
+    return disconnected?41:41;
+  }
+  printf("[WPA2] 4 次握手完成 gtk=%u key_id=%u group=%u\n",g_wpa2.have_gtk,g_wpa2.gtk_id,g_wpa2.group_cipher);
+  return 0;
 }
 struct lease_runtime {
     const uint8_t *ap;
@@ -1107,7 +1371,7 @@ static int mcu_ce(uint32_t cmd,const void*payload,uint32_t len,const char*tag){
   { uint32_t*ww=(uint32_t*)va; printf("  MYTXD %s len=%u w0=%08x w1=%08x w8=%08x w9=%08x w10=%08x\n",tag,tot,ww[0],ww[1],ww[8],ww[9],ww[10]); }
   uint32_t idx=p17%256; D17[idx*4]=(uint32_t)cmdphys;D17[idx*4+1]=((tot&0x3fff)<<16)|(1u<<30);D17[idx*4+2]=0;D17[idx*4+3]=0;__sync_synchronize();
   p17++; wr(R17+8,p17&255);
-  for(int t=0;t<1000;t++){ if((rr(R17+12)&255)==(p17&255)) break; if(t==999) return -2; usleep(1000); } 
+  for(int t=0;t<1000;t++){ if((rr(R17+12)&255)==(p17&255)) break; if(t==999) return -2; usleep(1000); }
   if(id==0x8a) return wait_command(tag,CAP_CMD,va[39],id,1500);
   if(ext) return wait_command(tag,EXT_CMD,va[39],ext,1500);
   /* 无同步结果的命令只报告提交状态，异步事件统一转交接收函数。 */
@@ -1183,6 +1447,17 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
     signal(SIGHUP,stop_link);
  }
  strcpy(g_target,argv[5]);
+ const char *psk_file=getenv("MTK_PSK_FILE");
+ if(!listing && psk_file && *psk_file){
+    FILE *pf_psk=fopen(psk_file,"rb");
+    if(!pf_psk){puts("无法读取 WPA2 密码文件");return 2;}
+    size_t pn=fread(g_psk,1,sizeof g_psk-1,pf_psk);
+    fclose(pf_psk);
+    g_psk[pn]=0;
+    while(pn && (g_psk[pn-1]=='\n' || g_psk[pn-1]=='\r'))g_psk[--pn]=0;
+    if(pn<8 || pn>64){memset(g_psk,0,sizeof g_psk);puts("WPA2 密码长度需为 8–63 字符或 64 位十六进制");return 2;}
+    g_wpa2_mode=1;
+ }
  const char *pp=argv[1], *rp=argv[2];
  if(argc>1)pp=argv[1]; if(argc>2)rp=argv[2]; if(argc>3&&strcmp(argv[3],"r17")==0)SCAT17=1; if(argc>3&&strcmp(argv[3],"r16txd")==0)SCAT16T=1;
  long pl=0,rl=0;
@@ -1247,16 +1522,16 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
   * LPCTL bit2 = OWN_SYNC。取不回驱动所有权时说明上一轮退出没把固件停住、
   * MCU 已经不响应；此时继续写环/复位只会把状态弄得更糟，直接按 22 停止。
   * 实测：WFSYS 复位(0x7c000140)不会清掉 OWN_SYNC，软件救不回，需重启。 */
- { uint32_t lp=0xe0010; /* 0x7c060010 */ wr(lp,0x1u); int fw=0; for(int t=0;t<300;t++){ if(rr(lp)&0x4u){fw=1;break;} usleep(5000);} 
+ { uint32_t lp=0xe0010; /* 0x7c060010 */ wr(lp,0x1u); int fw=0; for(int t=0;t<300;t++){ if(rr(lp)&0x4u){fw=1;break;} usleep(5000);}
    printf("LPCTL fw_own=%d reg=0x%08x\n",fw,rr(lp));
-   wr(lp,0x2u); usleep(3000); int drv=0; for(int t=0;t<300;t++){ if((rr(lp)&0x4u)==0){drv=1;break;} usleep(5000);} 
+   wr(lp,0x2u); usleep(3000); int drv=0; for(int t=0;t<300;t++){ if((rr(lp)&0x4u)==0){drv=1;break;} usleep(5000);}
    printf("LPCTL drv_own=%d reg=0x%08x\n",drv,rr(lp));
    if(!drv){ puts("未取回驱动所有权，固件已挂死；请重启后再运行，避免继续写硬件。"); result=22; goto done; } }
  uint32_t clr=0x1u|0x4u|0x8000u|0x10000000u|0x08000000u|0x00200000u; rmw(GLO,0,clr);
- for(int i=0;i<200;i++){if((rr(GLO)&0xau)==0)break;usleep(1000);} 
+ for(int i=0;i<200;i++){if((rr(GLO)&0xau)==0)break;usleep(1000);}
  rmw(0xd42b0,0,0x40u); wr(0xd6004,rr(0xd6004)|(1u<<28)); rmw(0xd4100,0,0x30u); rmw(0xd4100,0x30u,0x30u); usleep(20000);
- rmw(0xf0140,0,1u); usleep(50000); rmw(0xf0140,1u,1u); for(int i=0;i<50;i++){if(rr(0xf0140)&0x10)break;usleep(100000);} 
- (void)l1rr(0x18060010); l1wr(0x18060010,0x2); {int ok=0;for(int i=0;i<500;i++){if((l1rr(0x18060010)&1)==0){ok=1;break;}usleep(10000);} printf("drv-own=%d\n",ok);} 
+ rmw(0xf0140,0,1u); usleep(50000); rmw(0xf0140,1u,1u); for(int i=0;i<50;i++){if(rr(0xf0140)&0x10)break;usleep(100000);}
+ (void)l1rr(0x18060010); l1wr(0x18060010,0x2); {int ok=0;for(int i=0;i<500;i++){if((l1rr(0x18060010)&1)==0){ok=1;break;}usleep(10000);} printf("drv-own=%d\n",ok);}
  wr(0x10194,rr(0x10194)|0x100u);
  for(int i=0;i<256;i++)D17[i*4+1]=0u; for(int i=0;i<128;i++)D16[i*4+1]=0u;
  wr(R17,(uint32_t)P17);wr(R17+4,256);wr(R17+8,0);wr(R17+0xc,0);
@@ -1265,6 +1540,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  wr(0xd4540,(uint32_t)P2);wr(0xd4540+4,(uint32_t)g_wa_n);wr(0xd4540+8,(uint32_t)(g_wa_n-1));wr(0xd4540+0xc,0);
  wr(0xd4520,(uint32_t)(SMALLP+SMALL_DDATA_OFF));wr(0xd4520+4,256);wr(0xd4520+8,255);wr(0xd4520+0xc,0);
  for(int i=0;i<256;i++)DTX[i*4+1]=0; wr(TXRING,(uint32_t)PTX);wr(TXRING+4,256);wr(TXRING+8,0);wr(TXRING+0xc,0);
+ tx_ownership_reset();
  {uint64_t i2[2]={4,4},oo[1]={0};uint32_t oc=1;IOConnectCallScalarMethod(C,1,i2,2,oo,&oc);} buslead(1);
  wr(0xd4600,PF(0x140,4));wr(0xd4604,PF(0x180,4));wr(0xd4608,PF(0x1c0,4));wr(0xd460c,PF(0x200,4));
  wr(0xd4610,PF(0x240,4));wr(0xd4614,PF(0x280,4));wr(0xd4618,PF(0x2c0,4));
@@ -1320,7 +1596,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  if(argc>4&&strcmp(argv[4],"noover")==0){override=0;option=0;} else { if(override) option|=1u; }
  printf("  MISC after ram = 0x%08x\n",rgr(0x7c0600f0)); printf("ram start override=0x%x option=0x%x\n",override,option);
  {uint32_t req[2]={option,override}; mcu(0x02,req,8,"fw_start");}
- {int rd=0;for(int t=0;t<1000;t++){uint32_t v=rgr(0x7c0600f0);if((v&3)==3){rd=1;printf("N9_RDY=1 at %dms reg=0x%08x\n",t*10,v);break;}usleep(10000);} if(!rd) io_error=1; if(!rd)printf("N9 timeout reg(0x7c0600f0)=0x%08x\n",rgr(0x7c0600f0));} 
+ {int rd=0;for(int t=0;t<1000;t++){uint32_t v=rgr(0x7c0600f0);if((v&3)==3){rd=1;printf("N9_RDY=1 at %dms reg=0x%08x\n",t*10,v);break;}usleep(10000);} if(!rd) io_error=1; if(!rd)printf("N9 timeout reg(0x7c0600f0)=0x%08x\n",rgr(0x7c0600f0));}
  printf("final HOST=0x%08x\n",rr(0xd4200));
  result=10;
  if(io_error) goto done;
@@ -1357,17 +1633,11 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  if(stop_requested(0)){result=34;goto done;}
  if(cancel_status || io_error){puts("扫描取消提交或接收失败，停止切换信道");result=10;goto done;}
  if(listing){
-     for(size_t index=0;index<nearby_count;index++){
-         const struct network *item=&nearby[index];
-         printf("MTK_NETWORK %u %u ",item->channel,item->protected_network);
-         for(unsigned pos=0;pos<item->len;pos++)printf("%02x",item->name[pos]);
-         puts("");
-     }
      result=0;
      goto done;
  }
  if(stopping || !selected.valid || io_error){ result=11; goto done; }
- if(online && selected.protected_network){puts("暂不支持加密网络");result=33;goto done;}
+ if(online && selected.protected_network && !g_wpa2_mode){puts("暂不支持加密网络");result=33;goto done;}
  if(argc==6){ printf("仅扫描完成，信道=%u\n",selected.channel); result=0; goto done; }
  /* 空闲态下固件往往不再向主机送帧：打开 sniffer(monitor) 让 RX 继续工作，
   * 否则切到目标信道后 3.5 秒只前进 1 帧（实测）。*/
@@ -1393,7 +1663,7 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  printf("MTK_RADIO band=%s channel=%u width=20 rcpi=%u\n",band?"5":"2.4",ch,selected.rcpi);
  printf("目标=%02x:%02x:%02x:%02x:%02x:%02x 信道=%u\n",
         ap[0],ap[1],ap[2],ap[3],ap[4],ap[5],ch);
- 
+
  result=12;
  if(set_rx_path(ch,band) || set_channel(ch,band) || io_error) goto done;
  pump(NULL);
@@ -1445,6 +1715,12 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
    if(station==-1)puts("站点命令回执超时，仅以认证和关联响应继续验证");
  }
  g_wcid=1; g_rate=band?0x4b:0; g_txstatus=1;
+ if(g_wpa2_mode){
+   if(wpa2_init(&g_wpa2,selected.name,selected.len,g_psk,MYMAC,ap,g_rsn_group)){
+     memset(g_psk,0,sizeof g_psk); puts("WPA2 密钥派生失败"); result=41; goto done;
+   }
+   memset(g_psk,0,sizeof g_psk);
+ }
  pump(NULL);
  result=15;
  int auth=exchange_management(ap,0xb0);
@@ -1453,14 +1729,27 @@ int main(int argc,char**argv){setvbuf(stdout,NULL,_IONBF,0);
  pump(NULL);
  int assoc=exchange_management(ap,0x10);
  if(assoc!=1){if(menu_stop && !assoc)result=36;goto done;}
- printf("关联响应成功，关联编号=%u。尚未验证密钥协商或联网。\n",association_id);
+ printf("关联响应成功，关联编号=%u。\n",association_id);
+ if(g_wpa2_mode){
+   lease_active=1;
+   result=run_wpa2_handshake();
+   lease_active=0;
+   if(result)goto done;
+ }
  result=run_lease(ap,online);
  if(!result && online && !stop_requested(0) && !io_error)result=run_online(!strcmp(argv[6],"online"));
 done:
- if(stop_requested(0))result=0;
- if(io_error) result=17;
+ if(stop_requested(0) && !io_error && !tx_stalled)result=0;
+ if(io_error)result=17;
+  if(tx_stalled)result=24;
  if(firmware_ready && !io_error){
-   /* 收尾照 HAL mwx_stop() 的顺序：撤 BSS → 关 MAC → 深睡眠（KeepFullPwr 0）。
+   if(tx_stalled){ puts("MTK_CLEANUP skipped_mcu=1 reason=tx_stalled"); goto hardware_cleanup; }
+    if(association_id && !disconnected){
+     do_deauth(selected.addr);
+     usleep(20000);
+   }
+   if(tx_stalled){ puts("MTK_CLEANUP skipped_mcu=1 reason=tx_stalled"); goto hardware_cleanup; }
+   /* 普通固件收尾照 HAL mwx_stop() 的顺序：撤 BSS → 关 MAC → 深睡眠（KeepFullPwr 0）。
     * 不能发 NIC_POWER_CTRL：mt76_connac_mcu_restart 只在重下固件时用，
     * 实测它会把 MCU 直接停死，下一轮 LPCTL 拿不回所有权（bit2 恒 1）。
     * 深睡眠才是可唤醒的挂起态：下一轮 lpctl CLR_OWN 就能把固件叫醒。*/
@@ -1476,16 +1765,22 @@ done:
    if((r1==-2 || r2==-2 || r3==-2) && (!result || menu_stop))result=23;
    if(result==40 && (r1 || r2 || r3))result=23;
  }
+hardware_cleanup:
  rmw(GLO,0,0x5u);
  for(int i=0;i<500 && (rr(GLO)&10);i++)usleep(1000);
  if((rr(GLO)&10) && (!result || menu_stop))result=24;
  buslead(0);
 cleanup:
+ if(tx_stalled)result=24;
  if(menu_stop && stop_requested(0) && result!=23 && result!=24)result=34;
  if(io_error)result=17;
  int release_errors=dma_release_all();
+ tx_result_report();
  if(release_errors && (result==0 || result==34 || menu_stop))result=24;
- if(IOServiceClose(C)!=KERN_SUCCESS && menu_stop)result=24;
+ int close_error=IOServiceClose(C)!=KERN_SUCCESS;
+ if(close_error && menu_stop)result=24;
+ if(tx_stalled && !io_error && !release_errors && !close_error)
+   dprintf(4,"MTK_SESSION_TX_STALL safe=1 dma_release=ok mcu_cleanup=skipped ownership=unproven\n");
  IOObjectRelease(svc);
  printf("结束，返回值=%d release_errors=%d\n",result,release_errors);
  free(pf); free(rf);

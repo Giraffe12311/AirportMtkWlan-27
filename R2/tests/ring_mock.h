@@ -6,6 +6,7 @@
 #include <mach/mach.h>
 #include <IOKit/IOKitLib.h>
 #include "src/mtk_review.h"
+#include "src/wpa2.h"
 
 static void online_receive(const uint8_t *frame,size_t size){(void)frame;(void)size;}
 static unsigned last_status_pid;

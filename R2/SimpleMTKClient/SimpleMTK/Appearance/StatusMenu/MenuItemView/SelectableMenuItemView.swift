@@ -27,7 +27,7 @@ class SelectableMenuItemView: HidableMenuItemView {
     private class HoverView: NSView {
         override func draw(_ dirtyRect: NSRect) {
             super.draw(dirtyRect)
-            NSColor(named: "HoverColor")?.setFill()
+            NSColor.quaternaryLabelColor.setFill()
             dirtyRect.fill()
         }
     }
@@ -145,10 +145,7 @@ class SelectableMenuItemView: HidableMenuItemView {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        // Fix mouseUp event after losing focus
-        // https://stackoverflow.com/questions/15075033/weird-issue-with-nsmenuitem-custom-view-and-mouseup
         super.viewWillMove(toWindow: newWindow)
-        newWindow?.becomeKey()
         currentWindow = newWindow
     }
 

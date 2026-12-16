@@ -53,7 +53,8 @@ static int init_fixture(void){
   g_wa_n=256;cursor[0]=cursor[1]=cursor[2]=0;complete_after_rx=0;
   io_error=reply=scanning=listening=seen=event_trace=0;
   p17=p16=cons16=last16=txprod=0;g_txstatus=0;g_qidx=3;g_rate=0;
-  tx_waits=tx_polls=tx_peak=0;
+  tx_waits=tx_polls=tx_spins=tx_peak=0;tx_stalled=0;
+  tx_ownership_reset();
   if(dma_fill_rx_descriptors(DRX2,&g_wa,256) ||
      dma_fill_rx_descriptors(DDATA,&g_rxdata,256))return 1;
   for(unsigned i=0;i<8;i++){
@@ -63,6 +64,23 @@ static int init_fixture(void){
     DRX[i*4+2]=DRX[i*4+3]=0;
   }
   return 0;
+}
+
+static void queue_tx_free(unsigned slot,const uint16_t *ids,unsigned count,unsigned pairs){
+  uint64_t phys=0;uint8_t*data=ring_slot_va(&g_rxdata,slot,&phys);
+  if(!data)return;
+  size_t len=8+(size_t)(count+pairs)*4;
+  memset(data,0,DMA_SLOT_SIZE);
+  uint32_t words[2+count+pairs];
+  memset(words,0,sizeof words);
+  words[0]=(6u<<27)|(count<<16)|(uint32_t)len;
+  for(unsigned i=0;i<count+pairs;i++){
+    if(i<pairs)words[2+i]=0x80000000u;
+    else words[2+i]=(uint32_t)ids[i-pairs]<<16;
+  }
+  memcpy(data,words,len);
+  DDATA[slot*4]=(uint32_t)phys;
+  DDATA[slot*4+1]=((uint32_t)len<<16)|(1u<<31)|(1u<<30);
 }
 
 static int test_dma_lifecycle(void){
@@ -141,27 +159,148 @@ static int test_tx_segments(void){
       (void)previous_phys;
       if(!previous_data || le16r(previous_data+32)!=turn-1)return 23;
     }
+    if(!tx_token_release(le16r(txwi+32)&0x7fff))return 24;
   }
-  if(!tx_send_frame(packet,2049,0,"oversize") || txprod!=513)return 24;
+  if(!tx_send_frame(packet,2049,0,"oversize") || txprod!=513)return 25;
   puts("PASS 513 TX submissions across four noncontiguous payload blocks and wraparound");
 
-  g_txstatus=0;tx_waits=tx_polls=tx_peak=0;txprod=0;
+  g_txstatus=0;tx_waits=tx_polls=tx_spins=tx_peak=0;txprod=0;tx_ownership_reset();
   complete_after_rx=1;
   cursor[0]=0;DRX[0]=0x12340000;DRX[1]=RX_DONE44;wr(TXRING+12,0);
   int delayed=tx_send_frame(packet,sizeof packet,0,"delayed");
-  if(delayed || cursor[0]!=1 || tx_waits!=1 || tx_peak!=1 || tx_polls!=1){
+  if(delayed || cursor[0]!=1 || tx_waits!=1 || tx_peak!=1 || tx_polls!=1 ||
+     !tx_spins){
     printf("RX-during-TX diagnostic rc=%d cursor=%u waits=%llu peak=%u polls=%llu io=%d rx=0x%x tx=%u\n",
            delayed,cursor[0],tx_waits,tx_peak,tx_polls,io_error,DRX[1],rr(TXRING+12));
-    return 25;
+    return 26;
   }
   complete_after_rx=0;
   puts("PASS RX staging refill during TX wait");
+
+  io_error=0;tx_stalled=0;txprod=0;tx_ownership_reset();wr(TXRING+8,0);wr(TXRING+12,0);g_txstatus=0;
+  tx_waits=tx_polls=tx_spins=tx_peak=0;
+  int stalled=tx_send_frame(packet,sizeof packet,0,"stalled");
+  unsigned submitted=txprod;
+  int rejected=tx_send_frame(packet,sizeof packet,0,"after-stall");
+  uint8_t*stalled_header=NULL;uint64_t stalled_phys=0;
+  if(dma_small_range(SMALL_TXWI_OFF,TX_HEADER_SIZE,SMALLP,SMALLV,&stalled_phys,&stalled_header))return 27;
+  uint16_t stalled_token=(uint16_t)(le16r(stalled_header+32)&0x7fff);
+  queue_tx_free(0,&stalled_token,1,0);
+  unsigned drained=pump(NULL);
+  if(drained!=1 || tx_tokens_used!=0 || tx_slots_owned!=1 || tx_free_released!=1){
+    printf("TX-free stall diagnostic drained=%u cursor2=%u didx2=%u ctl=%08x token=%u used=%u ring=%u events=%llu released=%llu malformed=%llu\n",
+           drained,cursor[2],rr(0xd4520+12),DDATA[1],stalled_token,tx_tokens_used,tx_slots_owned,
+           tx_free_events,tx_free_released,tx_free_malformed);
+    return 28;
+  }
+  rejected=tx_send_frame(packet,sizeof packet,0,"after-confirmed-free");
+  if(!stalled || !tx_stalled || io_error || submitted!=1 || rejected==0 || txprod!=submitted ||
+     tx_waits!=1 || tx_polls!=LINK_TX_POLL_LIMIT || tx_peak!=LINK_TX_POLL_LIMIT ||
+     tx_spins!=LINK_TX_SPIN_LIMIT)return 29;
+  printf("PASS TX descriptor stall uses one %u-spin budget, %llu polls, keeps the DMA-owned slot and blocks resubmission even after TX free\n",
+         LINK_TX_SPIN_LIMIT,tx_polls);
+  io_error=0;
+  return 0;
+}
+
+static int test_tx_free_recovery(void){
+  uint8_t packet[64]={0};packet[0]=0x08;packet[1]=1;
+  tx_ownership_reset();tx_stalled=0;io_error=0;txprod=0;tx_waits=tx_polls=tx_spins=tx_peak=0;
+  g_txstatus=1;complete_after_rx=0;wr(TXRING+8,0);wr(TXRING+12,1);cursor[2]=0;
+  if(tx_send_frame(packet,sizeof packet,0,"online"))return 48;
+  uint8_t*header=NULL;uint64_t phys=0;
+  if(dma_small_range(SMALL_TXWI_OFF,TX_HEADER_SIZE,SMALLP,SMALLV,&phys,&header))return 49;
+  unsigned token=le16r(header+32)&0x7fff;
+  if(token<TX_TOKEN_FIRST || tx_tokens_used!=1 || tx_slots_owned!=0)return 50;
+  uint16_t ids[]={(uint16_t)(token+1)};
+  queue_tx_free(0,ids,1,0);
+  if(pump(NULL)!=1 || tx_tokens_used!=1 || tx_free_unmatched!=1)return 51;
+  ids[0]=(uint16_t)token;
+  queue_tx_free(1,ids,1,0);
+  if(pump(NULL)!=1 || tx_tokens_used!=0 || tx_free_released!=1)return 52;
+  queue_tx_free(2,ids,1,0);
+  if(pump(NULL)!=1 || tx_tokens_used!=0 || tx_free_unmatched!=2)return 53;
+
+  uint16_t invalid_ids[]={0,TX_TOKEN_LIMIT};
+  queue_tx_free(cursor[2],invalid_ids,2,0);
+  if(pump(NULL)!=1 || tx_tokens_used!=0 || tx_free_invalid!=2)return 62;
+  unsigned first=tx_token_acquire();
+  if(first<TX_TOKEN_FIRST)return 54;
+  uint16_t pair_ids[]={(uint16_t)first};
+  queue_tx_free(cursor[2],pair_ids,1,0);
+  uint64_t malformed_phys=0;
+  uint8_t* malformed=ring_slot_va(&g_rxdata,cursor[2],&malformed_phys);
+  if(!malformed)return 64;
+  uint32_t malformed_header=le32r(malformed);
+  malformed_header=(malformed_header&~0x03ff0000u)|(2u<<16);
+  memcpy(malformed,&malformed_header,sizeof malformed_header);
+  if(pump(NULL)!=1 || tx_tokens_used!=1 || tx_free_released!=1 || tx_free_malformed!=1)return 63;
+
+  queue_tx_free(cursor[2],pair_ids,1,1);
+  malformed=ring_slot_va(&g_rxdata,cursor[2],&malformed_phys);
+  if(!malformed)return 67;
+  malformed_header=le32r(malformed);
+  malformed_header=(malformed_header&~0xffffu)|12u;
+  memcpy(malformed,&malformed_header,sizeof malformed_header);
+  DDATA[cursor[2]*4+1]=(12u<<16)|(1u<<31)|(1u<<30);
+  if(pump(NULL)!=1 || tx_tokens_used!=1 || tx_free_released!=1 || tx_free_malformed!=2)return 68;
+
+  queue_tx_free(cursor[2],pair_ids,1,1);
+  if(pump(NULL)!=1 || tx_tokens_used!=0 || tx_free_released!=2 || tx_free_malformed!=2)return 55;
+
+  unsigned tail_token=tx_token_acquire();
+  if(tail_token<TX_TOKEN_FIRST)return 69;
+  uint16_t tail_ids[]={(uint16_t)tail_token};
+  queue_tx_free(cursor[2],tail_ids,1,0);
+  malformed=ring_slot_va(&g_rxdata,cursor[2],&malformed_phys);
+  if(!malformed)return 70;
+  malformed_header=le32r(malformed);
+  malformed_header=(malformed_header&~0xffffu)|10u;
+  memcpy(malformed,&malformed_header,sizeof malformed_header);
+  DDATA[cursor[2]*4+1]=(10u<<16)|(1u<<31)|(1u<<30);
+  if(pump(NULL)!=1 || tx_tokens_used!=1 || tx_free_released!=2 || tx_free_malformed!=3)return 71;
+  queue_tx_free(cursor[2],tail_ids,1,0);
+  if(pump(NULL)!=1 || tx_tokens_used!=0 || tx_free_released!=3 || tx_free_malformed!=3)return 72;
+  puts("PASS short records, truncated tails and PAIR-deficient TX free events are rejected before any token release");
+
+  tx_ownership_reset();complete_after_rx=0;txprod=0;g_txstatus=0;
+  tx_waits=tx_polls=tx_spins=tx_peak=0;
+  for(unsigned turn=0;turn<1024;turn++){
+    unsigned slot=txprod%TX_SLOTS;
+    wr(TXRING+12,(txprod+1)&255);
+    if(tx_send_frame(packet,sizeof packet,0,"online-cycle"))return 56;
+    if(dma_small_range(SMALL_TXWI_OFF+(uint64_t)slot*TX_HEADER_SIZE,TX_HEADER_SIZE,
+                       SMALLP,SMALLV,&phys,&header))return 57;
+    uint16_t id[]={(uint16_t)(le16r(header+32)&0x7fff)};
+    queue_tx_free(cursor[2],id,1,0);
+    if(pump(NULL)!=1 || tx_tokens_used!=0)return 58;
+  }
+  if(tx_tokens_peak>1 || txprod!=1024 || tx_slots_owned)return 59;
+  puts("PASS online TX free reuses bounded MSDU tokens across ring wrap; unlisted and duplicate IDs are not reapplied");
+
+  tx_ownership_reset();tx_stalled=0;txprod=0;complete_after_rx=0;
+  for(unsigned i=TX_TOKEN_FIRST;i<TX_TOKEN_LIMIT;i++)if(tx_token_acquire()<0)return 60;
+  unsigned submitted=txprod;
+  if(tx_send_frame(packet,sizeof packet,0,"pool-empty")>=0 || !tx_stalled ||
+     txprod!=submitted || tx_slots_owned || tx_tokens_used!=TX_TOKEN_LIMIT-TX_TOKEN_FIRST)return 61;
+  puts("PASS TX token pool exhaustion stops before submitting another DMA-owned descriptor");
+  tx_ownership_reset();tx_stalled=0;complete_after_rx=0;
+  io_error=0;txprod=0;wr(0xd4520+12,256);
+  for(unsigned i=TX_TOKEN_FIRST;i<TX_TOKEN_LIMIT;i++)if(tx_token_acquire()<0)return 65;
+  submitted=txprod;
+  if(tx_send_frame(packet,sizeof packet,0,"pool-io-error")>=0 || !tx_stalled || !io_error ||
+     txprod!=submitted || tx_slots_owned)return 66;
+  puts("PASS RX ownership error during token refill stops before descriptor submission");
+  tx_ownership_reset();tx_stalled=0;io_error=0;wr(0xd4520+12,0);cursor[2]=0;
   return 0;
 }
 
 static int test_tx_fields(void){
-  uint8_t packet[1532]={8,1};
-  txprod=0;g_txstatus=0;
+  uint8_t packet[1532]={0};
+  packet[0]=0x08;packet[1]=0x01;packet[16]=0x02;
+  memcpy(packet+24,"\xaa\xaa\x03\x00\x00\x00",6);
+  packet[30]=0x08;packet[31]=0x00;packet[32]=0x45;
+  tx_stalled=0;io_error=0;txprod=0;g_txstatus=0;
   g_qidx=3;
   wr(TXRING+12,1);if(tx_send_tagged(packet,sizeof packet,0,"probe",37))return 30;
   uint8_t*header=NULL;uint64_t phys=0;
@@ -183,31 +322,55 @@ static int test_tx_fields(void){
   g_qidx=3;
   puts("PASS alternating TX queues without leaking probe flags");
 
+  static const struct { const char *name; uint32_t code; } ofdm[]={
+    {"24",0x49},{"36",0x4d},{"48",0x48},{"54",0x4c}
+  };
   if(g_data_rate!=0x4a || set_data_rate("24"))return 37;
-  for(unsigned turn=0;turn<3;turn++){
-    static const char*names[]={NULL,"24","54"};
-    uint32_t want=turn==2?0x4c:0x49;unsigned slot=txprod%TX_SLOTS;
+  for(unsigned turn=0;turn<sizeof ofdm/sizeof ofdm[0];turn++){
+    unsigned slot=txprod%TX_SLOTS;
     wr(TXRING+12,(txprod+1)%TX_SLOTS);
-    if(turn&&set_data_rate(names[turn]))return 38;
-    if(tx_send_frame(packet,sizeof packet,0,"rate") ||
+    if(turn&&set_data_rate(ofdm[turn].name))return 38;
+    if(tx_send_tagged(packet,sizeof packet,0,"ipv4",0) ||
        dma_small_range(SMALL_TXWI_OFF+(uint64_t)slot*TX_HEADER_SIZE,TX_HEADER_SIZE,
-                       SMALLP,SMALLV,&phys,&header) ||
-       ((le32r(header+24)>>16)&0x3fff)!=want)return 39;
+                       SMALLP,SMALLV,&phys,&header))return 39;
+    uint32_t got=(le32r(header+24)>>16)&0x3fff;
+    if(got!=ofdm[turn].code)return 39;
   }
   if(!set_data_rate("7") || g_data_rate!=0x4c)return 40;
+  static const char *control_tags[]={"eapol","dhcp_renew","arp","watch","keepalive","request","discover"};
+  for(unsigned index=0;index<sizeof control_tags/sizeof control_tags[0];index++){
+    unsigned slot=txprod%TX_SLOTS;
+    wr(TXRING+12,(txprod+1)%TX_SLOTS);
+    if(tx_send_tagged(packet,sizeof packet,0,control_tags[index],0) ||
+       dma_small_range(SMALL_TXWI_OFF+(uint64_t)slot*TX_HEADER_SIZE,TX_HEADER_SIZE,
+                       SMALLP,SMALLV,&phys,&header) ||
+       ((le32r(header+24)>>16)&0x3fff)!=0x4b)return 43;
+  }
   packet[4]=1;unsigned slot=txprod%TX_SLOTS;
   wr(TXRING+12,(txprod+1)%TX_SLOTS);
-  if(tx_send_frame(packet,sizeof packet,0,"broadcast") ||
+  if(tx_send_tagged(packet,sizeof packet,0,"ipv4",0) ||
      dma_small_range(SMALL_TXWI_OFF+(uint64_t)slot*TX_HEADER_SIZE,TX_HEADER_SIZE,
                      SMALLP,SMALLV,&phys,&header) ||
-     ((le32r(header+24)>>16)&0x3fff)!=0x4b)return 41;
-  packet[4]=0;packet[0]=0;slot=txprod%TX_SLOTS;
+     ((le32r(header+24)>>16)&0x3fff)!=0x4b)return 44;
+  packet[4]=0;packet[30]=0x08;packet[31]=0x06;slot=txprod%TX_SLOTS;
+  wr(TXRING+12,(txprod+1)%TX_SLOTS);
+  if(tx_send_tagged(packet,sizeof packet,0,"ipv4",0) ||
+     dma_small_range(SMALL_TXWI_OFF+(uint64_t)slot*TX_HEADER_SIZE,TX_HEADER_SIZE,
+                     SMALLP,SMALLV,&phys,&header) ||
+     ((le32r(header+24)>>16)&0x3fff)!=0x4b)return 45;
+  packet[30]=0x08;packet[31]=0x00;packet[32]=0x65;slot=txprod%TX_SLOTS;
+  wr(TXRING+12,(txprod+1)%TX_SLOTS);
+  if(tx_send_tagged(packet,sizeof packet,0,"ipv4",0) ||
+     dma_small_range(SMALL_TXWI_OFF+(uint64_t)slot*TX_HEADER_SIZE,TX_HEADER_SIZE,
+                     SMALLP,SMALLV,&phys,&header) ||
+     ((le32r(header+24)>>16)&0x3fff)!=0x4b)return 47;
+  packet[32]=0x45;packet[0]=0;slot=txprod%TX_SLOTS;
   wr(TXRING+12,(txprod+1)%TX_SLOTS);
   if(tx_send_frame(packet,sizeof packet,0,"management") ||
      dma_small_range(SMALL_TXWI_OFF+(uint64_t)slot*TX_HEADER_SIZE,TX_HEADER_SIZE,
                      SMALLP,SMALLV,&phys,&header) ||
-     ((le32r(header+24)>>16)&0x3fff))return 42;
-  puts("PASS rate encoding and management frame isolation");
+     ((le32r(header+24)>>16)&0x3fff))return 46;
+  puts("PASS adaptive rate is limited to unicast IPv4; EAPOL, DHCP renew, watch, ARP and management stay conservative");
   return 0;
 }
 
@@ -265,11 +428,13 @@ static int test_rx_segments(void){
 }
 
 int main(void){
-  if(test_dma_lifecycle())return 1;
-  if(init_fixture())return 2;
-  if(test_tx_segments())return 3;
-  if(test_tx_fields())return 4;
-  if(test_rx_segments())return 5;
+  int rc;
+  if((rc=test_dma_lifecycle())){printf("FAIL dma lifecycle rc=%d\n",rc);return rc;}
+  if((rc=init_fixture())){printf("FAIL fixture rc=%d\n",rc);return rc;}
+  if((rc=test_tx_segments())){printf("FAIL TX segments rc=%d\n",rc);return rc;}
+  if((rc=test_tx_free_recovery())){printf("FAIL TX free recovery rc=%d\n",rc);return rc;}
+  if((rc=test_tx_fields())){printf("FAIL TX fields rc=%d\n",rc);return rc;}
+  if((rc=test_rx_segments())){printf("FAIL RX segments rc=%d\n",rc);return rc;}
 
   long pl=0,rl=0;
   uint8_t*pf=load_file("firmware/mwx_mt7922_patch_mcu_1_1_hdr.bin",&pl);

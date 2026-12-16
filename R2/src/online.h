@@ -3,6 +3,7 @@
 #include "gateway_time.h"
 #include "adaptive_rate.h"
 #include "link_watch.h"
+#include "online_accounting.h"
 #include <poll.h>
 #include <SystemConfiguration/SystemConfiguration.h>
 #include <arpa/inet.h>
@@ -25,6 +26,8 @@ static struct link_state wifi;
 static uint8_t arp_pending[60];
 static int arp_ready;
 static unsigned long long sent_ip;
+static struct online_accounting io_stats;
+static unsigned long long direct_delivery, queued_delivery, fast_backpressure;
 static struct delivery_queue delivery;
 static struct gateway_probe probes[PROBE_SLOTS];
 static unsigned pid_slot[PROBE_END],next_pid=PROBE_FIRST;
@@ -126,6 +129,7 @@ static void scoped_rate_control_poll(struct scoped_rate_control *control){
 static void online_status(const uint8_t *record){
     if(!connected)return;
     uint64_t now=probe_time();
+    uint32_t word=le32r(record);
     unsigned pid=le32r(record+12)>>24;
     if(pid>=WATCH_FIRST && pid<WATCH_END){
         if(watch_feedback(&watchdog,pid,le32r(record)))
@@ -133,13 +137,33 @@ static void online_status(const uint8_t *record){
         return;
     }
     if(pid>=RATE_PID_FIRST){
-        unsigned accepted=adaptive.accepted;
-        if(rate_feedback(&adaptive,pid,le32r(record),now)){
+        unsigned matched=adaptive.matched, accepted=adaptive.accepted, errors=adaptive.errors;
+        unsigned expired=adaptive.expired, mismatched=adaptive.mismatched;
+        uint32_t before=adaptive.code;
+        int changed=rate_feedback(&adaptive,pid,word,now);
+        if(changed){
             g_data_rate=adaptive.code;
-            printf("MTK_RATE_CHANGE mbps=%u accepted=%u errors=%u\n",
-                   g_data_rate==RATE_ROBUST?6:12,adaptive.accepted,adaptive.errors);
+            printf("MTK_RATE_CHANGE from=%u to=%u code=0x%04x reason=%s matched=%u accepted=%u errors=%u\n",
+                   rate_mbps(before),rate_mbps(g_data_rate),g_data_rate,
+                   rate_reason_name(adaptive.reason),adaptive.matched,adaptive.accepted,adaptive.errors);
+        }else if(adaptive.errors!=errors){
+            printf("MTK_RATE_SAMPLE pid=%u mbps=%u code=0x%04x status=tx_error tx_errors=%u matched=%u accepted=%u failures=%u\n",
+                   pid,rate_mbps(adaptive.code),adaptive.code,(word>>16)&7,
+                   adaptive.matched,adaptive.accepted,adaptive.failures);
+        }else if(adaptive.expired!=expired){
+            printf("MTK_RATE_SAMPLE pid=%u mbps=%u code=0x%04x status=late expired=%u streak=%u\n",
+                   pid,rate_mbps(adaptive.code),adaptive.code,adaptive.expired,
+                   adaptive.timeout_streak);
+        }else if(adaptive.mismatched!=mismatched){
+            printf("MTK_RATE_SAMPLE pid=%u mbps=%u code=0x%04x status=mismatch reported=0x%04x mismatch=%u\n",
+                   pid,rate_mbps(adaptive.code),adaptive.code,word&0x3fff,
+                   adaptive.mismatched);
+        }else if((adaptive.matched!=matched || adaptive.accepted!=accepted) &&
+                 (adaptive.accepted==1 || adaptive.accepted%32==0)){
+            printf("MTK_RATE_SAMPLE pid=%u mbps=%u code=0x%04x status=ok matched=%u accepted=%u\n",
+                   pid,rate_mbps(adaptive.code),adaptive.code,adaptive.matched,adaptive.accepted);
         }
-        if(watchdog.enabled && adaptive.accepted!=accepted && !(le32r(record)&0x70000))
+        if(watchdog.enabled && adaptive.accepted!=accepted && !(word&0x70000))
             watch_activity();
         return;
     }
@@ -158,6 +182,7 @@ static void online_status(const uint8_t *record){
 
 static ssize_t deliver_packet(int fd,const void *packet,size_t size){
     ssize_t written=write(fd,packet,size);
+    online_account_utun_write(&io_stats,written,size);
     if(written!=(ssize_t)size || !measure_gateway || size<4)return written;
     uint32_t key;
     if(!gateway_echo((const uint8_t *)packet+4,size-4,lease.router,0,&key))return written;
@@ -174,14 +199,37 @@ static ssize_t deliver_packet(int fd,const void *packet,size_t size){
     return written;
 }
 
+/* The normal path writes the already assembled utun datagram exactly once.
+ * Enqueue a full copy only when the socket applies backpressure. */
+static int deliver_input(int fd,const uint8_t *packet,size_t size){
+    if(!delivery.count){
+        ssize_t written=deliver_packet(fd,packet,size);
+        if(written==(ssize_t)size){
+            delivery.delivered++;
+            direct_delivery++;
+            return 0;
+        }
+        if(written>=0 || !link_write_would_block(errno))return -1;
+        fast_backpressure++;
+    }
+    if(!delivery_push(&delivery,packet,size))return 0;
+    queued_delivery++;
+    return delivery_flush(&delivery,fd,deliver_packet)?-1:0;
+}
+
 static void report_delivery(void){
     if(adaptive.code)
-        printf("MTK_ADAPT samples=%u accepted=%u errors=%u expired=%u mismatch=%u changes=%u pending=%u\n",
-               adaptive.samples,adaptive.accepted,adaptive.errors,adaptive.expired,
-               adaptive.mismatched,adaptive.changes,adaptive.pending!=0);
+        printf("MTK_ADAPT mbps=%u code=0x%04x max_mbps=%u samples=%u matched=%u accepted=%u errors=%u expired=%u mismatch=%u changes=%u up=%u down=%u pending=%u\n",
+               rate_mbps(adaptive.code),adaptive.code,rate_mbps(adaptive.max_code),
+               adaptive.samples,adaptive.matched,adaptive.accepted,adaptive.errors,adaptive.expired,
+               adaptive.mismatched,adaptive.changes,adaptive.upshifts,adaptive.downshifts,
+               adaptive.pending!=0);
     printf("转发统计 排队=%u 峰值=%u 写入受阻=%llu 丢弃=%llu TX等待=%llu TX轮询=%llu TX最长轮询=%u\n",
         delivery.count,delivery.peak,delivery.blocked,delivery.dropped,
         tx_waits,tx_polls,tx_peak);
+    printf("MTK_IO tx_bytes=%llu rx_bytes=%llu delivered_bytes=%llu direct=%llu queued=%llu fast_blocked=%llu tx_spins=%llu\n",
+        io_stats.tx_bytes,io_stats.rx_bytes,io_stats.delivered_bytes,direct_delivery,queued_delivery,
+        fast_backpressure,tx_spins);
 }
 static SCDynamicStoreRef store;
 static int service_lock=-1;
@@ -195,15 +243,33 @@ static int stop_requested(int tick){
     return stopping;
 }
 
+static int bridge_lock=-1;
+
 static void release_service(void){
     unlink(stop_path);
     unlink("/var/run/mt7922-online.pid");
-    close(service_lock);
+    if(service_lock>=0){close(service_lock);service_lock=-1;}
+    /* 永不 unlink /var/run/mt7922-bridge.lock，避免 flock inode 竞态导致双进程并发进入 RTW89Bridge。 */
+    if(bridge_lock>=0){close(bridge_lock);bridge_lock=-1;}
 }
 
 static int claim_service(void){
+    const char *lock_path="/var/run/mt7922-bridge.lock";
+    for(int tries=0;tries<4;tries++){
+        int fd=open(lock_path,O_CREAT|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0600);
+        if(fd<0)return -1;
+        if(flock(fd,LOCK_EX|LOCK_NB)<0){close(fd);return -1;}
+        struct stat st_fd,st_path;
+        if(fstat(fd,&st_fd)==0 && lstat(lock_path,&st_path)==0 &&
+           st_fd.st_dev==st_path.st_dev && st_fd.st_ino==st_path.st_ino){
+            bridge_lock=fd;
+            break;
+        }
+        close(fd);
+    }
+    if(bridge_lock<0)return -1;
     service_lock=open("/var/run/mt7922-online.pid",O_CREAT|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0600);
-    if(service_lock<0 || flock(service_lock,LOCK_EX|LOCK_NB)<0)return -1;
+    if(service_lock<0){close(bridge_lock);bridge_lock=-1;return -1;}
     snprintf(stop_path,sizeof stop_path,"/var/run/mt7922-stop-%d",getpid());
     unlink(stop_path);
     menu_stop=getenv("MTK_CANCEL_PATH");
@@ -246,8 +312,8 @@ static void online_receive(const uint8_t *frame,size_t size){
         }
         uint32_t family=htonl(AF_INET);
         memcpy(packet,&family,4);
-        if(delivery_push(&delivery,packet,length+4) && delivery.count==1 &&
-           delivery_flush(&delivery,tunnel,deliver_packet))disconnected=1;
+        online_account_nic_rx(&io_stats,length);
+        if(deliver_input(tunnel,packet,length+4))disconnected=1;
     }
 }
 
@@ -342,7 +408,7 @@ static int forward_link(int primary){
     keepalive=(struct idle_keepalive){0};
     link_now=0;
     time_t wall_start=time(NULL);
-    const uint32_t duration=lease.seconds;
+    renew_init(&renew,0,lease.seconds);
     if(start==UINT64_MAX || wall_start<0)return 32;
     uint8_t frame[LINK_HEADER+LINK_MTU],packet[LINK_MTU+5];
     struct sniffer_req mode={.tag=0,.len=8,.enable=0};
@@ -374,8 +440,11 @@ static int forward_link(int primary){
     int watch_enabled=primary && menu_stop && recover && !strcmp(recover,"1");
     const char *queue_test=primary?NULL:getenv("MTK_QUEUE_TEST");
     if(!rate_control.enabled && !queue_test && !getenv("MTK_DATA_RATE") && g_data_rate==RATE_NORMAL)
-        adaptive.code=RATE_NORMAL;
+        rate_init(&adaptive,RATE_NORMAL,RATE_MAX_AUTO,probe_time());
     printf("MTK_DATA_MODE adaptive=%u code=0x%04x\n",adaptive.code!=0,g_data_rate);
+    if(adaptive.code)
+        printf("MTK_RATE_STATE mbps=%u code=0x%04x max_mbps=%u mode=legacy-ofdm source=adaptive\n",
+               rate_mbps(adaptive.code),adaptive.code,rate_mbps(adaptive.max_code));
     struct pollfd wait_input={.fd=tunnel,.events=POLLIN};
     while(!stopping){
         uint64_t stamp=now_seconds();
@@ -414,9 +483,32 @@ static int forward_link(int primary){
                 if(tx_send_frame(frame,60,0,"keepalive"))return 30;
             }
         }
-        if(interval_passed(now,0,duration)){
-            printf("租约到期，已过 %llu 秒，租期 %u 秒\n",(unsigned long long)now,duration);
+        if(interval_passed(now,renew.origin,renew.duration)){
+            printf("租约到期，已过 %llu 秒，租期 %u 秒\n",
+                (unsigned long long)(now-renew.origin),renew.duration);
             return 29;
+        }
+        {
+            enum renew_action ra=renew_tick(&renew,&lease,now);
+            if(ra==RENEW_SEND_UNICAST || ra==RENEW_SEND_BROADCAST){
+                size_t rlen=make_renew_packet(&renew,&lease,wifi.gateway,frame,sizeof frame);
+                if(rlen){
+                    printf("MTK_DHCP_RENEW send mode=%s attempt=%u age=%llu duration=%u\n",
+                        ra==RENEW_SEND_UNICAST?"unicast":"broadcast",
+                        renew.attempts,(unsigned long long)(now-renew.origin),renew.duration);
+                    fflush(stdout);
+                    if(tx_send_frame(frame,(uint32_t)rlen,0,"dhcp_renew"))return 30;
+                }
+            }else if(ra==RENEW_OK){
+                printf("MTK_DHCP_RENEW ok count=%u duration=%u\n",renew.renewals,renew.duration);
+                fflush(stdout);
+            }else if(ra==RENEW_REVOKE){
+                puts("MTK_DHCP_RENEW nak");
+                return watch_enabled?40:29;
+            }else if(ra==RENEW_RECONFIGURE){
+                puts("MTK_DHCP_RENEW changed");
+                return watch_enabled?40:29;
+            }
         }
         if(delivery.count && delivery_flush(&delivery,tunnel,deliver_packet))return 31;
         unsigned processed=pump(NULL);
@@ -430,7 +522,7 @@ static int forward_link(int primary){
         if(watch_enabled && !watchdog.enabled)watch_start(&watchdog,now);
         if(watchdog.enabled && now!=watchdog.now){
             unsigned previous=watchdog.errors;
-            enum watch_action action=watch_tick(&watchdog,now,g_data_rate);
+            enum watch_action action=watch_tick(&watchdog,now,RATE_ROBUST);
             if(previous!=watchdog.errors)printf("MTK_WATCH_RESET\n");
             if(action!=WATCH_WAIT && stop_requested(0))break;
             if(action==WATCH_LOST){
@@ -450,6 +542,10 @@ static int forward_link(int primary){
             arp_ready=0;
             if(tx_send_frame(arp_pending,60,0,"arp"))return 30;
         }
+        if(eapol_tx_len){
+            size_t en=eapol_tx_len; eapol_tx_len=0;
+            if(tx_send_frame(eapol_tx,(uint32_t)en,0,"eapol"))return 30;
+        }
         ssize_t count=read(tunnel,packet,sizeof packet);
         if(count<0){
             if(errno!=EAGAIN && errno!=EINTR)return 31;
@@ -465,9 +561,25 @@ static int forward_link(int primary){
             if(size && size==(size_t)count-4){
                 link_header(frame,&lease,wifi.gateway,0x800);
                 memcpy(frame+LINK_HEADER,packet+4,size);
-                uint32_t key;
+                uint32_t key=0;
                 struct gateway_probe *probe=NULL;
-                if(measure_gateway && gateway_echo(packet+4,size,lease.router,1,&key)){
+                uint8_t pid=0;
+                if(adaptive.code){
+                    uint32_t before=adaptive.code;
+                    unsigned changes=adaptive.changes, expired=adaptive.expired;
+                    pid=rate_sample(&adaptive,probe_time());
+                    if(adaptive.changes!=changes){
+                        g_data_rate=adaptive.code;
+                        printf("MTK_RATE_CHANGE from=%u to=%u code=0x%04x reason=%s matched=%u accepted=%u errors=%u\n",
+                               rate_mbps(before),rate_mbps(g_data_rate),g_data_rate,
+                               rate_reason_name(adaptive.reason),adaptive.matched,adaptive.accepted,adaptive.errors);
+                    }else if(adaptive.expired!=expired){
+                        printf("MTK_RATE_SAMPLE mbps=%u code=0x%04x status=lost expired=%u streak=%u\n",
+                               rate_mbps(adaptive.code),adaptive.code,adaptive.expired,
+                               adaptive.timeout_streak);
+                    }
+                }
+                if(!pid && measure_gateway && gateway_echo(packet+4,size,lease.router,1,&key)){
                     unsigned slot=key%PROBE_SLOTS;
                     probe=&probes[slot];
                     *probe=(struct gateway_probe){.key=key,.read_us=read_us};
@@ -475,10 +587,11 @@ static int forward_link(int primary){
                         probe->pid=next_pid++;
                         pid_slot[probe->pid]=slot;
                     }
+                    pid=(uint8_t)probe->pid;
                 }
-                uint8_t pid=probe?probe->pid:0;
-                if(!probe && adaptive.code)pid=rate_sample(&adaptive,probe_time());
-                if(tx_send_tagged(frame,LINK_HEADER+size,0,"ipv4",pid))return 30;
+                int sent=tx_send_tagged(frame,LINK_HEADER+size,0,"ipv4",pid);
+                if(sent)return 30;
+                online_account_nic_tx(&io_stats,sent,size);
                 if(probe){
                     probe->fetched_us=probe_time();
                     trace_gateway("sent",probe);
@@ -500,6 +613,7 @@ static int run_online(int primary){
     g_txstatus=0;
     int result=forward_link(primary);
     connected=0;
+    memset(&renew,0,sizeof renew);
     if(store){CFRelease(store);store=NULL;}
     if(tunnel>=0){
         if(close(tunnel) && result==40)result=31;

@@ -67,6 +67,47 @@ int main(void){
     TEST(same_ap(&a,p,360,"A"));p[10]^=2;TEST(!same_ap(&a,p,360,"A"));
     TEST(!memcmp(a.addr,t.ap,6));
     TEST(!dhcp_fault_cases());
+    /* RFC 2131 T1/T2 后台自动续租测试：单播续租、错配拒绝、T2 广播重绑、NAK 撤销、地址变更触发重配 */
+    struct lease_renew rn;
+    renew_init(&rn,0,3600);
+    uint8_t gw_mac[6]={0xaa,0xbb,0xcc,0xdd,0xee,0xff};
+    TEST(renew_tick(&rn,&t,0)==RENEW_WAIT && renew_tick(&rn,&t,1799)==RENEW_WAIT);
+    TEST(renew_tick(&rn,&t,1800)==RENEW_SEND_UNICAST && rn.state==RENEW_RENEWING && rn.attempts==1);
+    TEST(make_renew_packet(&rn,&t,gw_mac,p,sizeof p)==360);
+    TEST(!memcmp(p+16,gw_mac,6) && !memcmp(p+44,t.address,4) && !memcmp(p+48,t.server,4));
+    TEST(!memcmp(p+72,t.address,4) && p[70]==0x00 && p[302]==3 && p[303]==55 && !udp_check(p+32,p+52,308));
+    /* 构造续租 ACK（错 xid 与错 server 均应被忽略） */
+    struct transaction rt=t; memcpy(rt.xid,rn.xid,4);
+    response(p,&rt,5); p[64]^=1; accept_renew_reply(&rn,&t,p,360); TEST(rn.state==RENEW_RENEWING);
+    response(p,&rt,5); p[305]^=1; put16(p+58,0); accept_renew_reply(&rn,&t,p,360); TEST(rn.state==RENEW_RENEWING);
+    /* 正确单播 ACK -> 续租成功，基准重置为 1805 */
+    response(p,&rt,5); p[313]=0x1c; p[314]=0x20; put16(p+58,0); /* 7200s */
+    accept_renew_reply(&rn,&t,p,360); TEST(rn.state==RENEW_ACKED);
+    TEST(renew_tick(&rn,&t,1805)==RENEW_OK && rn.renewals==1 && rn.origin==1805 && rn.duration==7200 && t.seconds==7200);
+    TEST(renew_tick(&rn,&t,1805+3599)==RENEW_WAIT);
+    /* T1 未应答进入 T2 Rebind（广播，允许新服务器应答） */
+    TEST(renew_tick(&rn,&t,1805+3600)==RENEW_SEND_UNICAST);
+    TEST(renew_tick(&rn,&t,1805+6300)==RENEW_SEND_BROADCAST && rn.state==RENEW_REBINDING);
+    TEST(make_renew_packet(&rn,&t,gw_mac,p,sizeof p)==360);
+    TEST(!memcmp(p+16,broadcast,6) && p[48]==255 && p[49]==255 && p[50]==255 && p[51]==255 && p[70]==0x80);
+    memcpy(rt.xid,rn.xid,4);
+    response(p,&rt,5); p[305]=10; p[306]=0; p[307]=0; p[308]=99; put16(p+58,0);
+    accept_renew_reply(&rn,&t,p,360);
+    TEST(renew_tick(&rn,&t,1805+6310)==RENEW_OK && rn.renewals==2 && t.server[3]==99);
+    /* DHCPNAK 立即触发撤销 */
+    TEST(renew_tick(&rn,&t,1805+6310+1800)==RENEW_SEND_UNICAST);
+    memcpy(rt.xid,rn.xid,4); memcpy(rt.server,t.server,4);
+    response(p,&rt,6); p[305]=10; p[306]=0; p[307]=0; p[308]=99; put16(p+58,0);
+    accept_renew_reply(&rn,&t,p,360);
+    TEST(renew_tick(&rn,&t,1805+6310+1801)==RENEW_REVOKE);
+    /* IP 变更触发重配 */
+    renew_init(&rn,0,3600);
+    TEST(renew_tick(&rn,&t,1800)==RENEW_SEND_UNICAST);
+    memcpy(rt.xid,rn.xid,4);
+    response(p,&rt,5); p[305]=10; p[306]=0; p[307]=0; p[308]=99; p[79]=200; put16(p+58,0);
+    accept_renew_reply(&rn,&t,p,360);
+    TEST(renew_tick(&rn,&t,1801)==RENEW_RECONFIGURE);
+    puts("PASS DHCP T1/T2 auto-renew, rebind, NAK revoke and IP change detection");
     puts("地址分配状态、报文长度、校验和、目标锁定、截断及错配测试通过");
     return 0;
 }

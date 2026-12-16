@@ -70,9 +70,28 @@ static void check_delivery(void){
     puts("PASS utun FIFO ordering, backpressure, overflow and recovery");
 }
 
+static void check_performance_bounds(void){
+    assert(link_write_would_block(EAGAIN));
+    assert(link_write_would_block(ENOBUFS));
+    assert(link_write_would_block(EINTR));
+    assert(!link_write_would_block(EIO));
+    unsigned previous=0,total=0;
+    for(unsigned idle=0;idle<LINK_TX_POLL_LIMIT;idle++){
+        unsigned delay=link_tx_wait_us(idle);
+        assert(delay && delay<=2000 && delay>=previous);
+        previous=delay;
+        total+=delay;
+    }
+    assert(total>=387000 && total<=390000);
+    printf("MTK_PERF tx_spin_limit=%u tx_poll_limit=%u tx_wait_budget_us=%u\n",
+           LINK_TX_SPIN_LIMIT,LINK_TX_POLL_LIMIT,total);
+    puts("PASS direct-write fallback classification and bounded TX wait budget");
+}
+
 int main(void){
     check_gateway_time();
     check_delivery();
+    check_performance_bounds();
     struct network list[2]={0};
     size_t count=0;
     uint8_t beacon[44]={0x80,[10]=2,[16]=2,[36]=0,3,'A',' ','B',3,1,6};

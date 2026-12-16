@@ -48,21 +48,21 @@ static int mcu_ce(uint32_t cmd,const void *payload,uint32_t len,const char *tag)
     const uint8_t *p=payload;
     if(cmd==0x21ed)return 0;
     if(cmd==0x4000f){
-        assert(len==12+8*22 && p[8]==13 && p[9]==9 && !p[10]);
-        for(unsigned i=0;i<22;i++)assert(p[12+8*i]==radio_channels[i]);
+        assert(len==12+8*26 && p[8]==13 && p[9]==13 && !p[10] && p[5]==3);
+        for(unsigned i=0;i<26;i++)assert(p[12+8*i]==radio_channels[i]);
     }else if(cmd==0x4005d){
         assert(p[4] && p[4]<=8 && len==44+162u*p[4]);
         for(unsigned i=0;i<p[4];i++){
-            assert(power_index<22 && p[44+162*i]==radio_channels[power_index]);
+            assert(power_index<26 && p[44+162*i]==radio_channels[power_index]);
             assert(p[5]==1+radio_band(radio_channels[power_index++]));
         }
-        assert(p[6]==(power_index==22));
+        assert(p[6]==(power_index==26));
     }else{
         const struct sc_req *scan=payload;
-        assert(cmd==0x40003 && len==sizeof *scan && power_index==22);
+        assert(cmd==0x40003 && len==sizeof *scan && power_index==26);
         assert(!scan->probe_req_num && !scan->scan_type && scan->channel_type==4);
         unsigned n=0;
-        for(unsigned i=0;i<22;i++){
+        for(unsigned i=0;i<26;i++){
             int band=i>=13;
             if(requested_band>=0 && requested_band!=band)continue;
             if(requested_channel && requested_channel!=radio_channels[i])continue;
@@ -70,8 +70,8 @@ static int mcu_ce(uint32_t cmd,const void *payload,uint32_t len,const char *tag)
             n++;
         }
         assert(n==scan->channels_num && !scan->ext_channels_num);
-        assert(scan->channel_dwell_time==(n==1?400:120));
-        assert(scan->channel_min_dwell_time==(n==1?300:120));
+        assert(scan->channel_dwell_time==(n==1?400:250));
+        assert(scan->channel_min_dwell_time==(n==1?300:220));
         assert(scan->timeout_value==(uint16_t)(n*scan->channel_dwell_time*2+1000));
     }
     return 0;
@@ -84,13 +84,13 @@ int main(void){
         assert(!expected_fc && sends==count[mode]);
     }
     puts("PASS management retries, refusal, late response, cancellation and send failure");
-    for(int i=-3;i<22;i++){
+    for(int i=-3;i<26;i++){
         requested_band=i<0?i+2:radio_band(radio_channels[i]);
         requested_channel=i<0?0:radio_channels[i];
         power_index=0;scanning=0;
         assert(!do_scan(1) && scanning);
     }
-    puts("PASS firmware domain, power batches, passive scans across both bands and all 22 channels");
+    puts("PASS firmware domain, power batches, passive scans across both bands and all 26 channels");
 }
 C
 } >out/radio.c

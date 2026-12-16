@@ -1,11 +1,24 @@
 #ifndef MTK_LINK_H
 #define MTK_LINK_H
+#include <errno.h>
 #include "lease.h"
 
 enum { LINK_MTU = 1500, LINK_HEADER = 32 };
 static int interval_passed(uint64_t now,uint64_t start,uint32_t seconds){
     return now>=start && now-start>=seconds;
 }
+#ifndef MTK_LINK_TX_TIMING
+#define MTK_LINK_TX_TIMING
+enum { LINK_TX_POLL_LIMIT = 200, LINK_TX_SPIN_LIMIT = 128 };
+static int link_write_would_block(int error){
+    return error==EAGAIN || error==ENOBUFS || error==EINTR;
+}
+/* Preserve the former roughly 400 ms bounded wait while reducing timer wakeups. */
+static unsigned link_tx_wait_us(unsigned idle){
+    static const unsigned short early[]={25,50,100,200,400,800,1000};
+    return idle<sizeof early/sizeof early[0]?early[idle]:2000;
+}
+#endif
 struct lease_clock {
     uint64_t elapsed, last_raw, pending;
     unsigned initialized, jumps;

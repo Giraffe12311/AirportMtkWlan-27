@@ -1,6 +1,6 @@
 # 由入口脚本加载，可显式指定工具链与开发包。
 if [ "$(uname -s)" = Darwin ]; then
-  tc=${MTK_TOOLS:-/Volumes/Tahoe/Library/Developer/CommandLineTools}
+  tc=${MTK_TOOLS:-/Library/Developer/CommandLineTools}
   if [ -x "$tc/usr/bin/clang" ]; then
     export PATH="$tc/usr/bin:$PATH"
     : "${CC:=$tc/usr/bin/clang}"
@@ -16,6 +16,6 @@ if [ "$(uname -s)" = Darwin ]; then
   export SDKROOT CC CXX
 fi
 mkdir -p out
-# 本机 macOS 27 对未签名的 Mach-O 会在 exec 阶段挂住（ps 状态 U）。
-# 编译产物统一做 ad-hoc 签名；arm64 链接器本来就会自动签，这里对 x86_64 也补齐。
+export MTK_SIGN_IDENTITY="${MTK_SIGN_IDENTITY:--}"
 sign_bin() { [ "$(uname -s)" = Darwin ] && [ -f "$1" ] && codesign -f -s - "$1" >/dev/null 2>&1 || true; }
+sign_release() { [ "$(uname -s)" = Darwin ] && codesign --force --sign "${MTK_SIGN_IDENTITY:--}" "$1"; }

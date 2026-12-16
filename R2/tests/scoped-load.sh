@@ -2,23 +2,34 @@
 set -eu
 cd "$(dirname "$0")/.."
 umask 077
-base="$PWD/out/MTK Wi-Fi.app/Contents/Resources"
+source ./env.sh
+app=${MTK_SCOPED_APP:-"$PWD/out/SimpleMTK.app"}
+base="$app/Contents/Resources"
 network=${1:?需要指定开放网络名}
 mode=${2:-standard}
 case "$mode" in
-  standard|windows|queues|rates|sustained|paired) ;;
+  standard|windows|queues|rates|sustained|paired|large) ;;
   *) echo "未知测试模式: $mode"; exit 2 ;;
 esac
+codesign --verify --deep --strict "$app"
+app_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+app_build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")
+app_cdhash=$(codesign -dvvv "$app" 2>&1 | awk -F= '/^CDHash=/{print $2;exit}')
+app_info=$(printf 'PAIR_APP path=%s version=%s build=%s cdhash=%s codesign=ok' \
+  "$app" "$app_version" "$app_build" "$app_cdhash")
+printf '%s\n' "$app_info"
 diagnostic=$mode
 options=()
-if [ "$mode" = paired ]; then
-  pin=${3:?需要指定 BSSID 或 auto}
+if [ "$mode" = paired ] || [ "$mode" = large ]; then
+  if [ "$mode" = paired ]; then
+    pin=${3:?需要指定 BSSID 或 auto}
+  else
+    pin=${3:-auto}
+  fi
   if [ "$pin" != auto ]; then
     [[ "$pin" =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]] || exit 2
     options+=("$pin")
   fi
-  base="$PWD/out/MTK Wi-Fi Diagnostics.app/Contents/Resources"
-  codesign --verify --deep --strict "$PWD/out/MTK Wi-Fi Diagnostics.app"
   diagnostic=standard
 fi
 downloads=3
@@ -27,14 +38,54 @@ if [ "$mode" = sustained ]; then
   downloads=12
 fi
 if [ "$mode" = windows ] || [ "$mode" = queues ] || [ "$mode" = rates ]; then
-  source ./env.sh
   "$CC" -arch x86_64 -isysroot "$SDKROOT" -Wall -Wextra -Werror tests/window-download.c -lcurl -o out/window-download
   sign_bin out/window-download
 fi
 if pgrep -x rtwbdlload-r2 >/dev/null; then exit 5; fi
-directory=$(mktemp -d "$PWD/out/bridge/load.XXXXXXXX")
+directory=$(mktemp -d "$PWD/out/scoped-load.XXXXXXXX")
 echo "$directory"
-result=$(osascript "$base/authorize.applescript" "$base" scoped "$network" "$(id -u)" "$diagnostic" ${options[@]+"${options[@]}"})
+printf '%s\n' "$app_info" > "$directory/app.log"
+large_url=${MTK_LARGE_URL:-"https://speed.cloudflare.com/__down?bytes=33554432"}
+large_bytes=${MTK_LARGE_BYTES:-33554432}
+large_timeout=${MTK_LARGE_TIMEOUT:-90}
+large_probes=12
+large_interval=${MTK_LARGE_PROBE_INTERVAL:-2}
+large_runs=${MTK_LARGE_RUNS:-3}
+large_expect_rates=${MTK_LARGE_EXPECT_RATES:-36,48,54}
+large_probe_deadline=$((16+large_probes*large_interval))
+case "$large_bytes" in ''|*[!0-9]*) exit 2 ;; esac
+case "$large_timeout" in ''|*[!0-9]*) exit 2 ;; esac
+printf 'RUN_TEST network=%s mode=%s pin=%s large_url=%s large_bytes=%s large_timeout=%s large_runs=%s large_interval=%s expect_rates=%s\n' \
+  "$network" "$mode" "${pin:-none}" "$large_url" "$large_bytes" "$large_timeout" \
+  "$large_runs" "$large_interval" "$large_expect_rates" > "$directory/run.log"
+if [ "$mode" = paired ] || [ "$mode" = large ]; then
+  preflight_output=$(bash tests/large-load.sh preflight "$large_url" "$large_bytes" "$large_timeout" 2>&1) || {
+    printf '%s\n' "$preflight_output" | tee "$directory/preflight.log" >&2
+    exit 1
+  }
+  printf '%s\n' "$preflight_output" | tee "$directory/preflight.log"
+fi
+auth_output="$directory/authorize.log"
+auth_timeout=${MTK_AUTH_TIMEOUT:-45}
+osascript "$base/authorize.applescript" "$base" scoped "$network" "$(id -u)" "$diagnostic" ${options[@]+"${options[@]}"} >"$auth_output" 2>&1 &
+auth_pid=$!
+for ((auth_tick=0;auth_tick<auth_timeout*10;auth_tick++)); do
+  kill -0 "$auth_pid" 2>/dev/null || break
+  sleep 0.1
+done
+if kill -0 "$auth_pid" 2>/dev/null; then
+  kill "$auth_pid" 2>/dev/null || true
+  wait "$auth_pid" 2>/dev/null || true
+  echo "AUTH_BLOCKED timeout=${auth_timeout}s"
+  cat "$auth_output"
+  exit 7
+fi
+if ! wait "$auth_pid"; then
+  echo 'AUTH_BLOCKED cancelled-or-refused'
+  cat "$auth_output"
+  exit 7
+fi
+result=$(cat "$auth_output")
 log=${result##* }
 [[ "$log" =~ ^/var/tmp/mtk-menu\.[a-zA-Z0-9]{8}$ ]] || exit 1
 rate6="$log.stop.rate.6"
@@ -70,40 +121,90 @@ done
 read -r iface address gateway < <(awk '/^接口 utun/{print $2,$4,$6;exit}' "$log")
 [[ "$iface" =~ ^utun[0-9]+$ ]] || exit 1
 grep -E '^(目标=|接口 utun)' "$log"
-if [ "$mode" = paired ]; then
+record_phase(){
+  local phase=$1 before=$2 ping_rc=$3 expected_rates=$4 metrics_rc=0 ping_rc_check=0
+  printf 'PING_COMMAND phase=%s interface=%s source_ip=%s gateway=%s expected=%d rc=%d\n' \
+    "$phase" "$iface" "$address" "$gateway" "$large_probes" "$ping_rc" | tee -a "$directory/paired-summary.log"
+  [ "$ping_rc" -eq 0 ] || ping_rc_check=1
+  ping_summary=$(awk -v expected="$large_probes" -f tests/ping-summary.awk "$directory/$phase.log") || ping_rc_check=1
+  printf '%s\n' "$ping_summary" | tee -a "$directory/paired-summary.log"
+  awk -v start="$before" '
+    NR > start && ($1 ~ /^MTK_(ADAPT|PROBE|RTT|RATE|TXS)/ || $1 == "转发统计")
+  ' "$log" > "$directory/$phase.trace"
+  metrics=$(awk -v phase="$phase" -v expected="$large_probes" -v expect_rates="$expected_rates" \
+    -f tests/traffic-metrics.awk "$directory/$phase.trace") || metrics_rc=$?
+  printf '%s\n' "$metrics" | tee -a "$directory/paired-summary.log"
+  if [ "$ping_rc_check" -ne 0 ]; then
+    echo "$phase 阶段网关探测失败" >&2
+    return 1
+  fi
+  if [ "$metrics_rc" -ne 0 ]; then
+    echo "$phase 阶段 TXS、速率或网关指标不完整" >&2
+    return 1
+  fi
+  return 0
+}
+
+if [ "$mode" = paired ] || [ "$mode" = large ]; then
   actual=$(awk -F '[= ]' '/^目标=/{ap=$2} END{print ap}' "$log")
   [[ "$actual" =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]] || exit 1
   if [ "$pin" != auto ]; then [[ "$(echo "$pin" | tr A-F a-f)" = "$actual" ]] || exit 1; fi
   echo "$actual" > "$directory/bssid"
   failed=0
-  for phase in idle load; do
-    before=$(wc -l < "$log")
-    LC_ALL=C ping -b "$iface" -S "$address" -c 30 -t 33 "$gateway" > "$directory/$phase.log" &
-    probe=$!
-    if [ "$phase" = load ]; then
-      success=0
-      for attempt in {1..48}; do
-        kill -0 "$probe" 2>/dev/null || break
-        grep -q '^MTK_EXIT ' "$log" && exit 1
-        output="$directory/download-$attempt.log"
-        if curl -4 --interface "$iface" --noproxy '*' -fsS --max-time 8 -o /dev/null \
-           -w '%{http_code} %{local_ip} %{size_download} %{time_total}\n' https://www.apple.com/ > "$output" &&
-           awk -v ip="$address" '$1==200 && $2==ip && $3>0 {ok=1} END{exit !ok}' "$output"; then
-          success=$((success+1))
-        else
-          failed=1
-        fi
+  if [ "$mode" = paired ]; then
+    phases='idle load'
+  else
+    case "$large_runs" in ''|*[!0-9]*) exit 2 ;; esac
+    [ "$large_runs" -ge 1 ] && [ "$large_runs" -le 20 ] || { echo 'MTK_LARGE_RUNS 必须在 1..20'; exit 2; }
+    phases='large'
+  fi
+  for phase in $phases; do
+    if [ "$phase" = large ]; then
+      run=1
+      while [ "$run" -le "$large_runs" ]; do
+        before=$(wc -l < "$log")
+        LC_ALL=C ping -b "$iface" -S "$address" -c "$large_probes" -i "$large_interval" -t "$large_probe_deadline" "$gateway" > "$directory/large-$run.log" &
+        probe=$!
+        download_rc=0
+        bash tests/large-load.sh run "$iface" "$address" "$large_url" "$large_bytes" "$large_timeout" "$directory" "large-$run" > "$directory/large-$run.console" 2>&1 || download_rc=$?
+        cat "$directory/large-$run.console"
+        if wait "$probe"; then ping_rc=0; else ping_rc=$?; fi
+        if [ "$download_rc" -ne 0 ]; then failed=1; fi
+        if ! record_phase "large-$run" "$before" "$ping_rc" ""; then failed=1; fi
+        sleep 1
+        run=$((run+1))
       done
-      echo "下载完成 $success"
-      [ "$success" -gt 0 ] || failed=1
+    else
+      before=$(wc -l < "$log")
+      LC_ALL=C ping -b "$iface" -S "$address" -c "$large_probes" -i "$large_interval" -t "$large_probe_deadline" "$gateway" > "$directory/$phase.log" &
+      probe=$!
+      load_rc=0
+      if [ "$phase" = load ]; then
+        bash tests/large-load.sh run "$iface" "$address" "$large_url" "$large_bytes" "$large_timeout" "$directory" load > "$directory/load.console" 2>&1 || load_rc=$?
+        cat "$directory/load.console"
+      fi
+      if wait "$probe"; then ping_rc=0; else ping_rc=$?; fi
+      if [ "$load_rc" -ne 0 ]; then failed=1; fi
+      if ! record_phase "$phase" "$before" "$ping_rc" ""; then failed=1; fi
+      sleep 1
     fi
-    wait "$probe" || failed=1
-    sleep 1
-    awk -v start="$before" 'NR>start && /^MTK_(PROBE|RTT) /' "$log" > "$directory/$phase.trace"
-    bash tests/online-load.sh --replay-ping "$directory/$phase.log" || failed=1
-    awk -f tests/probe-report.awk "$directory/$phase.trace" "$directory/$phase.log" > "$directory/$phase.report" || failed=1
-    cat "$directory/$phase.report"
   done
+  if [ "$mode" = large ]; then
+    cat "$directory"/large-*.trace > "$directory/actual-txs.trace"
+    rate_coverage=$(awk -v expect_rates="$large_expect_rates" -f tests/txs-rates.awk "$directory/actual-txs.trace") || failed=1
+    printf '%s\n' "$rate_coverage" | tee -a "$directory/paired-summary.log"
+  fi
+  summary_rc=0
+  if [ "$mode" = paired ]; then
+    summary_output=$(awk -v phase=load -f tests/large-summary.awk "$directory/load.result") || summary_rc=$?
+  else
+    summary_output=$(awk -v phase=large -f tests/large-summary.awk "$directory"/large-*.result) || summary_rc=$?
+  fi
+  printf '%s\n' "$summary_output" | tee -a "$directory/paired-summary.log"
+  [ "$summary_rc" -eq 0 ] || failed=1
+  actual=$(cat "$directory/bssid")
+  printf 'PAIR_DONE mode=%s bssid=%s phases=%s artifacts=%s result=%s\n' \
+    "$mode" "$actual" "$phases" "$directory" "$([ "$failed" -eq 0 ] && echo ok || echo fail)" | tee -a "$directory/paired-summary.log"
   exit "$failed"
 fi
 ping -b "$iface" -S "$address" -c 6 -t 10 "$gateway" > "$directory/idle.log" || true

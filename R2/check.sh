@@ -5,7 +5,7 @@ source ./env.sh
 bash tests/menu-session.sh
 bash tests/radio.sh
 cc=${CC:-clang}
-for t in replay lease link adaptive link-watch; do
+for t in replay lease link adaptive link-watch wpa2 online-accounting; do
   "$cc" -std=c11 -Wall -Wextra -Werror -Wno-unused-function -I . -O2 "tests/$t.c" -o "out/$t"
   sign_bin "out/$t"
   "./out/$t"
@@ -24,8 +24,6 @@ src=src/rtwbdlload.c
 sign_bin out/ring
 ./out/ring
 if [ "$(uname -s)" = Darwin ] && [ "${1:-}" != user ]; then
-  for t in init-gates interface-start-phase attach-state detach-runtime unbind-runtime attach-race; do
-    python3 "kext-src/tests/lifecycle/test-$t.py"
-  done
+  bash tests/helper-compatibility.sh
 fi
-echo "离线测试完成，未访问网卡。"
+echo "Offline checks completed"

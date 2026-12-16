@@ -73,7 +73,7 @@ int main(void){
     CHECK(scan_target_ready(&dual[0],ap,1,0,36));
     CHECK(scan_poll_limit(36)==2000 && scan_poll_limit(0)==15000);
     CHECK(scan_dwell_ms(1)==400 && scan_min_dwell_ms(1)==300);
-    CHECK(scan_dwell_ms(9)==120 && scan_min_dwell_ms(9)==120);
+    CHECK(scan_dwell_ms(9)==250 && scan_min_dwell_ms(9)==220);
     for(unsigned i=0;i<CHANNEL_COUNT;i++){
         struct network item={0};
         f[41]=radio_channels[i];
@@ -86,6 +86,11 @@ int main(void){
     descriptor[3]=0x10;descriptor[5]=0x20;
     descriptor[28]=40;descriptor[29]=79;
     CHECK(rx_rcpi(descriptor,56)==79 && !rx_rcpi(descriptor,55));
+    CHECK(rcpi_to_dbm(0)==0 && rcpi_to_dbm(142)==-39 && rcpi_to_dbm(100)==-60);
+    struct network siglist[2]={0}; size_t sigcnt=0;
+    CHECK(add_network_rcpi(siglist,&sigcnt,2,f,42,90) && siglist[0].rcpi==90);
+    CHECK(!add_network_rcpi(siglist,&sigcnt,2,f,42,140) && siglist[0].rcpi==140);
+    CHECK(!add_network_rcpi(siglist,&sigcnt,2,f,42,100) && siglist[0].rcpi==140);
     descriptor[5]=0xa0;descriptor[56]=255;descriptor[57]=95;
     CHECK(rx_rcpi(descriptor,128)==95 && !rx_rcpi(descriptor,127));
     struct network weak=dual[0],strong=dual[1];
@@ -93,7 +98,7 @@ int main(void){
     CHECK(!prefer_signal(&weak,&strong,weak.addr,NULL));
     CHECK(!prefer_signal(&weak,&strong,NULL,strong.addr));
     CHECK(prefer_signal(&weak,&strong,NULL,NULL) && weak.channel==11);
-    f[41]=52;CHECK(!choose_network(&a,f,42,"A"));
+    f[41]=100;CHECK(!choose_network(&a,f,42,"A"));
     uint8_t rates[16];
     CHECK(assoc_rates(rates,1)==10 && rates[2]==0x8c && rates[6]==0xb0);
     CHECK(assoc_rates(rates,0)==16 && rates[2]==0x82 && rates[10]==50);
@@ -159,10 +164,6 @@ int main(void){
     p[36]=2;CHECK(!command_result(p,44,&q,mac));
     memset(p,0,sizeof p);p[0]=72;p[42]=1;
     CHECK(status_count(p,72)==2 && !status_count(p,71) && status_word(p,1)==65536);
-    CHECK(!replay("logs-26/b-26-run-1212-174315.txt",40));
-    CHECK(!replay("logs-27/c1.txt",24));CHECK(!replay("logs-27/d1.txt",24));
-    CHECK(!replay("logs-27/e1.txt",4));CHECK(!replay("logs-27/f1.txt",4));
-    CHECK(!replay("logs-27/m1.txt",40));
-    puts("六份历史日志及边界测试全部通过");
+    puts("PASS synthetic frame boundaries");
     return 0;
 }

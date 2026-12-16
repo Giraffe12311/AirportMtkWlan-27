@@ -2,9 +2,9 @@
 #define MTK_REVIEW_H
 #include <stdint.h>
 #include <string.h>
-/* 20 MHz primary channels. DFS requires radar handling and is excluded. */
+/* 20 MHz primary channels across 2.4 GHz (1-13) and 5 GHz (36-64, 149-165). */
 static const uint8_t radio_channels[]={1,2,3,4,5,6,7,8,9,10,11,12,13,
-                                       36,40,44,48,149,153,157,161,165};
+                                       36,40,44,48,52,56,60,64,149,153,157,161,165};
 enum { CHANNELS_2G=13, CHANNEL_COUNT=sizeof radio_channels };
 static int radio_band(unsigned channel){
     for(unsigned i=0;i<CHANNEL_COUNT;i++)
@@ -49,10 +49,10 @@ static int matches_bssid(const uint8_t *filter,const uint8_t *frame,size_t lengt
     return !filter || (length>=22 && !memcmp(filter,frame+16,6));
 }
 static unsigned scan_dwell_ms(int nchan){
-    return nchan==1?400u:120u;
+    return nchan==1?400u:250u;
 }
 static unsigned scan_min_dwell_ms(int nchan){
-    return nchan==1?300u:120u;
+    return nchan==1?300u:220u;
 }
 static int scan_poll_limit(unsigned requested_channel){
     return requested_channel?2000:15000;
@@ -111,18 +111,29 @@ static int choose_network(struct network *dst,const uint8_t *f,size_t n,const ch
     *dst=a;
     return 1;
 }
-static int add_network(struct network *list,size_t *count,size_t capacity,
-                       const uint8_t *frame,size_t length){
+static int rcpi_to_dbm(uint8_t rcpi){
+    return rcpi?(int)(rcpi/2)-110:0;
+}
+static int add_network_rcpi(struct network *list,size_t *count,size_t capacity,
+                            const uint8_t *frame,size_t length,uint8_t rcpi){
     struct network item={0};
     if(!choose_network(&item,frame,length,NULL) || memchr(item.name,0,item.len))return 0;
+    item.rcpi=rcpi;
     for(size_t index=0;index<*count;index++){
-        const struct network *other=&list[index];
+        struct network *other=&list[index];
         if(other->channel==item.channel && other->len==item.len && other->protected_network==item.protected_network &&
-           !memcmp(other->name,item.name,item.len))return 0;
+           !memcmp(other->name,item.name,item.len)){
+            if(rcpi>other->rcpi)other->rcpi=rcpi;
+            return 0;
+        }
     }
     if(*count>=capacity)return 0;
     list[(*count)++]=item;
     return 1;
+}
+static int add_network(struct network *list,size_t *count,size_t capacity,
+                       const uint8_t *frame,size_t length){
+    return add_network_rcpi(list,count,capacity,frame,length,0);
 }
 static int scan_packet(struct network *a,const uint8_t *p,size_t n,const char *target) {
     if(n<92 || le16r(p)!=n || (le32r(p)>>27)!=7 || !(p[2]&1)) return 0;

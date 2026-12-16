@@ -244,4 +244,171 @@ static int lease_disconnect_frame(const struct network *a,const uint8_t *local,
        ((f[0]&0xf0)!=0xa0 && (f[0]&0xf0)!=0xc0) || (f[1]&3)) return 0;
     return !memcmp(f+4,local,6) && !memcmp(f+10,a->addr,6) && !memcmp(f+16,a->addr,6);
 }
+/* RFC 2131 T1/T2 后台自动续租状态机（不中断当前连接与 utun 接口）。 */
+enum renew_state { RENEW_IDLE, RENEW_RENEWING, RENEW_REBINDING, RENEW_ACKED, RENEW_NAK, RENEW_CHANGED };
+enum renew_action { RENEW_WAIT, RENEW_SEND_UNICAST, RENEW_SEND_BROADCAST, RENEW_OK, RENEW_REVOKE, RENEW_RECONFIGURE };
+struct lease_renew {
+    enum renew_state state;
+    uint8_t xid[4], new_server[4];
+    uint32_t duration, new_duration;
+    uint64_t origin, next_send;
+    unsigned attempts, renewals;
+};
+static void renew_init(struct lease_renew *r,uint64_t now,uint32_t duration){
+    memset(r,0,sizeof *r);
+    r->origin=now;
+    r->duration=duration;
+}
+static uint64_t renew_t1(uint32_t duration){
+    uint64_t t=(uint64_t)duration/2u;
+    return t?t:1u;
+}
+static uint64_t renew_t2(uint32_t duration){
+    uint64_t t=((uint64_t)duration*7u)/8u;
+    uint64_t t1=renew_t1(duration);
+    return t>t1?t:(t1+1u<duration?t1+1u:duration);
+}
+static uint64_t renew_backoff(uint64_t remaining,uint32_t duration,int rebinding){
+    uint64_t step=remaining/2u;
+    uint64_t floor_s=duration<300u?(rebinding?10u:15u):(rebinding?30u:60u);
+    uint64_t cap_s=rebinding?300u:600u;
+    if(step<floor_s)step=floor_s;
+    if(step>cap_s)step=cap_s;
+    return step;
+}
+static void renew_next_xid(struct lease_renew *r,uint32_t salt){
+    uint32_t v=net32(r->xid);
+    v=(v?v:0x524e5731u)^salt^((r->renewals+1u)*0x9e3779b1u)^((r->attempts+1u)*0x85ebca6bu);
+    r->xid[0]=(uint8_t)(v>>24); r->xid[1]=(uint8_t)(v>>16);
+    r->xid[2]=(uint8_t)(v>>8);  r->xid[3]=(uint8_t)v;
+}
+static enum renew_action renew_tick(struct lease_renew *r,struct transaction *lease,uint64_t now){
+    if(r->state==RENEW_ACKED){
+        r->origin=now;
+        r->duration=r->new_duration;
+        lease->seconds=r->new_duration;
+        memcpy(lease->server,r->new_server,4);
+        r->state=RENEW_IDLE;
+        r->attempts=0;
+        r->next_send=0;
+        r->renewals++;
+        return RENEW_OK;
+    }
+    if(r->state==RENEW_NAK)return RENEW_REVOKE;
+    if(r->state==RENEW_CHANGED)return RENEW_RECONFIGURE;
+    if(!r->duration || now<r->origin)return RENEW_WAIT;
+    uint64_t age=now-r->origin;
+    if(age>=r->duration)return RENEW_WAIT;
+    uint64_t t1=renew_t1(r->duration), t2=renew_t2(r->duration);
+    if(age<t1)return RENEW_WAIT;
+    if(age<t2){
+        if(r->state==RENEW_IDLE){
+            r->state=RENEW_RENEWING;
+            r->attempts=1;
+            renew_next_xid(r,(uint32_t)now);
+            r->next_send=now+renew_backoff(t2-age,r->duration,0);
+            return RENEW_SEND_UNICAST;
+        }
+        if(r->state==RENEW_RENEWING && now>=r->next_send){
+            r->attempts++;
+            r->next_send=now+renew_backoff(t2-age,r->duration,0);
+            return RENEW_SEND_UNICAST;
+        }
+        return RENEW_WAIT;
+    }
+    if(r->state!=RENEW_REBINDING){
+        r->state=RENEW_REBINDING;
+        r->attempts=1;
+        renew_next_xid(r,(uint32_t)now^0x52424e44u);
+        r->next_send=now+renew_backoff(r->duration-age,r->duration,1);
+        return RENEW_SEND_BROADCAST;
+    }
+    if(now>=r->next_send){
+        r->attempts++;
+        r->next_send=now+renew_backoff(r->duration-age,r->duration,1);
+        return RENEW_SEND_BROADCAST;
+    }
+    return RENEW_WAIT;
+}
+static size_t make_renew_packet(const struct lease_renew *r,const struct transaction *lease,
+                                const uint8_t *gateway_mac,uint8_t *f,size_t cap){
+    if(cap<360 || (r->state!=RENEW_RENEWING && r->state!=RENEW_REBINDING))return 0;
+    int rebind=(r->state==RENEW_REBINDING);
+    memset(f,0,360);
+    f[0]=8; f[1]=1;
+    memcpy(f+4,lease->ap,6);
+    memcpy(f+10,lease->local,6);
+    memcpy(f+16,rebind?broadcast:gateway_mac,6);
+    memcpy(f+24,snap,8);
+    uint8_t *ip=f+32,*u=ip+20,*b=u+8;
+    ip[0]=0x45;ip[8]=64;ip[9]=17;
+    memcpy(ip+12,lease->address,4);
+    if(rebind)memset(ip+16,255,4); else memcpy(ip+16,lease->server,4);
+    put16(u,68);put16(u+2,67);
+    b[0]=1;b[1]=1;b[2]=6;memcpy(b+4,r->xid,4);
+    b[10]=rebind?0x80:0x00;
+    memcpy(b+12,lease->address,4); /* ciaddr */
+    memcpy(b+28,lease->local,6);memcpy(b+236,cookie,4);
+    size_t i=240;
+    b[i++]=53;b[i++]=1;b[i++]=3; /* DHCPREQUEST (no option 50/54 per RFC 2131 §4.3.6) */
+    const uint8_t params[]={55,5,1,3,6,51,54,255};
+    memcpy(b+i,params,sizeof params);i+=sizeof params;
+    if(i<300)i=300;
+    unsigned size=(unsigned)i+8;
+    put16(u+4,size);put16(ip+2,size+20);
+    put16(ip+10,fold16(sum16(ip,20)));
+    uint16_t check=udp_check(ip,u,size);
+    put16(u+6,check?check:65535);
+    return 32+20+size;
+}
+static void accept_renew_reply(struct lease_renew *r,const struct transaction *lease,
+                               const uint8_t *f,size_t n){
+    if(r->state!=RENEW_RENEWING && r->state!=RENEW_REBINDING)return;
+    if(n<24 || (f[0]!=8 && f[0]!=0x88) || (f[1]&0xc7)!=2 ||
+       memcmp(f+10,lease->ap,6) || (memcmp(f+4,lease->local,6) && memcmp(f+4,broadcast,6)))return;
+    size_t off=f[0]==8?24:26;
+    if(n<off+28 || memcmp(f+off,snap,8))return;
+    const uint8_t *ip=f+off+8;
+    unsigned h=(ip[0]&15)*4, total=net16(ip+2);
+    if(ip[0]>>4!=4 || h<20 || total>n-off-8 || total<h+8+241 || ip[9]!=17 ||
+       (net16(ip+6)&0x3fff) || fold16(sum16(ip,h)))return;
+    const uint8_t *u=ip+h;
+    unsigned ul=net16(u+4);
+    if(net16(u)!=67 || net16(u+2)!=68 || ul!=total-h || (net16(u+6)&&udp_check(ip,u,ul)))return;
+    const uint8_t *b=u+8;
+    if(b[0]!=2 || b[1]!=1 || b[2]!=6 || memcmp(b+4,r->xid,4) ||
+       memcmp(b+28,lease->local,6) || memcmp(b+236,cookie,4))return;
+    const uint8_t *sid=NULL,*mask=NULL,*gw=NULL,*dns=NULL;
+    unsigned msg=0,end=0; uint32_t duration=0;
+    for(size_t i=240;i<ul-8;){
+        unsigned id=b[i++];
+        if(id==255){end=1;break;}
+        if(!id)continue;
+        if(i>=ul-8)return;
+        unsigned l=b[i++];
+        if(l>ul-8-i)return;
+        const uint8_t *v=b+i;
+        if(id==53){if(l!=1 || msg || !*v)return;msg=*v;}
+        if(id==54){if(l!=4 || sid)return;sid=v;}
+        if(id==51){if(l!=4 || duration)return;duration=net32(v);}
+        if(id==1 && l==4)mask=v;
+        if(id==3 && l>=4 && !(l%4))gw=v;
+        if(id==6 && l>=4 && !(l%4))dns=v;
+        i+=l;
+    }
+    if(!end || !sid || !sid[0] || sid[0]>=224)return;
+    if(r->state==RENEW_RENEWING && memcmp(sid,lease->server,4))return;
+    if(msg==6){r->state=RENEW_NAK;return;}
+    if(msg!=5 || !duration || !b[16] || b[16]>=224)return;
+    if(memcmp(b+16,lease->address,4) ||
+       (mask && memcmp(mask,lease->mask,4)) ||
+       (gw && memcmp(gw,lease->router,4)) ||
+       (dns && memcmp(dns,lease->dns,4))){
+        r->state=RENEW_CHANGED;
+        return;
+    }
+    memcpy(r->new_server,sid,4);
+    r->new_duration=duration;
+    r->state=RENEW_ACKED;
+}
 #endif
