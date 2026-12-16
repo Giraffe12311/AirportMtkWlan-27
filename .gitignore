@@ -1,0 +1,15 @@
+out/
+build/
+**/firmware/*.bin
+*.log
+*.portal
+.DS_Store
+.env*
+*.key
+*.pem
+*.p12
+*.app/
+*.kext/
+*.zip
+*.tar.gz
+logs-*/
